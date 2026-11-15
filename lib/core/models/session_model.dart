@@ -33,15 +33,15 @@ class SessionModel {
     required this.date,
     required this.start,
     required this.end,
-    required this.size,
-    int presentStudent = 0,
+    int size = 0,
+    this.presentStudent = 0,
     this.avgAttentionScore = 0.0,
     this.note = '',
     required this.status,
     this.subject = '',
     this.period = '',
     this.sessionType = '',
-  }) : presentStudent = (size > 0 && presentStudent > size) ? size : presentStudent;
+  }) : size = size > 0 ? (presentStudent > size ? presentStudent : size) : (presentStudent > 0 ? presentStudent : 0);
 
   SessionModel copyWith({
     String? id, String? classId, String? teacherId, String? classroomId,
@@ -50,9 +50,9 @@ class SessionModel {
     double? avgAttentionScore, String? note, String? status,
     String? subject, String? period, String? sessionType,
   }) {
-    final int newSize = size ?? this.size;
+    final int rawSize = size ?? this.size;
     final int rawPresent = presentStudent ?? this.presentStudent;
-    final int safePresent = (newSize > 0 && rawPresent > newSize) ? newSize : rawPresent;
+    final int finalSize = rawSize > 0 ? (rawPresent > rawSize ? rawPresent : rawSize) : rawPresent;
 
     return SessionModel(
       id: id ?? this.id, classId: classId ?? this.classId,
@@ -61,8 +61,8 @@ class SessionModel {
       cameraId: cameraId ?? this.cameraId,
       className: className ?? this.className, room: room ?? this.room,
       date: date ?? this.date, start: start ?? this.start,
-      end: end ?? this.end, size: newSize,
-      presentStudent: safePresent,
+      end: end ?? this.end, size: finalSize,
+      presentStudent: rawPresent,
       avgAttentionScore: avgAttentionScore ?? this.avgAttentionScore,
       note: note ?? this.note, status: status ?? this.status,
       subject: subject ?? this.subject, period: period ?? this.period,
@@ -162,8 +162,8 @@ class SessionModel {
 
     final int presentCount = (data['present_student'] as num?)?.toInt() ?? presentCountFromData;
     final double attentionScore = (data['avg_attention_score'] as num?)?.toDouble() ?? 0.0;
-    final int finalSize = classSize > 0 ? classSize : (studentCount > 0 ? studentCount : presentCount);
-    final int safePresentCount = presentCount > finalSize ? finalSize : presentCount;
+    final int baseSize = classSize > 0 ? classSize : (studentCount > 0 ? studentCount : presentCount);
+    final int finalSize = baseSize >= presentCount ? baseSize : presentCount;
 
     return SessionModel(
       id: doc.id,
@@ -173,7 +173,7 @@ class SessionModel {
       cameraId: FirestoreParsers.string(data, ['camera_id']),
       className: className, room: room,
       date: dateStr, start: startStr, end: endStr,
-      size: finalSize, presentStudent: safePresentCount,
+      size: finalSize, presentStudent: presentCount,
       avgAttentionScore: attentionScore,
       note: data['note']?.toString() ?? '',
       status: computedStatus,
