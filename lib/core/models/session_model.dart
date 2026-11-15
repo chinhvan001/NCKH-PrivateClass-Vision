@@ -34,14 +34,14 @@ class SessionModel {
     required this.start,
     required this.end,
     required this.size,
-    this.presentStudent = 0,
+    int presentStudent = 0,
     this.avgAttentionScore = 0.0,
     this.note = '',
     required this.status,
     this.subject = '',
     this.period = '',
     this.sessionType = '',
-  });
+  }) : presentStudent = (size > 0 && presentStudent > size) ? size : presentStudent;
 
   SessionModel copyWith({
     String? id, String? classId, String? teacherId, String? classroomId,
@@ -50,6 +50,10 @@ class SessionModel {
     double? avgAttentionScore, String? note, String? status,
     String? subject, String? period, String? sessionType,
   }) {
+    final int newSize = size ?? this.size;
+    final int rawPresent = presentStudent ?? this.presentStudent;
+    final int safePresent = (newSize > 0 && rawPresent > newSize) ? newSize : rawPresent;
+
     return SessionModel(
       id: id ?? this.id, classId: classId ?? this.classId,
       teacherId: teacherId ?? this.teacherId,
@@ -57,8 +61,8 @@ class SessionModel {
       cameraId: cameraId ?? this.cameraId,
       className: className ?? this.className, room: room ?? this.room,
       date: date ?? this.date, start: start ?? this.start,
-      end: end ?? this.end, size: size ?? this.size,
-      presentStudent: presentStudent ?? this.presentStudent,
+      end: end ?? this.end, size: newSize,
+      presentStudent: safePresent,
       avgAttentionScore: avgAttentionScore ?? this.avgAttentionScore,
       note: note ?? this.note, status: status ?? this.status,
       subject: subject ?? this.subject, period: period ?? this.period,
