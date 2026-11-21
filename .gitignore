@@ -97,3 +97,7 @@ app.*.map.json
 # Widget Preview related
 .widget_preview/
 serviceAccountKey.json
+.clinerules
+.antigravityrules
+GEMINI.md
+lop_clips/
