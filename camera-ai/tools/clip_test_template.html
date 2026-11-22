@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kiểm tra nhận diện</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #1d2330; --muted: #5d6677; --line: #dde1e8;
+    --ok: #1f8a4c; --ok-bg: #e3f4ea; --bad: #c0392b; --bad-bg: #fbe5e2; --accent: #2457d6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171d; --card: #1d222b; --text: #e7eaf0; --muted: #9aa3b4; --line: #2e3542;
+      --ok: #4cc27f; --ok-bg: #1b3326; --bad: #ef7466; --bad-bg: #3a2220; --accent: #7aa2ff;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, sans-serif; }
+  header { position: sticky; top: 0; z-index: 2; background: var(--card); border-bottom: 1px solid var(--line); padding: 12px 16px; }
+  h1 { font-size: 18px; margin: 0 0 6px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+  .muted { color: var(--muted); }
+  input, select, button { font: inherit; color: inherit; }
+  input, select { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
+  input[type=number] { width: 80px; }
+  button { cursor: pointer; border: 1px solid var(--accent); background: var(--accent); color: #fff; border-radius: 6px; padding: 6px 18px; font-weight: 600; }
+  button:disabled { opacity: .6; cursor: progress; }
+  .score { font-size: 28px; font-weight: 700; }
+  table { border-collapse: collapse; font-size: 13px; }
+  td, th { border: 1px solid var(--line); padding: 3px 8px; text-align: left; }
+  #summary { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-start; padding: 12px 16px 0; }
+  main { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; padding: 16px; }
+  .card { background: var(--card); border: 2px solid var(--line); border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+  .card.ok { border-color: var(--ok); background: var(--ok-bg); }
+  .card.bad { border-color: var(--bad); background: var(--bad-bg); }
+  video { width: 100%; aspect-ratio: 360 / 432; background: #000; border-radius: 6px; }
+  .verdict { font-weight: 700; }
+  .ok .verdict { color: var(--ok); }
+  .bad .verdict { color: var(--bad); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Kiểm tra độ chính xác nhận diện</h1>
+  <div class="bar">
+    <label>Số clip <input id="count" type="number" min="1" value="100"></label>
+    <button id="run">Test</button>
+    <label>Hiện: <select id="show"><option value="">Tất cả</option><option value="bad">Chỉ clip sai</option></select></label>
+    <span id="status" class="muted"></span>
+  </div>
+  <div id="meta" class="muted"></div>
+</header>
+<section id="summary"></section>
+<main id="grid"></main>
+<script>
+const INFO = /*INFO*/null;
+const NAMES = {
+  binh_thuong: "Ngồi bình thường", quay_dau: "Quay đầu", cui_dau_viet: "Cúi xuống bàn (đọc / viết)",
+  cui_dau: "Gục / buồn ngủ", quay_lung: "Không thấy mặt", nghieng_nguoi: "Nghiêng người",
+  khong_thay_nguoi: "Không thấy người", khac: "Khác",
+};
+const name = k => NAMES[k] || k;
+const pct = (a, b) => (b ? Math.round(100 * a / b) + "%" : "–");
+const history = [];
+let last = null;
+const count = document.getElementById("count");
+count.max = INFO.clips;
+document.getElementById("meta").textContent =
+  `Bộ clip: 1000 clip có nhãn (${INFO.labels}) · video ${INFO.video}. Mỗi lần Test chọn ngẫu nhiên số clip trên ` +
+  "rồi nhận diện lại trên video gốc bằng luật hiện tại, như edge node. Ngưỡng của luật được chọn trên chính bộ clip này, " +
+  "nên con số lạc quan hơn khi dùng ở lớp khác.";
+
+document.getElementById("run").addEventListener("click", async () => {
+  const button = document.getElementById("run");
+  const status = document.getElementById("status");
+  const n = Math.max(1, Math.min(INFO.clips, parseInt(count.value, 10) || 100));
+  button.disabled = true;
+  const started = Date.now();
+  const tick = setInterval(() => {
+    status.textContent = `Đang nhận diện ${n} clip trên video gốc… ${Math.round((Date.now() - started) / 1000)} s`;
+  }, 500);
+  try {
+    const response = await fetch(`/api/test?n=${n}`);
+    if (!response.ok) throw new Error(await response.text());
+    last = await response.json();
+    history.push(last);
+    status.textContent = `Xong sau ${Math.round((Date.now() - started) / 1000)} s · seed ${last.seed}`;
+    render();
+  } catch (error) {
+    status.textContent = "Lỗi: " + error.message;
+  } finally {
+    clearInterval(tick);
+    button.disabled = false;
+  }
+});
+document.getElementById("show").addEventListener("change", render);
+
+function render() {
+  if (!last) return;
+  const rows = Object.entries(last.per_label).map(([label, r]) =>
+    `<tr><td>${name(label)}</td><td>${r.actual}</td><td>${r.predicted}</td><td>${r.correct}</td>` +
+    `<td>${pct(r.correct, r.predicted)}</td><td>${pct(r.correct, r.actual)}</td></tr>`).join("");
+  const runs = history.map((h, i) => `Lần ${i + 1}: ${pct(h.correct, h.total)} (${h.correct}/${h.total})`).join(" · ");
+  document.getElementById("summary").innerHTML = `
+    <div><div class="score">${pct(last.correct, last.total)}</div><div>${last.correct}/${last.total} clip đúng nhãn</div></div>
+    <table><tr><th>Hành động</th><th>Nhãn có</th><th>Hệ thống nhận</th><th>Đúng</th><th>Độ chính xác</th><th>Tìm được</th></tr>${rows}</table>
+    <div class="muted">${runs}</div>`;
+  const onlyBad = document.getElementById("show").value === "bad";
+  const grid = document.getElementById("grid");
+  grid.innerHTML = "";
+  for (const clip of last.clips) {
+    const ok = clip.truth === clip.predicted;
+    if (onlyBad && ok) continue;
+    const el = document.createElement("section");
+    el.className = "card " + (ok ? "ok" : "bad");
+    el.innerHTML = `
+      <div><b>#${clip.id}</b> <span class="muted">· ghế ${clip.seat} · ${clip.time}</span></div>
+      <video src="/${clip.file}" preload="metadata" controls loop muted playsinline></video>
+      <div>Nhãn: <b>${name(clip.truth)}</b></div>
+      <div>Hệ thống: <b>${name(clip.predicted)}</b> <span class="muted">(${Math.round(clip.label_share * 100)}% khung · thấy người ${clip.frames_with_person})</span></div>
+      <div class="verdict">${ok ? "Đúng" : "Sai"}</div>`;
+    grid.appendChild(el);
+  }
+}
+</script>
+</body>
+</html>

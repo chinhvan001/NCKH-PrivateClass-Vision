@@ -87,3 +87,20 @@ Unlike the tools above, this one writes images of students to disk. It does so o
 - Keep the output folder off git and off any shared drive, and delete it after the review.
 - The clips are too short to trigger the timed alerts (head drop 5 s, back turn 2 s), so they test per-frame posture recognition.
 - Side conversation needs two people facing each other, so only its head-turn part is reviewed.
+
+## Test accuracy on random labelled clips
+
+`clip_accuracy_test.py` serves a local page (127.0.0.1 only) with a **Test** button. Each press:
+
+1. picks N random clips (100 by default) from a reviewed CSV, such as `danh_gia_clip_sau_xem_lai.csv`;
+2. runs detection again on those windows of the **original video**, with the current rules, at `image_size` 1280 on the full frame as the edge node does. The cut clips are cropped, scaled and carry a drawn skeleton, so they are only played back, never recognised;
+3. shows each clip with its label and the system's answer, the share of clips right, and precision and recall per action. Earlier runs stay listed, to show how much the score moves between samples.
+
+```powershell
+python tools/clip_accuracy_test.py --video D:\Videos\lop_clips\lop.mov --clips D:\Videos\lop_clips_all --labels D:\Videos\lop_clips_all\danh_gia_clip_sau_xem_lai.csv
+# then open http://127.0.0.1:8765
+```
+
+Start-up runs the 5 Hz seat pass of `cut_action_clips.py` once (about a minute). A 100-clip test then takes about two minutes on a GPU. Nothing is written to disk.
+
+The thresholds were chosen on these same clips, so the score is optimistic. For a held-out estimate, see `docs/calibration.md`.

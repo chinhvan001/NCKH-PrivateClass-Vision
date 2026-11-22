@@ -155,6 +155,27 @@ def seat_tracks(frames, grid) -> tuple[dict, dict]:
     return tracks, bases
 
 
+def seat_layout(args):
+    """Buoc 1 tren ca video o 5 Hz: o ghe, be rong vai trung vi, track 5 Hz va moc (than, nhin thang) cua tung ghe."""
+    detector = detector_for(args.model, str(args.image_size))
+    detector.open()
+    frames = []
+    for timestamp, image in video_frames(args.video, 5.0, 1e9):
+        frames.append((timestamp, kept(detector.detect(image), POSE_CONF)))
+        wipe_image(image)
+        del image
+    widths = [mid[2] for _, people in frames for p in people if (mid := shoulders(p))]
+    shoulder_width = statistics.median(widths)
+    positions = [
+        (x, y)
+        for x, y, seen in cluster_positions([p for _, p in frames], POSE_CONF, 0.6 * shoulder_width)
+        if seen >= 0.5
+    ]
+    grid = seats_from(positions, shoulder_width)
+    tracks, bases = seat_tracks(frames, grid)
+    return grid, shoulder_width, tracks, bases
+
+
 def reviewed_windows(path: Path) -> list[dict]:
     """Doan da cham o lan truoc (CSV xuat tu index.html): ghe, giay bat dau, hanh dong thuc te."""
     with path.open(encoding="utf-8-sig") as handle:
@@ -466,22 +487,7 @@ def main() -> int:
     if ffmpeg is None:
         parser.error("Can ffmpeg tren PATH de ghi clip H.264.")
 
-    detector = detector_for(args.model, str(args.image_size))
-    detector.open()
-    frames = []
-    for timestamp, image in video_frames(args.video, 5.0, 1e9):
-        frames.append((timestamp, kept(detector.detect(image), POSE_CONF)))
-        wipe_image(image)
-        del image
-    widths = [mid[2] for _, people in frames for p in people if (mid := shoulders(p))]
-    shoulder_width = statistics.median(widths)
-    positions = [
-        (x, y)
-        for x, y, seen in cluster_positions([p for _, p in frames], POSE_CONF, 0.6 * shoulder_width)
-        if seen >= 0.5
-    ]
-    grid = seats_from(positions, shoulder_width)
-    tracks, bases = seat_tracks(frames, grid)
+    grid, shoulder_width, tracks, bases = seat_layout(args)
     args.output.mkdir(parents=True, exist_ok=True)
 
     reviewed = reviewed_windows(args.review) if args.review else []
