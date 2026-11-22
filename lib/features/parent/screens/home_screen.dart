@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_privateclass_vision/core/models/parent_model.dart';
@@ -128,12 +130,14 @@ DateTime? _parseDmy(String s) {
 class _TrendPoint {
   final DateTime? date;
   final String label;
-  final int value;
+  final int? value; // null = ngày chưa có điểm
+  final bool presentNoScore; // có mặt nhưng chưa đọc được điểm
 
   const _TrendPoint({
     required this.date,
     required this.label,
     required this.value,
+    this.presentNoScore = false,
   });
 }
 
@@ -645,32 +649,58 @@ class _HomeContentState extends State<_HomeContent> {
   // ── Biểu đồ xu hướng ─────────────────────────────────────────────────────
   Widget _buildTrendCard(List<SubjectFocus> shown, String? selected) {
     final Map<String, List<int>> byDate = {};
+    final Set<String> noScoreDates = {}; // ngày có mặt nhưng chưa có điểm
     for (final s in shown) {
       for (final r in s.dailyRecords) {
         if (r.isPresent && r.percent >= 0) {
           byDate.putIfAbsent(r.date, () => []).add(r.percent);
+        } else if (r.isPresent) {
+          noScoreDates.add(r.date);
         }
       }
     }
 
-    final points = byDate.entries.map((e) {
-      final d = _parseDmy(e.key);
-      final v = (e.value.reduce((a, b) => a + b) / e.value.length).round();
-      return _TrendPoint(
-        date: d,
-        label: d != null ? _dm(d) : e.key,
-        value: v,
-      );
-    }).toList();
+    // Khoảng ngày của kỳ đang chọn
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    DateTime from;
+    DateTime to;
+    if (_selectedPeriod == 'Tuần này') {
+      from = DateTime(today.year, today.month, today.day - (today.weekday - 1));
+      to = DateTime(from.year, from.month, from.day + 6);
+    } else if (_selectedPeriod == 'Tháng này') {
+      from = DateTime(today.year, today.month, 1);
+      to = DateTime(today.year, today.month + 1, 0);
+    } else {
+      // Tất cả: từ ngày có dữ liệu đầu tiên đến hôm nay
+      from = today;
+      for (final k in [...byDate.keys, ...noScoreDates]) {
+        final d = _parseDmy(k);
+        if (d != null && d.isBefore(from)) from = d;
+      }
+      to = today;
+    }
 
-    points.sort((a, b) {
-      final x = a.date;
-      final y = b.date;
-      if (x == null || y == null) return 0;
-      return x.compareTo(y);
-    });
-    final visible =
-        points.length > 14 ? points.sublist(points.length - 14) : points;
+    const weekdayNames = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+    final isWeek = _selectedPeriod == 'Tuần này';
+    final slots = <_TrendPoint>[];
+    for (var d = from; !d.isAfter(to); d = DateTime(d.year, d.month, d.day + 1)) {
+      final key = '${_two(d.day)}/${_two(d.month)}/${d.year}';
+      final list = byDate[key];
+      final v = (list == null || list.isEmpty)
+          ? null
+          : (list.reduce((a, b) => a + b) / list.length).round();
+      slots.add(_TrendPoint(
+        date: d,
+        label: isWeek ? '${weekdayNames[d.weekday - 1]}\n${_dm(d)}' : _dm(d),
+        value: v,
+        presentNoScore: v == null && noScoreDates.contains(key),
+      ));
+    }
+    final hasData =
+        slots.any((s) => s.value != null || s.presentNoScore);
+    final anyNoScore = slots.any((s) => s.presentNoScore);
+    final visible = hasData ? slots : <_TrendPoint>[];
 
     return AppCard(
       padding: const EdgeInsets.all(16),
@@ -712,8 +742,17 @@ class _HomeContentState extends State<_HomeContent> {
                 ),
               ),
             )
-          else
+          else ...[
             _TrendChart(points: visible),
+            if (anyNoScore)
+              const Padding(
+                padding: EdgeInsets.only(top: 10),
+                child: Text(
+                  '○  Có mặt nhưng chưa đọc được điểm tập trung',
+                  style: AppTextStyles.caption,
+                ),
+              ),
+          ],
         ],
       ),
     );
@@ -1097,70 +1136,254 @@ class _KpiCard extends StatelessWidget {
   }
 }
 
-// ─── Biểu đồ cột xu hướng tập trung ──────────────────────────────────────────
-class _TrendChart extends StatelessWidget {
+// ─── Biểu đồ đường xu hướng tập trung ────────────────────────────────────────
+// Trục dọc: % tập trung (0–100). Trục ngang: từng ngày của kỳ đang chọn.
+// Mỗi điểm là trung bình điểm tập trung của tất cả buổi có mặt trong ngày đó;
+// ngày chưa có dữ liệu để trống.
+const double _chartTop = 22; // chỗ cho nhãn giá trị phía trên điểm
+const double _chartBottom = 34; // chỗ cho nhãn ngày phía dưới
+
+void _paintText(
+  Canvas canvas,
+  String text,
+  TextStyle style, {
+  required double x,
+  required double y,
+  bool rightAlign = false,
+}) {
+  final tp = TextPainter(
+    text: TextSpan(text: text, style: style),
+    textAlign: TextAlign.center,
+    textDirection: TextDirection.ltr,
+  )..layout();
+  final dx = rightAlign ? x - tp.width : x - tp.width / 2;
+  tp.paint(canvas, Offset(dx, y - tp.height / 2));
+}
+
+class _TrendChart extends StatefulWidget {
   final List<_TrendPoint> points;
 
   const _TrendChart({required this.points});
 
-  static const double _barArea = 96;
+  @override
+  State<_TrendChart> createState() => _TrendChartState();
+}
 
-  Widget _bar(_TrendPoint p) {
-    final color = _levelColor(p.value);
-    final h = (_barArea * p.value / 100).clamp(6.0, _barArea).toDouble();
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.end,
-      children: [
-        Text(
-          '${p.value}',
-          style: TextStyle(
-            fontSize: 10.5,
-            fontWeight: FontWeight.w700,
-            color: color,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Container(
-          width: 18,
-          height: h,
-          decoration: BoxDecoration(
-            color: color,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          p.label,
-          style: const TextStyle(fontSize: 10, color: AppColors.textSecondary),
-        ),
-      ],
-    );
+class _TrendChartState extends State<_TrendChart> {
+  static const double _height = 210;
+  static const double _axisWidth = 40;
+  static const double _stepWidth = 44; // chiều rộng mỗi ngày khi nhiều ngày
+
+  final ScrollController _scroll = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _focusLatestData();
+  }
+
+  @override
+  void didUpdateWidget(covariant _TrendChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _focusLatestData();
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  // Nhiều ngày thì cuộn tới ngày gần nhất có dữ liệu
+  void _focusLatestData() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final n = widget.points.length;
+      var last = -1;
+      for (var i = 0; i < n; i++) {
+        if (widget.points[i].value != null) last = i;
+      }
+      if (n == 0 || last < 0) return;
+      final pos = _scroll.position;
+      final slot = (pos.maxScrollExtent + pos.viewportDimension) / n;
+      final target = (last + 0.5) * slot - pos.viewportDimension / 2;
+      _scroll.jumpTo(target.clamp(0.0, pos.maxScrollExtent).toDouble());
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final few = points.length <= 8;
-    final bars = points
-        .map<Widget>(
-          (p) => few
-              ? Expanded(child: _bar(p))
-              : SizedBox(width: 44, child: _bar(p)),
-        )
-        .toList();
-
     return SizedBox(
-      height: _barArea + 54,
-      child: few
-          ? Row(crossAxisAlignment: CrossAxisAlignment.end, children: bars)
-          : SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: bars,
+      height: _height,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final available = constraints.maxWidth - _axisWidth;
+          final n = widget.points.length;
+          final contentWidth =
+              n <= 7 ? available : math.max(available, n * _stepWidth);
+          return Row(
+            children: [
+              CustomPaint(
+                size: const Size(_axisWidth, _height),
+                painter: const _YAxisPainter(),
               ),
-            ),
+              Expanded(
+                child: SingleChildScrollView(
+                  controller: _scroll,
+                  scrollDirection: Axis.horizontal,
+                  child: CustomPaint(
+                    size: Size(contentWidth, _height),
+                    painter: _LineChartPainter(points: widget.points),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
+}
+
+class _YAxisPainter extends CustomPainter {
+  const _YAxisPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final plotH = size.height - _chartTop - _chartBottom;
+    for (final v in const [0, 25, 50, 75, 100]) {
+      final y = _chartTop + plotH * (1 - v / 100);
+      _paintText(
+        canvas,
+        '$v%',
+        const TextStyle(fontSize: 10.5, color: AppColors.textSecondary),
+        x: size.width - 6,
+        y: y,
+        rightAlign: true,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _YAxisPainter oldDelegate) => false;
+}
+
+class _LineChartPainter extends CustomPainter {
+  final List<_TrendPoint> points;
+
+  const _LineChartPainter({required this.points});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final plotH = size.height - _chartTop - _chartBottom;
+    double yOf(int v) => _chartTop + plotH * (1 - v.clamp(0, 100) / 100);
+
+    // Đường lưới ngang
+    final grid = Paint()
+      ..color = AppColors.divider
+      ..strokeWidth = 1;
+    for (final v in const [0, 25, 50, 75, 100]) {
+      final y = yOf(v);
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
+    }
+
+    if (points.isEmpty) return;
+
+    final slot = size.width / points.length;
+    final xs = List<double>.generate(points.length, (i) => slot * (i + 0.5));
+    final idx = <int>[
+      for (var i = 0; i < points.length; i++)
+        if (points[i].value != null) i,
+    ];
+
+    // Đường nối các ngày có dữ liệu + vùng tô phía dưới
+    if (idx.length > 1) {
+      final area = Path()..moveTo(xs[idx.first], yOf(0));
+      for (final i in idx) {
+        area.lineTo(xs[i], yOf(points[i].value!));
+      }
+      area
+        ..lineTo(xs[idx.last], yOf(0))
+        ..close();
+      canvas.drawPath(
+        area,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              AppColors.primary.withValues(alpha: 0.22),
+              AppColors.primary.withValues(alpha: 0.02),
+            ],
+          ).createShader(Rect.fromLTWH(0, _chartTop, size.width, plotH)),
+      );
+
+      final line = Path()..moveTo(xs[idx.first], yOf(points[idx.first].value!));
+      for (final i in idx.skip(1)) {
+        line.lineTo(xs[i], yOf(points[i].value!));
+      }
+      canvas.drawPath(
+        line,
+        Paint()
+          ..color = AppColors.primary
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.5
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round,
+      );
+    }
+
+    for (var i = 0; i < points.length; i++) {
+      final p = points[i];
+      final v = p.value;
+
+      // Nhãn ngày (luôn hiện, ngày chưa có dữ liệu nhạt hơn)
+      _paintText(
+        canvas,
+        p.label,
+        TextStyle(
+          fontSize: 10,
+          height: 1.25,
+          color: v == null
+              ? AppColors.textSecondary.withValues(alpha: 0.6)
+              : AppColors.textSecondary,
+        ),
+        x: xs[i],
+        y: size.height - _chartBottom / 2 + 4,
+      );
+
+      if (v == null) {
+        if (p.presentNoScore) {
+          // Vòng rỗng trên mốc 0%: ngày có mặt nhưng chưa có điểm
+          final c = Offset(xs[i], yOf(0));
+          canvas.drawCircle(c, 5, Paint()..color = Colors.white);
+          canvas.drawCircle(
+            c,
+            5,
+            Paint()
+              ..color = AppColors.textSecondary
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.8,
+          );
+        }
+        continue;
+      }
+      final color = _levelColor(v);
+      final y = yOf(v);
+      canvas.drawCircle(Offset(xs[i], y), 6, Paint()..color = Colors.white);
+      canvas.drawCircle(Offset(xs[i], y), 4.5, Paint()..color = color);
+      _paintText(
+        canvas,
+        '$v%',
+        TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: color),
+        x: xs[i],
+        y: y - 14,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _LineChartPainter oldDelegate) => true;
 }
 
 // ─── Chỉ số nhỏ trong thẻ môn ────────────────────────────────────────────────

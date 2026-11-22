@@ -625,6 +625,22 @@ class ParentService {
   /// Chấp nhận số hoặc chuỗi số, vài tên trường khác nhau, và thang 0–1.
   /// Trả về -1 nếu chưa có hoặc không đọc được.
   int _readAttention(Map seat) {
+    double? parse(dynamic v) {
+      if (v is num) return v.toDouble();
+      if (v is String) {
+        return double.tryParse(
+            v.trim().replaceAll(',', '.').replaceAll('%', ''));
+      }
+      return null;
+    }
+
+    int finish(double n) {
+      // Điểm dạng phân số (0 < x <= 1, không nguyên) => đổi sang %
+      if (n > 0 && n <= 1 && n != n.roundToDouble()) n = n * 100;
+      return n.round().clamp(0, 100);
+    }
+
+    // 1) Tên trường quen thuộc
     const keys = [
       'attention_score',
       'attentionScore',
@@ -633,17 +649,22 @@ class ParentService {
       'concentration',
     ];
     for (final k in keys) {
-      final v = seat[k];
-      double? n;
-      if (v is num) {
-        n = v.toDouble();
-      } else if (v is String) {
-        n = double.tryParse(v.trim().replaceAll(',', '.').replaceAll('%', ''));
+      final n = parse(seat[k]);
+      if (n != null) return finish(n);
+    }
+
+    // 2) Quét mọi trường số có tên chứa attention/focus/concentr/score
+    //    (bỏ qua các cờ is_*, row, column...)
+    for (final e in seat.entries) {
+      final k = e.key.toString().toLowerCase();
+      if (k.startsWith('is_') || k == 'row' || k == 'column') continue;
+      if (k.contains('attention') ||
+          k.contains('focus') ||
+          k.contains('concentr') ||
+          k.contains('score')) {
+        final n = parse(e.value);
+        if (n != null) return finish(n);
       }
-      if (n == null) continue;
-      // Điểm dạng phân số (0 < x <= 1, không nguyên) => đổi sang %
-      if (n > 0 && n <= 1 && n != n.roundToDouble()) n = n * 100;
-      return n.round().clamp(0, 100);
     }
     return -1;
   }
