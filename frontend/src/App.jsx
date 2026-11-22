@@ -8,7 +8,8 @@ import CameraManagement from "./pages/CameraManagement";
 import ClassManagement from "./pages/ClassManagement";
 import EvaluationManagement from "./pages/EvaluationManagement";
 import StudentManagement from "./pages/StudentManagement";
-import ReportManagement from "./pages/ReportManagement"; // <-- Thêm import trang Quản lý báo cáo
+import ReportManagement from "./pages/ReportManagement";
+import ParentManagement from "./pages/ParentManagement";
 
 import { getAdminSession, clearAdminSession } from "./utils/AuthSession";
 
@@ -87,6 +88,15 @@ function App() {
         element={
           <ProtectedRoute>
             <StudentManagement />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/parent-management"
+        element={
+          <ProtectedRoute>
+            <ParentManagement />
           </ProtectedRoute>
         }
       />

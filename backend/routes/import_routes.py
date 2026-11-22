@@ -2,9 +2,109 @@ from flask import Blueprint, request, jsonify
 import pandas as pd
 from datetime import datetime
 import re
+import io
+import pdfplumber
 
 import_bp = Blueprint('import_bp', __name__)
-from firebase_config import db 
+from firebase_config import db
+from repositories.parent_repository import ParentRepository
+
+
+def parse_pdf_to_records(file_storage):
+    """
+    Đọc dữ liệu từ file PDF tải lên và chuyển thành danh sách các dictionary records.
+    Hỗ trợ đọc bảng nhiều trang và tự động trích xuất các cột thông tin.
+    """
+    records = []
+    file_bytes = file_storage.read()
+    file_storage.seek(0)
+
+    with pdfplumber.open(io.BytesIO(file_bytes)) as pdf:
+        header = None
+        for page in pdf.pages:
+            tables = page.extract_tables()
+            if not tables:
+                tables = page.extract_tables(table_settings={"vertical_strategy": "text", "horizontal_strategy": "text"})
+
+            for table in (tables or []):
+                if not table or len(table) < 2:
+                    continue
+
+                start_row = 0
+                if header is None:
+                    for r_idx, row in enumerate(table):
+                        row_str = " ".join([str(c) for c in row if c])
+                        if any(kw in row_str.lower() for kw in ["họ và tên", "họ tên", "tên", "email", "gmail", "sđt", "phụ huynh", "ngày sinh"]):
+                            header = [str(c).strip() if c else f"col_{ci}" for ci, c in enumerate(row)]
+                            start_row = r_idx + 1
+                            break
+                    if header is None:
+                        header = [str(c).strip() if c else f"col_{ci}" for ci, c in enumerate(table[0])]
+                        start_row = 1
+
+                for row in table[start_row:]:
+                    if not any(row):
+                        continue
+                    row_str = " ".join([str(c) for c in row if c])
+                    if any(kw in row_str.lower() for kw in ["họ và tên", "họ tên", "tên học sinh"]) and len(row_str) < 50:
+                        continue
+
+                    item = {}
+                    for col_idx, cell in enumerate(row):
+                        if col_idx < len(header):
+                            col_name = header[col_idx]
+                            item[col_name] = str(cell).strip() if cell is not None else ""
+                    if any(item.values()):
+                        records.append(item)
+
+    return records
+
+
+def get_field_val(item, keywords, default=""):
+    """Tìm giá trị trong dict item theo danh sách từ khóa khớp không phân biệt hoa thường"""
+    for k, v in item.items():
+        k_clean = str(k).strip().lower()
+        for kw in keywords:
+            if kw.lower() == k_clean or kw.lower() in k_clean:
+                val = str(v).strip() if v is not None else ""
+                if val and val not in ["nan", "None"]:
+                    return val
+    return default
+
+
+def extract_parent_email(item):
+    """Trích xuất email phụ huynh từ dict record"""
+    for k, v in item.items():
+        k_lower = str(k).strip().lower()
+        if any(kw in k_lower for kw in ["phụ huynh", "parent", "ph"]):
+            if any(em in k_lower for em in ["email", "gmail", "e-mail", "mail"]):
+                val = str(v).strip() if v is not None else ""
+                if val and val not in ["nan", "None"]:
+                    return val
+
+    for kw in ["parent_email", "parent_mail", "email phụ huynh", "gmail phụ huynh", "email ph", "gmail ph"]:
+        val = item.get(kw)
+        if val and str(val).strip() not in ["nan", "None", ""]:
+            return str(val).strip()
+    return ""
+
+
+def extract_student_email(item):
+    """Trích xuất email của học sinh (không lấy email phụ huynh)"""
+    for k, v in item.items():
+        k_lower = str(k).strip().lower()
+        if "phụ huynh" not in k_lower and "parent" not in k_lower and "ph" not in k_lower:
+            if any(em in k_lower for em in ["email", "gmail", "e-mail"]):
+                val = str(v).strip() if v is not None else ""
+                if val and val not in ["nan", "None"]:
+                    return val
+
+    for kw in ["e-mail", "email", "student_email", "email học sinh", "gmail học sinh"]:
+        val = item.get(kw)
+        if val and str(val).strip() not in ["nan", "None", ""]:
+            return str(val).strip()
+    return ""
+
 
 @import_bp.route('/api/import/<data_type>', methods=['POST'])
 def import_file(data_type):
@@ -20,21 +120,24 @@ def import_file(data_type):
         if not filename.endswith(('.xlsx', '.xls', '.pdf')):
             return jsonify({"success": False, "message": "Vui lòng sử dụng file Excel (.xlsx, .xls) hoặc PDF (.pdf)"}), 400
 
+        # Đọc dữ liệu từ file PDF hoặc Excel
         if filename.endswith('.pdf'):
-            return jsonify({"success": False, "message": "Tính năng đọc dữ liệu trực tiếp từ file PDF đang được cập nhật."}), 400
+            records = parse_pdf_to_records(file)
+            if not records:
+                return jsonify({"success": False, "message": "Không thể trích xuất bảng dữ liệu từ file PDF đã chọn"}), 400
+        else:
+            # Đọc file Excel bằng pandas
+            df = pd.read_excel(file, header=None)
+            header_row_idx = 0
+            for idx, row in df.iterrows():
+                row_str = str(row.values)
+                if any(keyword in row_str for keyword in ["Họ và tên", "Tên", "Email", "Gmail", "Số điện thoại", "SĐT"]):
+                    header_row_idx = idx
+                    break
 
-        # Đọc file Excel bằng pandas
-        df = pd.read_excel(file, header=None)
-        header_row_idx = 0
-        for idx, row in df.iterrows():
-            row_str = str(row.values)
-            if any(keyword in row_str for keyword in ["Họ và tên", "Tên", "Email", "Gmail", "Số điện thoại", "SĐT"]):
-                header_row_idx = idx
-                break
-
-        df = pd.read_excel(file, header=header_row_idx)
-        df.dropna(how='all', inplace=True)
-        records = df.to_dict(orient='records')
+            df = pd.read_excel(file, header=header_row_idx)
+            df.dropna(how='all', inplace=True)
+            records = df.to_dict(orient='records')
 
         success_count = 0
         duplicates = []
@@ -74,7 +177,7 @@ def import_file(data_type):
                     "is_active": False if "vô hiệu" in status.lower() else True,
                     "create_date": datetime.now()
                 }
-                
+
                 db.collection("teachers").add(teacher_data)
                 if email_lower != "chưa có email":
                     existing_emails.add(email_lower)
@@ -90,12 +193,12 @@ def import_file(data_type):
 
             # 1. Tải danh sách lớp hiện có để map tên lớp
             classes_map = {}
-            classes_ref = db.collection("classes").stream()
-            for c_doc in classes_ref:
-                c_data = c_doc.to_dict()
-                c_name = clean_str(c_data.get("name", ""))
-                if c_name:
-                    classes_map[c_name] = c_doc.id
+            for col in ['classes2', 'classes']:
+                for c_doc in db.collection(col).stream():
+                    c_data = c_doc.to_dict() or {}
+                    c_name = clean_str(c_data.get("name") or c_data.get("class_name", ""))
+                    if c_name and c_name not in classes_map:
+                        classes_map[c_name] = c_doc.id
 
             # 2. Tải danh sách học sinh từ bảng "students2" để check trùng 4 yếu tố
             existing_students = []
@@ -103,7 +206,7 @@ def import_file(data_type):
             for doc in students_ref:
                 doc_data = doc.to_dict()
                 cls_val = clean_str(doc_data.get("current_class", doc_data.get("class_id", "")))
-                
+
                 existing_students.append({
                     "full_name": clean_str(doc_data.get("full_name", "")),
                     "class_name": cls_val,
@@ -112,15 +215,20 @@ def import_file(data_type):
                 })
 
             for item in records:
-                name_raw = str(item.get("Họ và tên", item.get("Tên", item.get("full_name", "")))).strip()
-                phone_raw = str(item.get("Số điện thoại", item.get("SĐT", item.get("parent_phonenumber", "")))).strip()
-                gender_raw = str(item.get("Giới tính", "Nam")).strip()
-                status_raw = str(item.get("Trạng thái", "Đang học")).strip()
-                parent_name_raw = str(item.get("Phụ huynh", item.get("parent_name", ""))).strip()
-                class_excel_raw = str(item.get("Lớp hiện tại", item.get("Lớp", ""))).strip()
-
-                if not name_raw or name_raw == "nan" or name_raw == "None":
+                name_raw = get_field_val(item, ["Họ và tên", "Họ tên", "Tên", "full_name", "student_name"])
+                if not name_raw:
                     continue
+
+                phone_raw = get_field_val(item, ["Số điện thoại", "SĐT", "parent_phonenumber", "phone_number", "phone"])
+                gender_raw = get_field_val(item, ["Giới tính", "gender"], "Nam")
+                status_raw = get_field_val(item, ["Trạng thái", "status"], "Đang học")
+                parent_name_raw = get_field_val(item, ["Phụ huynh", "Tên phụ huynh", "parent_name"])
+                class_excel_raw = get_field_val(item, ["Lớp hiện tại", "Lớp", "class", "current_class"])
+                birthday_raw = get_field_val(item, ["Ngày sinh", "Birthday", "birthday", "dob"])
+
+                # Trích xuất email học sinh và email phụ huynh
+                student_email_raw = extract_student_email(item)
+                parent_email_raw = extract_parent_email(item)
 
                 name_clean = clean_str(name_raw)
                 parent_name_clean = clean_str(parent_name_raw)
@@ -144,24 +252,61 @@ def import_file(data_type):
                     duplicates.append(name_raw)
                     continue  # Trùng cả 4 yếu tố -> Bỏ qua
 
-                # Lấy thêm trường Ngày sinh từ file Excel (hỗ trợ nhiều tên cột khác nhau)
-                birthday_raw = str(item.get("Ngày sinh", item.get("Birthday", item.get("birthday", "")))).strip()
+                # Xử lý tự động tài khoản phụ huynh và gán parent_id từ parent_email
+                parent_id = ""
+                if parent_email_raw and clean_str(parent_email_raw) not in ["nan", "none", ""]:
+                    resolved_pid = ParentRepository.find_or_create_by_email(
+                        email=parent_email_raw,
+                        name=parent_name_raw,
+                        phone_number=phone_raw
+                    )
+                    if resolved_pid:
+                        parent_id = resolved_pid
 
-                # Thêm mới học sinh vào bảng "students2" (Đã bổ sung đầy đủ birthday và parent_name)
+                # Chuẩn hóa trạng thái và is_active
+                status_final = status_raw if status_raw in ["Đang học", "Tạm nghỉ", "Đã thôi học"] else "Đang học"
+                if status_final == "Đang học":
+                    is_active_val = True
+                elif status_final == "Tạm nghỉ":
+                    is_active_val = 'paused'
+                else:
+                    is_active_val = False
+
+                now_dt = datetime.now()
+
+                # Thêm mới học sinh vào bảng "students2" với ĐẦY ĐỦ các trường theo yêu cầu:
+                # full_name, gender, status, is_active, created_at, updated_at, parent_name, parent_phonenumber, e-mail, parent_id, student_note
                 student_data = {
                     "full_name": name_raw,
-                    "birthday": birthday_raw if birthday_raw != "nan" else "",
-                    "gender": gender_raw if gender_raw in ["Nam", "Nữ"] else "Nam",
-                    "parent_phonenumber": phone_raw if phone_raw != "nan" else "",
-                    "parent_name": parent_name_raw if parent_name_raw != "nan" else "",
+                    "gender": "Nữ" if gender_raw in ["Nữ", "female", "Female"] else "Nam",
+                    "status": status_final,
+                    "is_active": is_active_val,
+                    "created_at": now_dt,
+                    "updated_at": now_dt,
+                    "parent_name": parent_name_raw,
+                    "parent_phonenumber": phone_raw,
+                    "e-mail": student_email_raw,
+                    "parent_id": parent_id,
+                    "student_note": {},
+                    "birthday": birthday_raw,
                     "class_id": resolved_class_id,
-                    "current_class": class_excel_raw if class_excel_raw != "nan" else "",
-                    "status": status_raw if status_raw in ["Đang học", "Tạm nghỉ", "Đã thôi học"] else "Đang học",
-                    "created_at": datetime.now()
+                    "current_class": class_excel_raw
                 }
-                
-                db.collection("students2").add(student_data)
-                
+
+                _, doc_ref = db.collection("students2").add(student_data)
+
+                # Ghi nhận vào class_members nếu có mã lớp
+                if resolved_class_id:
+                    try:
+                        db.collection('class_members').add({
+                            'student_id': doc_ref.id,
+                            'class_id': resolved_class_id,
+                            'status': 'active',
+                            'assigned_at': now_dt
+                        })
+                    except Exception:
+                        pass
+
                 # Cập nhật vào danh sách tạm để check trùng với các dòng phía sau trong cùng file
                 existing_students.append({
                     "full_name": name_clean,

@@ -1,7 +1,7 @@
-from google.cloud import firestore
-from firebase_admin import firestore as admin_firestore
+from firebase_admin import firestore
+from repositories.parent_repository import ParentRepository
 
-db = admin_firestore.client()
+db = firestore.client()
 
 class StudentRepository:
     @staticmethod
@@ -46,14 +46,27 @@ class StudentRepository:
         data['id'] = doc.id
         
         try:
+            # 1. Lấy ghi chú của học sinh từ các sessions (monitored_students)
+            from repositories.report_repository import ReportRepository
+            session_notes = ReportRepository.get_notes_for_student(student_id)
+            
+            # 2. Lấy thêm ghi chú từ subcollection student_note (nếu có để bảo toàn dữ liệu cũ)
             notes_ref = db.collection('students2').document(student_id).collection('student_note').stream()
-            notes = []
+            legacy_notes = []
             for n in notes_ref:
                 n_data = n.to_dict() or {}
                 n_data['id'] = n.id
-                notes.append(n_data)
-            data['notes'] = notes
-        except Exception:
+                legacy_notes.append(n_data)
+                
+            existing_contents = {n.get('content') for n in session_notes if n.get('content')}
+            combined_notes = list(session_notes)
+            for leg in legacy_notes:
+                if leg.get('content') and leg.get('content') not in existing_contents:
+                    combined_notes.append(leg)
+                    
+            data['notes'] = combined_notes
+        except Exception as e:
+            print(f"Error loading notes for student {student_id}: {e}")
             data['notes'] = []
             
         return data
@@ -62,12 +75,60 @@ class StudentRepository:
     def create_student(student_data):
         timestamp = firestore.SERVER_TIMESTAMP
         class_id = student_data.pop('class_id', None)
-        
+
+        # 1. Bổ sung và chuẩn hóa trường email của học sinh (e-mail)
+        student_email = (
+            student_data.pop('e-mail', None)
+            or student_data.pop('email', None)
+            or student_data.pop('student_email', None)
+            or ""
+        )
+        student_data['e-mail'] = str(student_email).strip() if student_email and str(student_email).strip() not in ['nan', 'None'] else ""
+
+        # 2. Logic tự động xử lý tài khoản Phụ huynh (parent_id) và Email Phụ huynh
+        parent_email = (
+            student_data.pop('parent_email', None)
+            or student_data.pop('parentEmail', None)
+            or student_data.pop('parent_mail', None)
+            or ""
+        )
+        parent_name = student_data.get('parent_name', '')
+        parent_phone = student_data.get('parent_phonenumber') or student_data.get('phone_number') or ""
+
+        if parent_email and str(parent_email).strip() not in ['nan', 'None', '']:
+            resolved_parent_id = ParentRepository.find_or_create_by_email(str(parent_email).strip(), parent_name, parent_phone)
+            if resolved_parent_id:
+                student_data['parent_id'] = resolved_parent_id
+
+        if 'parent_id' not in student_data or student_data['parent_id'] is None:
+            student_data['parent_id'] = ""
+
+        # 3. Chuẩn hóa các trường bắt buộc
+        student_data['full_name'] = str(student_data.get('full_name', '')).strip()
+        gender_val = student_data.get('gender')
+        student_data['gender'] = "Nữ" if gender_val in ['female', 'Female', 'Nữ'] else "Nam"
+
+        status_val = student_data.get('status', 'Đang học')
+        student_data['status'] = status_val if status_val in ['Đang học', 'Tạm nghỉ', 'Đã thôi học'] else 'Đang học'
+
+        if 'is_active' not in student_data or student_data['is_active'] is None:
+            if student_data['status'] == 'Đang học':
+                student_data['is_active'] = True
+            elif student_data['status'] == 'Tạm nghỉ':
+                student_data['is_active'] = 'paused'
+            else:
+                student_data['is_active'] = False
+
+        student_data['parent_name'] = str(parent_name).strip() if parent_name and str(parent_name).strip() not in ['nan', 'None'] else ""
+        student_data['parent_phonenumber'] = str(parent_phone).strip() if parent_phone and str(parent_phone).strip() not in ['nan', 'None'] else ""
+
+        # 4. Khởi tạo student_note
+        if 'student_note' not in student_data:
+            student_data['student_note'] = {}
+
         student_data['created_at'] = timestamp
         student_data['updated_at'] = timestamp
-        if 'is_active' not in student_data:
-            student_data['is_active'] = True
-            
+
         ref = db.collection('students2').document()
         ref.set(student_data)
         student_id = ref.id

@@ -45,6 +45,13 @@ const navigationItems = [
   },
 
   {
+    label: "Quản lý phụ huynh",
+    icon: "users", 
+    path: "/parent-management",
+    enabled: true,
+  },
+
+  {
     label: "Phân tích & đánh giá",
     icon: "activity",
     path: "/evaluation-management",
@@ -53,7 +60,7 @@ const navigationItems = [
   },
   {
     label: "Quản lý báo cáo",
-    icon: "fileText", // Sử dụng icon báo cáo vừa định nghĩa
+    icon: "fileText", 
     path: "/report-management",
     enabled: true,
   },

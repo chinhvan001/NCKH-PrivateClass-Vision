@@ -1,17 +1,34 @@
-from google.cloud import firestore
+import time
+from threading import Lock
 from firebase_admin import firestore as admin_firestore
 from repositories.student_repository import StudentRepository
 
 db = admin_firestore.client()
 
 class ReportRepository:
-    @staticmethod
-    def get_all_reports():
-        """Lấy danh sách tất cả học sinh và ánh xạ giáo viên, môn học tối ưu hóa không gây quá tải Firebase"""
+    _cache = None
+    _cache_time = 0
+    _CACHE_TTL = 30  # 30 seconds
+    _cache_lock = Lock()
+
+    @classmethod
+    def invalidate_cache(cls):
+        with cls._cache_lock:
+            cls._cache = None
+            cls._cache_time = 0
+
+    @classmethod
+    def get_all_reports(cls, force_refresh=False):
+        """Lấy danh sách tất cả học sinh và ghi chú từ các session cụ thể (monitored_students),
+        ánh xạ giáo viên, môn học và tối ưu hóa bộ nhớ đệm RAM để tránh quá tải Firebase"""
+        with cls._cache_lock:
+            if not force_refresh and cls._cache is not None and (time.time() - cls._cache_time < cls._CACHE_TTL):
+                return list(cls._cache)
+
         try:
             reports = []
-            
-            # 1. Tải trước toàn bộ bảng Teachers và Sessions vào bộ nhớ RAM để tra cứu cục bộ (tránh query lặp lại gây quá tải Firebase)
+
+            # 1. Tải trước toàn bộ bảng Teachers vào bộ nhớ RAM
             teachers_map = {}
             try:
                 for t_doc in db.collection('teachers').stream():
@@ -20,85 +37,127 @@ class ReportRepository:
             except Exception:
                 pass
 
-            sessions_map = {}
+            # 2. Tải trước danh sách Lớp học và sơ đồ chỗ ngồi để map học sinh -> lớp
+            classes_map = {}
+            student_to_class = {}
             try:
-                for s_doc in db.collection('sessions').stream():
-                    s_data = s_doc.to_dict() or {}
-                    sessions_map[s_doc.id] = s_data
+                for col in ['classes2', 'classes', 'classrooms']:
+                    for c_doc in db.collection(col).stream():
+                        c_data = c_doc.to_dict() or {}
+                        c_name = c_data.get('name') or c_data.get('class_name') or c_data.get('room_name')
+                        if c_name:
+                            classes_map[c_doc.id] = c_name
+                        smap = c_data.get('seat_map', {})
+                        if isinstance(smap, dict):
+                            for sk, sv in smap.items():
+                                if isinstance(sv, dict) and sv.get('student_id'):
+                                    student_to_class[sv.get('student_id')] = (c_doc.id, c_name)
             except Exception:
                 pass
 
-            # 2. Lấy danh sách học sinh toàn trường
+            try:
+                for m in db.collection('class_members').stream():
+                    md = m.to_dict() or {}
+                    st_id = md.get('student_id')
+                    cid = md.get('class_id')
+                    if st_id and cid and st_id not in student_to_class:
+                        student_to_class[st_id] = (cid, classes_map.get(cid, 'Chưa rõ'))
+            except Exception:
+                pass
+
+            # 3. Lấy danh sách học sinh toàn trường
             raw_students = StudentRepository.get_all_students()
+            students_map = {}
+            for s in raw_students:
+                s_id = s.get('id')
+                if not s_id:
+                    continue
+                c_id, c_name = student_to_class.get(s_id, ('', 'Chưa phân lớp'))
+                students_map[s_id] = {
+                    'full_name': s.get('full_name', 'Chưa rõ'),
+                    'class_id': c_id,
+                    'current_class': c_name
+                }
 
+            # 4. Truy vấn các ghi chú (note) nằm bên trong monitored_students của từng session
+            students_with_notes = set()
+
+            try:
+                for s_doc in db.collection('sessions').stream():
+                    s_data = s_doc.to_dict() or {}
+                    s_id = s_doc.id
+
+                    session_teacher_id = s_data.get('teacher_id') or s_data.get('created_by')
+                    teacher_name = 'Giáo viên'
+                    if session_teacher_id:
+                        clean_teacher_id = str(session_teacher_id).strip()
+                        if clean_teacher_id in teachers_map:
+                            teacher_name = teachers_map[clean_teacher_id]
+
+                    subject = s_data.get('subject') or s_data.get('ten_mon', '---')
+                    s_class_id = s_data.get('class_id', '')
+                    s_class_name = classes_map.get(s_class_id) or s_data.get('class_name', '')
+
+                    s_date = s_data.get('session_date') or s_data.get('date') or s_data.get('created_at')
+                    if s_date and hasattr(s_date, 'isoformat'):
+                        s_date = s_date.isoformat()
+                    elif s_date:
+                        s_date = str(s_date)
+
+                    monitored = s_data.get('monitored_students')
+                    if monitored and isinstance(monitored, dict):
+                        for seat_key, st_info in monitored.items():
+                            if isinstance(st_info, dict):
+                                note_content = st_info.get('note')
+                                if note_content and isinstance(note_content, str) and note_content.strip():
+                                    st_id = st_info.get('student_id') or seat_key
+                                    st_id_str = str(st_id).strip()
+                                    students_with_notes.add(st_id_str)
+
+                                    student_meta = students_map.get(st_id_str, {})
+                                    st_name = student_meta.get('full_name') or st_info.get('full_name') or st_info.get('student_name') or 'Chưa rõ'
+                                    st_class = student_meta.get('current_class') or s_class_name or 'Chưa phân lớp'
+                                    st_class_id = student_meta.get('class_id') or s_class_id or ''
+
+                                    reports.append({
+                                        "id": f"{s_id}_{seat_key}",
+                                        "session_id": s_id,
+                                        "seat_id": seat_key,
+                                        "student_id": st_id_str,
+                                        "student_name": st_name,
+                                        "class_id": st_class_id,
+                                        "current_class": st_class,
+                                        "teacher_name": teacher_name,
+                                        "subject": subject,
+                                        "content": note_content.strip(),
+                                        "created_at": s_date,
+                                        "has_note": True,
+                                        "type": "student_note"
+                                    })
+            except Exception as e:
+                print(f"Error fetching session notes: {e}")
+
+            # 5. Đối với học sinh chưa có nhận xét trong session nào, thêm dòng 'Chưa có nhận xét'
             for student in raw_students:
-                student_id = student.get('id')
-                student_name = student.get('full_name', 'Chưa rõ')
-                
-                class_id, current_class_name = StudentRepository.get_current_class_id_and_name(student_id)
-                if not current_class_name or current_class_name in ['Chưa rõ', '']:
-                    current_class_name = 'Chưa phân lớp'
-
-                # 3. Truy vấn sub-collection student_note của học sinh
-                notes_ref = db.collection('students2').document(student_id).collection('student_note').stream()
-                notes_list = list(notes_ref)
-
-                if not notes_list:
+                s_id = student.get('id')
+                if s_id and s_id not in students_with_notes:
+                    student_meta = students_map.get(s_id, {})
                     reports.append({
                         "id": None,
-                        "student_id": student_id,
-                        "student_name": student_name,
-                        "class_id": class_id,
-                        "current_class": current_class_name,
+                        "session_id": None,
+                        "seat_id": None,
+                        "student_id": s_id,
+                        "student_name": student_meta.get('full_name', student.get('full_name', 'Chưa rõ')),
+                        "class_id": student_meta.get('class_id', ''),
+                        "current_class": student_meta.get('current_class', 'Chưa phân lớp'),
                         "teacher_name": "---",
                         "subject": "---",
                         "content": "Chưa có nhận xét",
                         "has_note": False,
                         "type": "student_note"
                     })
-                else:
-                    for note in notes_list:
-                        n_data = note.to_dict() or {}
-                        session_id = n_data.get('session_id')
-                        
-                        subject_val = '---'
-                        teacher_name_val = 'Giáo viên'
-                        
-                        # Tra cứu nhanh qua Map đã lưu sẵn trên RAM
-                        if session_id and session_id in sessions_map:
-                            s_data = sessions_map[session_id]
-                            subject_val = s_data.get('subject') or s_data.get('ten_mon', '---')
-                            
-                            teacher_id = s_data.get('teacher_id') or s_data.get(' giáo_vien_id ')
-                            if not teacher_id:
-                                teacher_id = n_data.get('created_by')
-                                
-                            if teacher_id:
-                                clean_teacher_id = str(teacher_id).strip()
-                                if clean_teacher_id in teachers_map:
-                                    teacher_name_val = teachers_map[clean_teacher_id]
-                        
-                        # Fallback lấy trực tiếp từ created_by nếu chưa có tên giáo viên
-                        if teacher_name_val == 'Giáo viên' and n_data.get('created_by'):
-                            clean_teacher_id = str(n_data.get('created_by')).strip()
-                            if clean_teacher_id in teachers_map:
-                                teacher_name_val = teachers_map[clean_teacher_id]
 
-                        reports.append({
-                            "id": note.id,
-                            "student_id": student_id,
-                            "student_name": student_name,
-                            "class_id": class_id,
-                            "current_class": current_class_name,
-                            "teacher_name": teacher_name_val,
-                            "subject": subject_val,
-                            "content": n_data.get('content') or n_data.get('thrilled', '---'),
-                            "created_at": n_data.get('created_at'),
-                            "has_note": True,
-                            "type": "student_note"
-                        })
-
-            # 4. Truy vấn Báo cáo hệ thống (system_issues)
+            # 6. Truy vấn Báo cáo hệ thống (system_issues)
             try:
                 for issue in db.collection('system_issues').stream():
                     i_data = issue.to_dict() or {}
@@ -117,7 +176,7 @@ class ReportRepository:
             except Exception:
                 pass
 
-            # 5. Truy vấn Ý kiến đóng góp (user_feedbacks)
+            # 7. Truy vấn Ý kiến đóng góp (user_feedbacks)
             try:
                 for fb in db.collection('user_feedbacks').stream():
                     f_data = fb.to_dict() or {}
@@ -136,32 +195,132 @@ class ReportRepository:
             except Exception:
                 pass
 
+            with cls._cache_lock:
+                cls._cache = reports
+                cls._cache_time = time.time()
+
             return reports
         except Exception as e:
             print(f"Error fetching all reports: {e}")
             return []
 
-    @staticmethod
-    def create_report(student_id, report_data):
-        timestamp = firestore.SERVER_TIMESTAMP
+    @classmethod
+    def get_notes_for_student(cls, student_id):
+        """Lấy danh sách các ghi chú của một học sinh cụ thể từ các sessions"""
+        all_reports = cls.get_all_reports()
+        notes = []
+        for r in all_reports:
+            if r.get('type') == 'student_note' and str(r.get('student_id')) == str(student_id) and r.get('has_note'):
+                notes.append({
+                    "id": r.get('id'),
+                    "session_id": r.get('session_id'),
+                    "seat_id": r.get('seat_id'),
+                    "teacher_name": r.get('teacher_name'),
+                    "subject": r.get('subject'),
+                    "content": r.get('content'),
+                    "created_at": r.get('created_at'),
+                })
+        return notes
+
+    @classmethod
+    def create_report(cls, student_id, report_data):
+        cls.invalidate_cache()
+        session_id = report_data.get('session_id')
+        content = report_data.get('content', '')
+
+        if session_id:
+            try:
+                s_ref = db.collection('sessions').document(session_id)
+                s_doc = s_ref.get()
+                if s_doc.exists:
+                    s_data = s_doc.to_dict() or {}
+                    mon = s_data.get('monitored_students', {})
+                    target_seat = None
+                    if isinstance(mon, dict):
+                        for seat, info in mon.items():
+                            if isinstance(info, dict) and str(info.get('student_id')) == str(student_id):
+                                target_seat = seat
+                                break
+                    if target_seat:
+                        if isinstance(mon[target_seat], dict):
+                            mon[target_seat]['note'] = content
+                        else:
+                            mon[target_seat] = {'student_id': student_id, 'note': content}
+                        s_ref.update({'monitored_students': mon})
+                        return f"{session_id}_{target_seat}"
+            except Exception as e:
+                print(f"Error creating note in session: {e}")
+
+        timestamp = admin_firestore.SERVER_TIMESTAMP
         report_data['created_at'] = timestamp
         ref = db.collection('students2').document(student_id).collection('student_note').document()
         ref.set(report_data)
         return ref.id
 
-    @staticmethod
-    def update_report(student_id, report_id, report_data):
-        doc_ref = db.collection('students2').document(student_id).collection('student_note').document(report_id)
-        if not doc_ref.get().exists:
-            return False
-        report_data['updated_at'] = firestore.SERVER_TIMESTAMP
-        doc_ref.update(report_data)
-        return True
+    @classmethod
+    def update_report(cls, student_id, report_id, report_data):
+        cls.invalidate_cache()
+        updated = False
+        new_content = report_data.get('content', '')
 
-    @staticmethod
-    def delete_report(student_id, report_id):
-        doc_ref = db.collection('students2').document(student_id).collection('student_note').document(report_id)
-        if not doc_ref.get().exists:
-            return False
-        doc_ref.delete()
-        return True
+        if report_id and '_' in report_id:
+            parts = report_id.rsplit('_', 1)
+            session_id, seat_id = parts[0], parts[1]
+            try:
+                s_ref = db.collection('sessions').document(session_id)
+                s_doc = s_ref.get()
+                if s_doc.exists:
+                    s_data = s_doc.to_dict() or {}
+                    mon = s_data.get('monitored_students', {})
+                    if isinstance(mon, dict) and seat_id in mon:
+                        if isinstance(mon[seat_id], dict):
+                            mon[seat_id]['note'] = new_content
+                        else:
+                            mon[seat_id] = {'student_id': student_id, 'note': new_content}
+                        s_ref.update({'monitored_students': mon})
+                        updated = True
+            except Exception as e:
+                print(f"Error updating note in session {session_id}: {e}")
+
+        try:
+            doc_ref = db.collection('students2').document(student_id).collection('student_note').document(report_id)
+            if doc_ref.get().exists:
+                report_data['updated_at'] = admin_firestore.SERVER_TIMESTAMP
+                doc_ref.update(report_data)
+                updated = True
+        except Exception:
+            pass
+
+        return updated
+
+    @classmethod
+    def delete_report(cls, student_id, report_id):
+        cls.invalidate_cache()
+        deleted = False
+
+        if report_id and '_' in report_id:
+            parts = report_id.rsplit('_', 1)
+            session_id, seat_id = parts[0], parts[1]
+            try:
+                s_ref = db.collection('sessions').document(session_id)
+                s_doc = s_ref.get()
+                if s_doc.exists:
+                    s_data = s_doc.to_dict() or {}
+                    mon = s_data.get('monitored_students', {})
+                    if isinstance(mon, dict) and seat_id in mon:
+                        if isinstance(mon[seat_id], dict):
+                            mon[seat_id]['note'] = ''
+                        s_ref.update({'monitored_students': mon})
+                        deleted = True
+            except Exception as e:
+                print(f"Error clearing note in session {session_id}: {e}")
+
+        try:
+            doc_ref = db.collection('students2').document(student_id).collection('student_note').document(report_id)
+            if doc_ref.get().exists:
+                doc_ref.delete()
+                deleted = True
+        except Exception:
+            pass
+
+        return deleted

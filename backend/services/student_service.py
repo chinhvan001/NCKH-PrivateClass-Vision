@@ -36,7 +36,10 @@ class StudentService:
                 "current_class": current_class,
                 "status": status_str,
                 "phone_number": s.get('parent_phonenumber', ''),
-                "parent_name": s.get('parent_name', 'Chưa cập nhật')
+                "parent_name": s.get('parent_name', 'Chưa cập nhật'),
+                "parent_phonenumber": s.get('parent_phonenumber', ''),
+                "e-mail": s.get('e-mail') or s.get('email', ''),
+                "parent_id": s.get('parent_id', ''),
             })
 
         classes = StudentRepository.get_all_classes()
@@ -68,7 +71,11 @@ class StudentService:
         
         # Đồng bộ hóa trạng thái chi tiết khớp tuyệt đối với danh sách chung
         student['status'] = StudentService._parse_status(student.get('is_active'))
-        
+
+        # Chuẩn hóa các trường bổ sung
+        student['e-mail'] = student.get('e-mail') or student.get('email', '')
+        student['parent_id'] = student.get('parent_id', '')
+
         return {"success": True, "data": student}
 
     @staticmethod
