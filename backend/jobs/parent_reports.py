@@ -14,6 +14,7 @@ Cần cùng cấu hình Firebase với backend (serviceAccountKey.json hoặc FI
 import argparse
 import sys
 import time
+import warnings
 from pathlib import Path
 
 from services import monitoring_service, report_service
@@ -28,6 +29,8 @@ def main(argv=None):
     if args.log:  # mở suốt lượt chạy: lỗi (traceback) cũng vào file
         Path(args.log).parent.mkdir(parents=True, exist_ok=True)
         sys.stdout = sys.stderr = open(args.log, "a", encoding="utf-8", buffering=1)
+        # thư viện Firestore nhắc where(field, op, value) mỗi lượt: không để lẫn vào log 10 phút/lần
+        warnings.filterwarnings("ignore", message="Detected filter using positional arguments")
         print(time.strftime("%Y-%m-%d %H:%M:%S"), end=" ")
 
     if args.session:
