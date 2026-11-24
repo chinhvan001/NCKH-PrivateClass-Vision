@@ -124,7 +124,7 @@ def plan():
 
     for student_id, student in documents("students2").items():
         active = student.get("is_active")
-        if isinstance(active, str):
+        if isinstance(active, str) and active != "paused":  # 'paused': web lưu cho học sinh Tạm nghỉ
             if active.strip().lower() in ("true", "false"):
                 value = active.strip().lower() == "true"
                 change(f"students2/{student_id}: is_active chuỗi -> bool",
