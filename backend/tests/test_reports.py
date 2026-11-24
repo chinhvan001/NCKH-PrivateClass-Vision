@@ -70,15 +70,18 @@ def school(db):
     return db
 
 
-def test_the_job_writes_one_report_per_student_with_data_and_only_once(school, capsys):
+def test_the_job_writes_a_record_per_seated_student_with_scores_for_those_seen_only_once(school, capsys):
     finished_session(school, "s1")
     parent_reports.main([])
     assert "1 tiết (1 học sinh)" in capsys.readouterr().out
 
     report = school.docs["students2/an/reports/s1"]
-    assert {key: report[key] for key in report if key != "created_at"} == {
+    assert {key: report[key] for key in report if key not in ("created_at", "updated_at")} == {
         "session_id": "s1",
         "class_id": "c1",
+        "is_present": True,
+        "is_attention": True,
+        "attention_score": 90,
         "class_name": "11B2",
         "subject": "Toán",
         "session_date": "2026-10-05",
@@ -91,9 +94,12 @@ def test_the_job_writes_one_report_per_student_with_data_and_only_once(school, c
         "partial": False,
     }
     assert "seat_id" not in report and "binh" not in str(report)
-    assert "students2/binh/reports/s1" not in school.docs  # quan sát 40 s: không đủ để báo cáo
+    binh = school.docs["students2/binh/reports/s1"]  # quan sát 40 s: không đủ để có điểm, phụ huynh thấy vắng
+    assert (binh["is_present"], binh["attention_score"]) == (False, None) and "avg_concentration" not in binh
     session = school.docs["sessions/s1"]
     assert session["report_count"] == 1 and isinstance(session["reports_at"], datetime)
+    assert session["present_student"] == 1  # thẻ tiết của app giáo viên: map ghế không còn trong document tiết
+    assert school.docs["session_seats/s1"]["monitored_students"]["S02"]["is_present"] is False
     assert school.docs["sessions/s1/monitored_students/S02"]["student_id"] == "binh"
 
     evaluations = edge_store.session_file("s1", "evaluations.json")
@@ -150,9 +156,11 @@ def test_a_session_the_camera_ai_never_saw_marks_nobody_absent(school):
     """Camera hỏng hoặc edge node tắt suốt tiết: không có dữ liệu thì không biết ai vắng. Trước đây cả lớp thành
     is_present False và phụ huynh nào cũng nhận thông báo vắng."""
     roster = {"S01": {"student_id": "an", "is_present": True, "attention_score": None}}
-    finished_session(school, "nodata", monitoring_status=None, monitored_students=roster)
+    finished_session(school, "nodata", monitoring_status=None)
+    school.document("session_seats/nodata").set({"monitored_students": roster})
     assert report_service.build_pending_reports() == {"nodata": 0}
-    assert school.docs["sessions/nodata"]["monitored_students"] == roster
+    assert school.docs["session_seats/nodata"]["monitored_students"] == roster
+    assert "students2/an/reports/nodata" not in school.docs
     assert "session_results/nodata" not in school.docs
     assert report_service.build_pending_reports() == {}  # đã xét: không quét lại mỗi lượt
 
@@ -161,13 +169,14 @@ def test_a_session_where_the_camera_ai_saw_nobody_long_enough_marks_nobody_absen
     """Camera hỏng ngay đầu tiết hoặc bấm Bắt đầu rồi Kết thúc nhầm: có kết quả nhưng không ghế nào đủ
     MIN_OBSERVED_SEC, như không có dữ liệu (trước đây cả lớp thành vắng)."""
     roster = {"S01": {"student_id": "an", "is_present": True, "attention_score": None}}
-    finished_session(school, "short", monitored_students=roster)
+    finished_session(school, "short")
+    school.document("session_seats/short").set({"monitored_students": roster})
     evaluations = json.loads((edge_store.ROOT / "sessions" / "short" / "evaluations.json").read_text(encoding="utf-8"))
     edge_store.write_session_file("short", "evaluations.json", {
         seat: {**evaluation, "observed_sec": 20} for seat, evaluation in evaluations.items()
     })
     assert report_service.build_pending_reports() == {"short": 0}
-    assert school.docs["sessions/short"]["monitored_students"] == roster
+    assert school.docs["session_seats/short"]["monitored_students"] == roster
     assert "students2/an/reports/short" not in school.docs
 
 
@@ -180,6 +189,19 @@ def test_a_session_without_a_frozen_roster_uses_the_class_seat_map(school):
     assert school.docs["students2/binh/reports/s1"]["avg_concentration"] == 90
     # Chốt sơ đồ dùng cho báo cáo, để tạo lại báo cáo sau này vẫn như cũ
     assert school.docs["sessions/s1/monitored_students/S01"] == {"student_id": "binh", "row": 1, "column": 1}
+
+
+def test_a_session_without_a_frozen_roster_keeps_the_teacher_s_attendance(school):
+    """Chốt lại sơ đồ làm mới map ghế; điểm danh giáo viên đã lưu trên app vẫn được dùng (không thành có mặt)."""
+    finished_session(school, "s1", present_student=0)
+    for seat in ("S01", "S02"):
+        school.document(f"sessions/s1/monitored_students/{seat}").delete()
+    school.document("classes2/c1").update({"seat_map": {"S01": {"row": 1, "column": 1, "student_id": "an"}}})
+    school.document("session_seats/s1").set({"monitored_students": {"S01": {"student_id": "an", "is_present": False, "note": "Ốm"}}})
+    assert report_service.build_session_reports("s1") == 0  # vắng theo giáo viên: không có điểm
+    record = school.docs["students2/an/reports/s1"]
+    assert (record["is_present"], record["note"]) == (False, "Ốm") and "avg_concentration" not in record
+    assert school.docs["session_seats/s1"]["monitored_students"]["S01"]["is_present"] is False
 
 
 def test_class_report_lists_each_session_with_its_data_status(client, school, admin):
@@ -208,9 +230,9 @@ def test_deleting_a_session_removes_everything_it_owns(client, school, admin, ed
     finished_session(school, "s2")
     report_service.build_pending_reports()
     school.document("sessions/live").set({"class_id": "c1", "status": "paused"})
-    # tiết, 2 ghế trong monitored_students, báo cáo của An, session_results cho app; trên máy: kết quả, đánh giá,
-    # cảnh báo của camera AI
-    assert len([path for path in school.docs if owned(path, "s1")]) == 5
+    # tiết, 2 ghế trong monitored_students, map ghế (session_seats), bản của An và Bình, session_results cho app; trên
+    # máy: kết quả, đánh giá, cảnh báo của camera AI
+    assert len([path for path in school.docs if owned(path, "s1")]) == 7
     assert [path for path in edge_files.files() if "/s1/" in path] == [
         "sessions/s1/alerts.jsonl",
         "sessions/s1/evaluations.json",

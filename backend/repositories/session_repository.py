@@ -1,12 +1,14 @@
 """
 Session Repository – Data Access Layer
 Đọc/ghi collection `sessions`: danh sách, chi tiết, tạo theo đợt, sửa, ghi chú theo ghế và kiểm tra trùng lịch.
-Map chỗ ngồi `monitored_students` (ghế -> học sinh, có mặt, điểm, ghi chú) nằm trong document tiết; bản chốt lúc
-bắt đầu và việc xóa tiết cùng dữ liệu camera AI ở services/monitoring_service.py.
+Map chỗ ngồi `monitored_students` (ghế -> học sinh, có mặt, điểm, ghi chú) nằm ở session_seats/{session_id}, không
+trong document tiết (phụ huynh đọc được document tiết); bản chốt lúc bắt đầu, bản của phụ huynh và việc xóa tiết cùng
+dữ liệu camera AI ở services/monitoring_service.py.
 """
 
 from datetime import timezone, timedelta
 from routes.test_helpers import commit_writes, db, json_value, server_timestamp
+from services import monitoring_service
 
 VN_TZ = timezone(timedelta(hours=7))
 
@@ -44,7 +46,7 @@ class SessionRepository:
         if not doc.exists:
             return None
         data = doc.to_dict() or {}
-        seats = SessionRepository._get_monitored_map(data)
+        seats = monitoring_service.seats_of(session_id, data)
         return {
             "id": session_id,
             **json_value(data),
@@ -205,15 +207,21 @@ class SessionRepository:
 
     @staticmethod
     def create_batch_sessions(sessions_payloads):
-        """Tạo nhiều sessions (status "scheduled", created_at, updated_at). Trả danh sách ID."""
-        writes = []
+        """Tạo nhiều sessions (status "scheduled", created_at, updated_at); payload["monitored_students"] (nếu có) ghi
+        vào session_seats/{id}. Trả danh sách ID."""
+        writes, ids = [], []
         for payload in sessions_payloads:
+            seats = payload.pop("monitored_students", None)
             payload["status"] = "scheduled"
             payload["created_at"] = server_timestamp()
             payload["updated_at"] = server_timestamp()
-            writes.append((db.collection("sessions").document(), payload))
+            ref = db.collection("sessions").document()
+            writes.append((ref, payload))
+            ids.append(ref.id)
+            if seats is not None:
+                writes.append((monitoring_service.seats_ref(ref.id), {"monitored_students": seats}))
         commit_writes(writes)
-        return [ref.id for ref, _ in writes]
+        return ids
 
     # ------------------------------------------------------------------ #
     #  UPDATE
@@ -239,21 +247,18 @@ class SessionRepository:
         Cập nhật ghi chú (`note`) cho một chỗ ngồi cụ thể trong monitored_students.
         Ghi note theo seat — không ghi note vào học sinh.
         """
-        s_ref = db.collection("sessions").document(session_id)
-        s_doc = s_ref.get()
+        s_doc = db.collection("sessions").document(session_id).get()
         if not s_doc.exists:
             return False, "Session không tồn tại"
-        mon = SessionRepository._get_monitored_map(s_doc.to_dict() or {})
+        session = s_doc.to_dict() or {}
+        mon = monitoring_service.seats_of(session_id, session)
         if seat_id not in mon:
             return False, f"Chỗ ngồi {seat_id} không tồn tại trong session này"
         if isinstance(mon[seat_id], dict):
             mon[seat_id]["note"] = str(note_content).strip()
         else:
             mon[seat_id] = {"note": str(note_content).strip()}
-        s_ref.update({
-            "monitored_students": mon,
-            "updated_at": server_timestamp()
-        })
+        monitoring_service.save_seats(session_id, session, mon, changed=[seat_id])
         return True, None
 
     @staticmethod
@@ -262,21 +267,18 @@ class SessionRepository:
         Ghi hoặc cập nhật thông tin một ghế trong monitored_students.
         seat_data: dict chứa student_id, row, column, is_present, is_attention, attention_score, note
         """
-        s_ref = db.collection("sessions").document(session_id)
-        s_doc = s_ref.get()
+        s_doc = db.collection("sessions").document(session_id).get()
         if not s_doc.exists:
             return False
-        mon = SessionRepository._get_monitored_map(s_doc.to_dict() or {})
+        session = s_doc.to_dict() or {}
+        mon = monitoring_service.seats_of(session_id, session)
         existing = mon.get(seat_id, {})
         if isinstance(existing, dict):
             existing.update(seat_data)
         else:
             existing = seat_data
         mon[seat_id] = existing
-        s_ref.update({
-            "monitored_students": mon,
-            "updated_at": server_timestamp()
-        })
+        monitoring_service.save_seats(session_id, session, mon, changed=[seat_id])
         return True
 
     # ------------------------------------------------------------------ #
@@ -297,15 +299,6 @@ class SessionRepository:
     # ------------------------------------------------------------------ #
     #  PRIVATE HELPERS
     # ------------------------------------------------------------------ #
-
-    @staticmethod
-    def _get_monitored_map(session_data):
-        mon = session_data.get("monitored_students")
-        if not isinstance(mon, dict):
-            mon = session_data.get("mnoitored_student")
-        if not isinstance(mon, dict):
-            mon = {}
-        return dict(mon)
 
     @staticmethod
     def _format_seat(seat_id, seat_info):

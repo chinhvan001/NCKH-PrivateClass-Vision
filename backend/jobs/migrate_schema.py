@@ -8,8 +8,9 @@ Chạy lại bao nhiêu lần cũng được: dữ liệu đã đúng thì khôn
 Flutter vẫn đọc classes, students, enrollments, monitoring_sessions, classrooms) và không tự xóa dữ liệu cá nhân:
 những mục cần nhóm quyết định chỉ được liệt kê. Kết quả in ra chỉ có ID document và tên field, không có giá trị.
 
-Map monitored_students và class_attention_score trong tiết được giữ: web, app giáo viên/phụ huynh và job báo cáo
-đều đọc/ghi chúng (docs/database_erd.md trong camera-ai).
+Map ghế monitored_students rời document tiết sang session_seats/{tiết} (phụ huynh đọc document tiết, không được thấy
+bạn cùng lớp); có mặt và ghi chú của từng học sinh chép vào bản của phụ huynh students2/{hs}/reports/{tiết} với tiết
+đã học hoặc ghế có ghi chú. class_attention_score (cả lớp) vẫn ở tiết (docs/database_erd.md trong camera-ai).
 """
 
 import argparse
@@ -17,7 +18,7 @@ from datetime import datetime
 
 from firebase_admin import firestore
 from firebase_config import db
-from services.monitoring_service import MONITORED_STUDENTS, SCHOOL_TZ
+from services.monitoring_service import EMPTY_STUDENT_IDS, MONITORED_STUDENTS, SCHOOL_TZ, SEATS, parent_record
 
 DELETE = firestore.DELETE_FIELD
 LEGACY_SESSION_FIELDS = ("aggregated_evaluation", "day_of_week")
@@ -26,6 +27,7 @@ LEGACY_COLLECTIONS = ("classes", "students", "enrollments", "monitoring_sessions
 # đọc nữa: xóa. session_results của camera AI có expire_at; bản job báo cáo ghi cho app thì không.
 STALE_EDGE_COLLECTIONS = ("edge_nodes", "session_evaluations", "session_windows")
 PLACEHOLDER_IDS = ("null", "None", "undefined")  # chuỗi giữ chỗ thay cho "chưa có"
+ENDED_STATUSES = ("completed", "ended", "finished", "done", "closed")  # như FirestoreParsers.endedStatuses của app
 
 
 def documents(collection):
@@ -96,6 +98,30 @@ def plan():
         if fix:
             change(f"sessions/{session_id}: {', '.join(sorted(fix))}", lambda s=session_id, f=fix: _update("sessions", s, f))
 
+    # Map ghế trong document tiết -> session_seats/{s}; bản của phụ huynh cho tiết đã học (như
+    # FirestoreParsers.sessionHeld của app) hoặc ghế có ghi chú; rồi gỡ map khỏi tiết
+    seat_docs = {doc.id for doc in db.collection(SEATS).select([]).stream()}
+    for session_id, session in sessions.items():
+        seats = session.get("monitored_students")
+        if "monitored_students" not in session:
+            continue
+        seats = seats if isinstance(seats, dict) else {}
+        if session_id not in seat_docs:
+            change(f"{SEATS}/{session_id}: từ sessions/{session_id}.monitored_students",
+                   lambda s=session_id, d={"monitored_students": seats}: _set(SEATS, s, d))
+        held = str(session.get("status") or "").lower() in ENDED_STATUSES or any(
+            session.get(name) is not None for name in ("started_at", "present_student", "reports_at")
+        )
+        for entry in seats.values():
+            student_id = entry.get("student_id") if isinstance(entry, dict) else None
+            if student_id in EMPTY_STUDENT_IDS or not (held or str(entry.get("note") or "").strip()):
+                continue
+            record = parent_record(session_id, session, entry)
+            change(f"students2/{student_id}/reports/{session_id}: có mặt, điểm, ghi chú từ map của tiết",
+                   lambda p=f"students2/{student_id}/reports", s=session_id, d=record: _merge(p, s, d))
+        change(f"sessions/{session_id}: bỏ monitored_students (đã chuyển sang {SEATS})",
+               lambda s=session_id: _update("sessions", s, {"monitored_students": DELETE}))
+
     # Bản chốt ghế kiểu cũ: session_rosters/{s} -> sessions/{s}/monitored_students/{ghế}
     for session_id, frozen in documents("session_rosters").items():
         seat_map = classes.get(frozen.get("class_id"), {}).get("seat_map") or {}
@@ -161,6 +187,12 @@ def _set(collection, doc_id, data):
 
 def _update(collection, doc_id, data):
     db.collection(collection).document(doc_id).update(data)
+
+
+def _merge(collection, doc_id, data):
+    """Ghi thêm field, giữ các field khác (bản của phụ huynh đã có điểm do job báo cáo ghi)."""
+    ref = db.collection(collection).document(doc_id)
+    ref.set({**(ref.get().to_dict() or {}), **data})
 
 
 def _delete(collection, doc_id):

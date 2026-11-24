@@ -5,7 +5,7 @@ Unit tests cho logic quản lý lịch học (sessions) theo cấu trúc chuẩn
    - Hoặc giao nhau giữa start_time và end_time
    - Bỏ qua các session đã hủy (cancelled)
    - Chặn tạo mới và trả về thông báo lỗi: "Lớp {tên lớp} đã có môn học {subject} do giáo viên {tên giáo viên} dạy"
-2. Gán sơ đồ chỗ ngồi & khởi tạo monitored_students theo class_id:
+2. Gán sơ đồ chỗ ngồi & khởi tạo monitored_students (session_seats/{tiết}, không trong document tiết) theo class_id:
    - Đầy đủ các key vị trí ghế S01, S02, ...
    - Đầy đủ các trường con: student_id (None nếu ghế trống), row, column, attention_score (None: chưa chấm),
      is_attention, is_present, note ("")
@@ -213,8 +213,9 @@ def test_seatmap_and_monitored_students_initialization(client, db, admin):
     assert "start_time" in sdata and "end_time" in sdata
     assert "created_at" in sdata and "updated_at" in sdata
 
-    # Kiểm tra monitored_students
-    mon = sdata["monitored_students"]
+    # Kiểm tra monitored_students: ở session_seats, không trong document tiết (phụ huynh đọc được document tiết)
+    assert "monitored_students" not in sdata
+    mon = db.collection("session_seats").document(created_id).get().to_dict()["monitored_students"]
     assert len(mon) == 6
     assert set(mon.keys()) == {"S01", "S02", "S03", "S04", "S05", "S06"}
 
@@ -270,9 +271,10 @@ def test_session_end_preserves_teacher_data_and_calculates_scores(client, db, ad
     # Trong giờ: giáo viên ghi chú theo ghế và điểm danh trên app (app ghi is_present từng ghế và present_student)
     for seat, note in (("S01", "Em tích cực phát biểu"), ("S02", "Hay ngủ gật"), ("S03", "Nghỉ học có phép")):
         assert client.put(f"/api/admin/schedules/{session_id}/seats/{seat}/note", json={"note": note}, headers=admin).status_code == 200
-    mon = db.collection("sessions").document(session_id).get().to_dict()["monitored_students"]
+    mon = db.collection("session_seats").document(session_id).get().to_dict()["monitored_students"]
     mon["S03"]["is_present"] = False
-    db.collection("sessions").document(session_id).update({"monitored_students": mon, "present_student": 2})
+    db.collection("session_seats").document(session_id).update({"monitored_students": mon})
+    db.collection("sessions").document(session_id).update({"present_student": 2})
 
     status_res = client.put(f"/api/admin/schedules/{session_id}/status", json={"status": "completed"}, headers=admin)
     assert status_res.status_code == 200
@@ -287,7 +289,7 @@ def test_session_end_preserves_teacher_data_and_calculates_scores(client, db, ad
 
     final_data = db.collection("sessions").document(session_id).get().to_dict()
     assert final_data["status"] == "completed"
-    mon = final_data["monitored_students"]
+    mon = db.collection("session_seats").document(session_id).get().to_dict()["monitored_students"]
 
     # S01: điểm 88.0 => is_attention = True; is_present và note PHẢI GIỮ NGUYÊN
     assert mon["S01"]["attention_score"] == 88.0
@@ -301,11 +303,13 @@ def test_session_end_preserves_teacher_data_and_calculates_scores(client, db, ad
     assert mon["S02"]["is_present"] is True
     assert mon["S02"]["note"] == "Hay ngủ gật"
 
-    # S03 (vắng theo giáo viên): is_present và note giữ nguyên, không điểm, không báo cáo phụ huynh
+    # S03 (vắng theo giáo viên): is_present và note giữ nguyên, không điểm; phụ huynh thấy vắng và ghi chú
     assert mon["S03"]["is_present"] is False
     assert mon["S03"]["note"] == "Nghỉ học có phép"
     assert mon["S03"]["attention_score"] is None
-    assert not db.document(f"students2/student_03/reports/{session_id}").get().exists
+    record = db.document(f"students2/student_03/reports/{session_id}").get().to_dict()
+    assert (record["is_present"], record["note"]) == (False, "Nghỉ học có phép") and "avg_concentration" not in record
+    assert db.document(f"students2/student_01/reports/{session_id}").get().to_dict()["note"] == "Em tích cực phát biểu"
 
     # S04 (trống)
     assert mon["S04"]["student_id"] is None

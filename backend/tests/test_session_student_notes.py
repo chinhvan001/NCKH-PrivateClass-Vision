@@ -52,7 +52,8 @@ def test_session_monitored_students_notes_and_detail(client, db, admin):
         'status': 'active'
     })
 
-    # 4. Tạo session với monitored_students chứa note
+    # 4. Tạo session với monitored_students chứa note (kiểu cũ: map trong document tiết; lần sửa đầu chuyển sang
+    # session_seats)
     session_id = 'session_toan_tiet1'
     db.collection('sessions').document(session_id).set({
         'teacher_id': 'teacher_01',
@@ -114,10 +115,12 @@ def test_session_monitored_students_notes_and_detail(client, db, admin):
     assert del_res.status_code == 200
     assert del_res.get_json()['success'] is True
 
-    # 8. Sau khi xóa, session note trong database phải được làm sạch
-    session_doc = db.collection('sessions').document(session_id).get()
-    session_dict = session_doc.to_dict()
-    assert session_dict['monitored_students']['S01']['note'] == ''
+    # 8. Sau khi xóa, session note trong database phải được làm sạch; map rời document tiết, bản của phụ huynh theo
+    session_dict = db.collection('sessions').document(session_id).get().to_dict()
+    assert 'monitored_students' not in session_dict
+    seats = db.collection('session_seats').document(session_id).get().to_dict()['monitored_students']
+    assert seats['S01']['note'] == '' and seats['S02']['student_id'] == 'student_02'
+    assert db.collection('students2').document('student_01').collection('reports').document(session_id).get().to_dict()['note'] == ''
 
     # 9. Tải lại reports, student_01 không còn note
     res_after = client.get('/api/v1/reports', headers=admin)

@@ -187,8 +187,8 @@ def update_seat_note(session_id, seat_id):
     """
     Cập nhật ghi chú (`note`) cho một chỗ ngồi trong buổi học.
     Body: { "note": "Nội dung ghi chú" }
-    Note được lưu tại: sessions/{session_id}.monitored_students[seat_id].note
-    KHÔNG ghi vào hồ sơ học sinh.
+    Note được lưu tại: session_seats/{session_id}.monitored_students[seat_id].note, và bản của phụ huynh
+    students2/{student_id}/reports/{session_id}. KHÔNG ghi vào hồ sơ học sinh.
     """
     _, auth_error = require_admin()
     if auth_error:

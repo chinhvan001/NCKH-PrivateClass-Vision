@@ -2,6 +2,7 @@ import time
 from threading import Lock
 from firebase_admin import firestore as admin_firestore
 from repositories.student_repository import StudentRepository
+from services import monitoring_service
 
 db = admin_firestore.client()
 
@@ -79,10 +80,15 @@ class ReportRepository:
                     'current_class': c_name
                 }
 
-            # 4. Truy vấn các ghi chú (note) nằm bên trong monitored_students của từng session
+            # 4. Truy vấn các ghi chú (note) nằm bên trong map ghế của từng session (session_seats; tiết cũ: trong
+            # document tiết)
             students_with_notes = set()
 
             try:
+                seat_maps = {
+                    doc.id: (doc.to_dict() or {}).get('monitored_students')
+                    for doc in db.collection(monitoring_service.SEATS).stream()
+                }
                 for s_doc in db.collection('sessions').stream():
                     s_data = s_doc.to_dict() or {}
                     s_id = s_doc.id
@@ -104,7 +110,7 @@ class ReportRepository:
                     elif s_date:
                         s_date = str(s_date)
 
-                    monitored = s_data.get('monitored_students')
+                    monitored = seat_maps.get(s_id) or s_data.get('monitored_students')
                     if monitored and isinstance(monitored, dict):
                         for seat_key, st_info in monitored.items():
                             if isinstance(st_info, dict):
@@ -230,23 +236,14 @@ class ReportRepository:
 
         if session_id:
             try:
-                s_ref = db.collection('sessions').document(session_id)
-                s_doc = s_ref.get()
+                s_doc = db.collection('sessions').document(session_id).get()
                 if s_doc.exists:
                     s_data = s_doc.to_dict() or {}
-                    mon = s_data.get('monitored_students', {})
-                    target_seat = None
-                    if isinstance(mon, dict):
-                        for seat, info in mon.items():
-                            if isinstance(info, dict) and str(info.get('student_id')) == str(student_id):
-                                target_seat = seat
-                                break
+                    mon = monitoring_service.seats_of(session_id, s_data)
+                    target_seat = next((seat for seat in mon if _seat_of(mon, seat, student_id)), None)
                     if target_seat:
-                        if isinstance(mon[target_seat], dict):
-                            mon[target_seat]['note'] = content
-                        else:
-                            mon[target_seat] = {'student_id': student_id, 'note': content}
-                        s_ref.update({'monitored_students': mon})
+                        mon[target_seat]['note'] = content
+                        monitoring_service.save_seats(session_id, s_data, mon, changed=[target_seat])
                         return f"{session_id}_{target_seat}"
             except Exception as e:
                 print(f"Error creating note in session: {e}")
@@ -267,14 +264,13 @@ class ReportRepository:
             parts = report_id.rsplit('_', 1)
             session_id, seat_id = parts[0], parts[1]
             try:
-                s_ref = db.collection('sessions').document(session_id)
-                s_doc = s_ref.get()
+                s_doc = db.collection('sessions').document(session_id).get()
                 if s_doc.exists:
                     s_data = s_doc.to_dict() or {}
-                    mon = s_data.get('monitored_students', {})
+                    mon = monitoring_service.seats_of(session_id, s_data)
                     if _seat_of(mon, seat_id, student_id):
                         mon[seat_id]['note'] = new_content
-                        s_ref.update({'monitored_students': mon})
+                        monitoring_service.save_seats(session_id, s_data, mon, changed=[seat_id])
                         updated = True
             except Exception as e:
                 print(f"Error updating note in session {session_id}: {e}")
@@ -299,14 +295,13 @@ class ReportRepository:
             parts = report_id.rsplit('_', 1)
             session_id, seat_id = parts[0], parts[1]
             try:
-                s_ref = db.collection('sessions').document(session_id)
-                s_doc = s_ref.get()
+                s_doc = db.collection('sessions').document(session_id).get()
                 if s_doc.exists:
                     s_data = s_doc.to_dict() or {}
-                    mon = s_data.get('monitored_students', {})
+                    mon = monitoring_service.seats_of(session_id, s_data)
                     if _seat_of(mon, seat_id, student_id):
                         mon[seat_id]['note'] = ''
-                        s_ref.update({'monitored_students': mon})
+                        monitoring_service.save_seats(session_id, s_data, mon, changed=[seat_id])
                         deleted = True
             except Exception as e:
                 print(f"Error clearing note in session {session_id}: {e}")

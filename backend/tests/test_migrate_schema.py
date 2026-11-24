@@ -29,6 +29,17 @@ def seed(db):
         "monitored_students": {"S01": {"student_id": "an", "row": 1, "column": 1, "attention_score": 80}},
     })
     db.document("sessions/new").set({"class_id": "c1", "status": "completed", "session_date": "2026-10-20"})
+    db.document("sessions/next").set({  # chưa học: chỉ ghế có ghi chú có bản của phụ huynh
+        "class_id": "c1",
+        "status": "scheduled",
+        "session_date": "2026-12-01",
+        "monitored_students": {
+            "S01": {"student_id": "an", "is_present": True, "note": "Mang sách"},
+            "S02": {"student_id": "binh", "is_present": True, "note": ""},
+            "S03": {"student_id": None, "is_present": False, "note": ""},
+        },
+    })
+    db.document("students2/an/reports/old").set({"session_id": "old", "avg_concentration": 80})  # job báo cáo ghi
     db.document("session_rosters/new").set({"class_id": "c1", "seats": {"S01": "an"}, "report_count": 1})
     db.document("teachers/t1").set({"name": "Cô Ngân", "nphuongngan311@gmail.com": "x"})
     db.document("parents/p1").set({"name": "Phụ huynh", "e-mail": "ph@example.com", "birthday": "1980-01-01"})
@@ -69,8 +80,16 @@ def test_dry_run_writes_nothing_and_apply_brings_the_data_to_the_agreed_diagram(
     old = db.docs["sessions/old"]
     assert (old["session_date"], old["end_time"]) == ("2026-10-15", "08:45")
     assert not {"aggregated_evaluation", "day_of_week"} & set(old)
-    # web, app và job báo cáo dùng map monitored_students và class_attention_score của tiết: giữ nguyên
-    assert old["monitored_students"]["S01"]["attention_score"] == 80 and old["class_attention_score"] == 80.0
+    # map ghế rời document tiết (phụ huynh đọc được document tiết); điểm cả lớp vẫn ở tiết
+    assert "monitored_students" not in old and old["class_attention_score"] == 80.0
+    assert db.docs["session_seats/old"]["monitored_students"]["S01"]["attention_score"] == 80
+    assert db.docs["session_seats/next"]["monitored_students"]["S02"]["student_id"] == "binh"
+    record = db.docs["students2/an/reports/old"]  # tiết đã học: bản của phụ huynh, giữ điểm job đã ghi
+    assert {key: record[key] for key in ("session_id", "class_id", "attention_score", "avg_concentration")} == {
+        "session_id": "old", "class_id": "c1", "attention_score": 80, "avg_concentration": 80
+    }
+    assert db.docs["students2/an/reports/next"]["note"] == "Mang sách" and "is_present" in db.docs["students2/an/reports/next"]
+    assert "students2/binh/reports/next" not in db.docs and "monitored_students" not in db.docs["sessions/next"]
     assert db.docs["sessions/new/monitored_students/S01"] == {"student_id": "an", "row": 1, "column": 1}
     assert db.docs["sessions/new"]["report_count"] == 1 and "session_rosters/new" not in db.docs
     assert db.docs["teachers/t1"] == {"name": "Cô Ngân"}

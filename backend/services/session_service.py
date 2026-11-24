@@ -1,8 +1,9 @@
 """
 Session Service – Business Logic Layer
 Tạo lịch học (kể cả lặp lại theo tuần) có kiểm tra trùng lịch, sửa tiết, ghi chú theo ghế, và đổi trạng thái tiết
-theo hợp đồng với camera AI (services/monitoring_service.py). Có mặt và điểm trong monitored_students do job báo
-cáo điền sau khi camera AI chốt kết quả (services/report_service.py), giáo viên sửa lại trên app.
+theo hợp đồng với camera AI (services/monitoring_service.py). Map ghế của tiết (monitored_students) nằm ở
+session_seats/{id}, không trong document tiết mà phụ huynh đọc được; có mặt và điểm do job báo cáo điền sau khi camera
+AI chốt kết quả (services/report_service.py), giáo viên sửa lại trên app.
 """
 
 from datetime import datetime, timedelta
@@ -267,7 +268,7 @@ class SessionService:
             if problem:
                 message = monitoring_service.START_PROBLEMS[problem]
                 return {"success": False, "code": problem, "message": message, "status": 409}
-            monitoring_service.freeze_roster(session_id, class_data, session.get("monitored_students"))
+            monitoring_service.freeze_roster(session_id, class_data, session)
             update_data["started_at"] = server_timestamp()
             if class_data.get("camera_id"):  # camera của tiết theo sơ đồ đã chốt: camera của lớp lúc bắt đầu
                 update_data["camera_id"] = class_data["camera_id"]
@@ -298,7 +299,7 @@ class SessionService:
     def update_seat_note(session_id, seat_id, note_content):
         """
         Cập nhật ghi chú cho một chỗ ngồi trong buổi học.
-        Note chỉ nằm trong monitored_students[seat_id].note — KHÔNG ghi vào học sinh.
+        Note nằm trong map ghế của tiết (session_seats) và bản của phụ huynh — KHÔNG ghi vào hồ sơ học sinh.
         """
         if not seat_id:
             return {"success": False, "message": "Thiếu seat_id."}, 400
