@@ -82,6 +82,16 @@ def seats_ref(session_id):
     return db.collection(SEATS).document(session_id)
 
 
+def seat_document(seats):
+    """Document session_seats: map ghế, và student_ids (học sinh có ghế trong tiết) để Rules chỉ cho giáo viên của
+    tiết ghi bản của học sinh trong tiết. Chỉ backend ghi student_ids (Rules không cho app đổi)."""
+    student_ids = {
+        entry.get("student_id") for entry in seats.values()
+        if isinstance(entry, dict) and entry.get("student_id") not in EMPTY_STUDENT_IDS
+    }
+    return {"monitored_students": seats, "student_ids": sorted(student_ids)}
+
+
 def seats_of(session_id, session=None):
     """Map monitored_students của tiết. Tiết tạo trước khi map rời document tiết thì lấy map trên document tiết."""
     doc = seats_ref(session_id).get()
@@ -107,7 +117,7 @@ def parent_record(session_id, session, entry):
 def save_seats(session_id, session, seats, changed):
     """Ghi map ghế của tiết, và bản của phụ huynh cho các ghế có học sinh trong `changed` (giữ các field khác của
     bản đó, như điểm job báo cáo đã ghi). Gỡ map cũ khỏi document tiết nếu còn."""
-    writes = [(seats_ref(session_id), {"monitored_students": seats})]
+    writes = [(seats_ref(session_id), seat_document(seats))]
     for seat in changed:
         entry = seats.get(seat)
         student_id = entry.get("student_id") if isinstance(entry, dict) else None

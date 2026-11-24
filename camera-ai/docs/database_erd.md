@@ -143,6 +143,7 @@ erDiagram
     session_seats {
         string id PK "session id"
         map monitored_students "S01...: student_id, row, column, is_present, is_attention, attention_score, note"
+        array student_ids "students with a seat, backend only"
         timestamp updated_at
     }
     frozen_seats {
@@ -261,8 +262,10 @@ erDiagram
   `monitored_students` map held each seat's student ID, attendance, score and teacher note. The map moved to
   `session_seats/{session}` (teachers only), and each seated student's attendance and note to
   `students2/{id}/reports/{session}`, where a parent reads only their own child's (camera scores join it when the
-  report job runs). The teacher app saves attendance to both, the parent app reads only the second. Live check: a
-  parent gets HTTP 403 on `session_seats` and on a classmate's record; no session document holds a map any more.
+  report job runs). The teacher app saves attendance to both, the parent app reads only the second. A teacher may
+  write only `is_present`, `is_attention` and `note`, and only for the students in `session_seats.student_ids`
+  (written by the backend). Live check: a parent gets HTTP 403 on `session_seats` and on a classmate's record, a
+  teacher gets 403 on a forged score or a student outside the lesson; no session document holds a map any more.
 - **Formats and leftovers.** `jobs.migrate_schema --apply` (after `jobs.backup_firestore`, backups in `backups/`):
   dates and times of 33 lessons as strings, 79 birthdays as `YYYY-MM-DD`, the `"null"` placeholder removed from 83
   students' `parent_id`, `e-mail` merged into `email`, and the camera AI's old Firestore documents deleted.

@@ -219,7 +219,7 @@ class SessionRepository:
             writes.append((ref, payload))
             ids.append(ref.id)
             if seats is not None:
-                writes.append((monitoring_service.seats_ref(ref.id), {"monitored_students": seats}))
+                writes.append((monitoring_service.seats_ref(ref.id), monitoring_service.seat_document(seats)))
         commit_writes(writes)
         return ids
 

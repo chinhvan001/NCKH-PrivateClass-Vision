@@ -18,7 +18,14 @@ from datetime import datetime
 
 from firebase_admin import firestore
 from firebase_config import db
-from services.monitoring_service import EMPTY_STUDENT_IDS, MONITORED_STUDENTS, SCHOOL_TZ, SEATS, parent_record
+from services.monitoring_service import (
+    EMPTY_STUDENT_IDS,
+    MONITORED_STUDENTS,
+    SCHOOL_TZ,
+    SEATS,
+    parent_record,
+    seat_document,
+)
 
 DELETE = firestore.DELETE_FIELD
 LEGACY_SESSION_FIELDS = ("aggregated_evaluation", "day_of_week")
@@ -100,7 +107,12 @@ def plan():
 
     # Map ghế trong document tiết -> session_seats/{s}; bản của phụ huynh cho tiết đã học (như
     # FirestoreParsers.sessionHeld của app) hoặc ghế có ghi chú; rồi gỡ map khỏi tiết
-    seat_docs = {doc.id for doc in db.collection(SEATS).select([]).stream()}
+    seat_docs = documents(SEATS)
+    for session_id, seat_doc in seat_docs.items():  # student_ids: Rules kiểm tra học sinh có trong tiết
+        expected = seat_document(seat_doc.get("monitored_students") or {})["student_ids"]
+        if seat_doc.get("student_ids") != expected:
+            change(f"{SEATS}/{session_id}: student_ids",
+                   lambda s=session_id, v=expected: _update(SEATS, s, {"student_ids": v}))
     for session_id, session in sessions.items():
         seats = session.get("monitored_students")
         if "monitored_students" not in session:
@@ -108,7 +120,7 @@ def plan():
         seats = seats if isinstance(seats, dict) else {}
         if session_id not in seat_docs:
             change(f"{SEATS}/{session_id}: từ sessions/{session_id}.monitored_students",
-                   lambda s=session_id, d={"monitored_students": seats}: _set(SEATS, s, d))
+                   lambda s=session_id, d=seat_document(seats): _set(SEATS, s, d))
         held = str(session.get("status") or "").lower() in ENDED_STATUSES or any(
             session.get(name) is not None for name in ("started_at", "present_student", "reports_at")
         )

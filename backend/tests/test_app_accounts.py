@@ -121,6 +121,7 @@ def test_seat_map_and_parent_records_carry_attendance_and_scores_for_the_app(cli
     roster = db.document("session_seats/s1").get().to_dict()["monitored_students"]
     assert roster["S01"] == {"student_id": "an", "row": 1, "column": 1, "is_present": True, "is_attention": True, "attention_score": None, "note": ""}
     assert "monitored_students" not in db.document("sessions/s1").get().to_dict()  # phụ huynh đọc document tiết
+    assert db.document("session_seats/s1").get().to_dict()["student_ids"] == ["an", "binh"]  # Rules: ai được ghi bản
 
     assert client.put("/api/admin/schedules/s1/status", json={"status": "completed"}, headers=admin).status_code == 200
     result = {"session_id": "s1", "camera_id": "CAM-1", "captured_at": NOW, "monitoring_status": "completed"}

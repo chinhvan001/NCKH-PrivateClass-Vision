@@ -310,7 +310,6 @@ class SessionDetailController extends ChangeNotifier {
             'is_present': s.isPresent,
             'is_attention': s.isAttention,
             'note': s.note,
-            if (s.attentionScore != null) 'attention_score': s.attentionScore,
           };
 
       // 1. Map ghế (session_seats) và số có mặt của tiết trong một batch. Set
@@ -322,6 +321,7 @@ class SessionDetailController extends ChangeNotifier {
             'row': s.row,
             'column': s.column,
             ...attendance(s),
+            if (s.attentionScore != null) 'attention_score': s.attentionScore,
           },
       };
       final batch = _firestore.batch();
@@ -337,11 +337,12 @@ class SessionDetailController extends ChangeNotifier {
       await batch.commit();
 
       // 2. Bản của phụ huynh (students2/{hs}/reports/{tiết}): mỗi phụ huynh chỉ
-      //    đọc được bản của con mình. Ghi theo nhóm 6 học sinh: rules đọc hồ sơ
-      //    giáo viên và tiết cho từng document, một batch chỉ được 20 lần đọc.
-      for (var i = 0; i < _sessionStudents.length; i += 6) {
+      //    đọc được bản của con mình; điểm camera do job báo cáo ghi. Ghi theo
+      //    nhóm 5 học sinh: rules đọc hồ sơ giáo viên, tiết và map ghế cho từng
+      //    document (tối đa 4 lần), một batch chỉ được 20 lần đọc.
+      for (var i = 0; i < _sessionStudents.length; i += 5) {
         final records = _firestore.batch();
-        for (final s in _sessionStudents.skip(i).take(6)) {
+        for (final s in _sessionStudents.skip(i).take(5)) {
           records.set(
             _firestore
                 .collection(FirestoreConstants.students)

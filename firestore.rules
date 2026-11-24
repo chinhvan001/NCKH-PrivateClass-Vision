@@ -43,9 +43,15 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/sessions/$(sessionId)).data.teacher_id == request.auth.uid;
     }
 
-    // Field app giáo viên ghi vào bản của phụ huynh khi lưu điểm danh; điểm, mức và cảnh báo chỉ job báo cáo ghi.
+    // Học sinh có ghế trong tiết: session_seats.student_ids, chỉ backend ghi (giáo viên không sửa được).
+    function seatedIn(sessionId, studentId) {
+      return studentId in get(/databases/$(database)/documents/session_seats/$(sessionId)).data.get('student_ids', []);
+    }
+
+    // Field app giáo viên ghi vào bản của phụ huynh khi lưu điểm danh; điểm camera, mức và cảnh báo chỉ job báo
+    // cáo ghi.
     function attendanceFields() {
-      return ['session_id', 'class_id', 'is_present', 'is_attention', 'attention_score', 'note', 'updated_at'];
+      return ['session_id', 'class_id', 'is_present', 'is_attention', 'note', 'updated_at'];
     }
 
     // Đăng nhập app đọc teachers/{uid} của chính mình; màn lớp, lịch và màn phụ huynh đọc tên giáo viên.
@@ -70,9 +76,11 @@ service cloud.firestore {
         allow read: if isTeacher()
           || (isParent() && isMyChild(get(/databases/$(database)/documents/students2/$(studentId)).data));
         allow create: if teachesSession(sessionId)
+          && seatedIn(sessionId, studentId)
           && request.resource.data.keys().hasOnly(attendanceFields())
           && request.resource.data.session_id == sessionId;
         allow update: if teachesSession(sessionId)
+          && seatedIn(sessionId, studentId)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(attendanceFields())
           && request.resource.data.session_id == sessionId;
       }
@@ -97,7 +105,7 @@ service cloud.firestore {
     }
 
     // Map ghế của tiết (học sinh, có mặt, điểm, ghi chú của cả lớp): chỉ giáo viên đọc; giáo viên của tiết lưu điểm
-    // danh. Web tạo map khi tạo tiết, chốt lại lúc bắt đầu, job báo cáo điền điểm.
+    // danh. Web tạo map khi tạo tiết, chốt lại lúc bắt đầu, job báo cáo điền điểm; student_ids chỉ backend ghi.
     match /session_seats/{sessionId} {
       allow read: if isTeacher();
       allow create: if teachesSession(sessionId)
