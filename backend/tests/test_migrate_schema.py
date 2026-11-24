@@ -32,10 +32,20 @@ def seed(db):
     db.document("session_rosters/new").set({"class_id": "c1", "seats": {"S01": "an"}, "report_count": 1})
     db.document("teachers/t1").set({"name": "Cô Ngân", "nphuongngan311@gmail.com": "x"})
     db.document("parents/p1").set({"name": "Phụ huynh", "e-mail": "ph@example.com", "birthday": "1980-01-01"})
-    db.document("students2/an").set({"full_name": "Nguyễn Văn An", "is_active": "true", "gender": "Nam"})
+    db.document("students2/an").set({
+        "full_name": "Nguyễn Văn An",
+        "is_active": "true",
+        "gender": "Nam",
+        "birthday": datetime(2010, 5, 14, 17, 0, tzinfo=timezone.utc),  # 15/05 giờ Việt Nam, file nhập cũ
+        "parent_id": "null",  # chuỗi giữ chỗ: chưa liên kết phụ huynh
+    })
+    db.document("students2/binh").set({"full_name": "Bình", "birthday": "2010-06-01", "parent_id": "p1", "is_active": "paused"})
     db.document("enrollments/e1").set({"student_id": "an"})
     db.document("class_members/m1").set({"student_id": "an", "class_id": "c1", "status": "active"})
     db.document("session_evaluations/old_S01").set({"session_id": "old", "seat_id": "S01"})
+    db.document("edge_nodes/CAM-1").set({"online": False})
+    db.document("session_results/old").set({"camera_id": "CAM-1", "expire_at": datetime(2026, 10, 1, tzinfo=timezone.utc)})
+    db.document("session_results/new").set({"class_id": "c1", "monitoring_status": "completed", "result_map": {}})
 
 
 def test_dry_run_writes_nothing_and_apply_brings_the_data_to_the_agreed_diagram(db, capsys):
@@ -66,11 +76,17 @@ def test_dry_run_writes_nothing_and_apply_brings_the_data_to_the_agreed_diagram(
     assert db.docs["teachers/t1"] == {"name": "Cô Ngân"}
     assert db.docs["parents/p1"] == {"name": "Phụ huynh", "email": "ph@example.com", "birthday": "1980-01-01"}
     assert db.docs["students2/an"]["is_active"] is True
+    assert (db.docs["students2/an"]["birthday"], db.docs["students2/an"]["parent_id"]) == ("2010-05-15", "")
+    assert db.docs["students2/binh"] == {"full_name": "Bình", "birthday": "2010-06-01", "parent_id": "p1", "is_active": "paused"}
+    # tiết đã kết thúc mà chưa có báo cáo: job báo cáo sẽ tạo
+    assert old["reports_at"] is None and db.docs["sessions/new"]["reports_at"] is None
+    # dữ liệu thử camera AI ghi Firestore trước edge-data/: xóa; bản job báo cáo ghi cho app: giữ
+    assert not {"session_evaluations/old_S01", "edge_nodes/CAM-1", "session_results/old"} & set(db.docs)
+    assert "session_results/new" in db.docs
     assert "classrooms/room-301" in db.docs and "enrollments/e1" in db.docs  # app vẫn đọc: không xóa
 
     changes, review = migrate_schema.plan()
     assert changes == []  # chạy lại không còn gì để sửa
     assert any("classes2/broken" in item for item in review)
     assert any(item.startswith("enrollments: 1 document cũ") for item in review)
-    assert any(item.startswith("session_evaluations: 1 document thử") for item in review)
-    assert not any(item.startswith(("class_members", "parents/p1", "students2:")) for item in review)
+    assert not any(item.startswith(("class_members", "parents/p1", "students2", "session_evaluations")) for item in review)

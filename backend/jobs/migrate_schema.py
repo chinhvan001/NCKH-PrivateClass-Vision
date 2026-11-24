@@ -2,7 +2,7 @@
 Chạy từ thư mục backend/:
 
     python -m jobs.migrate_schema           # chỉ in các thay đổi sẽ làm (mặc định)
-    python -m jobs.migrate_schema --apply   # ghi thật; sao lưu trước: gcloud firestore export gs://<bucket>/<ngày>
+    python -m jobs.migrate_schema --apply   # ghi thật; sao lưu trước: python -m jobs.backup_firestore
 
 Chạy lại bao nhiêu lần cũng được: dữ liệu đã đúng thì không còn thay đổi nào. Không xóa collection cũ (app
 Flutter vẫn đọc classes, students, enrollments, monitoring_sessions, classrooms) và không tự xóa dữ liệu cá nhân:
@@ -22,8 +22,10 @@ from services.monitoring_service import MONITORED_STUDENTS, SCHOOL_TZ
 DELETE = firestore.DELETE_FIELD
 LEGACY_SESSION_FIELDS = ("aggregated_evaluation", "day_of_week")
 LEGACY_COLLECTIONS = ("classes", "students", "enrollments", "monitoring_sessions", "classrooms")
-# Camera AI ghi Firestore trước khi chuyển sang edge-data/ (04/11): dữ liệu thử, không ai đọc nữa
+# Camera AI ghi Firestore trước khi chuyển sang edge-data/ (04/11): dữ liệu thử (điểm theo ghế, không tên), không ai
+# đọc nữa: xóa. session_results của camera AI có expire_at; bản job báo cáo ghi cho app thì không.
 STALE_EDGE_COLLECTIONS = ("edge_nodes", "session_evaluations", "session_windows")
+PLACEHOLDER_IDS = ("null", "None", "undefined")  # chuỗi giữ chỗ thay cho "chưa có"
 
 
 def documents(collection):
@@ -89,6 +91,8 @@ def plan():
         for name, pattern in (("session_date", "%Y-%m-%d"), ("start_time", "%H:%M"), ("end_time", "%H:%M")):
             if isinstance(session.get(name), datetime):
                 fix[name] = session[name].astimezone(SCHOOL_TZ).strftime(pattern)
+        if session.get("status") == "completed" and "reports_at" not in session:
+            fix["reports_at"] = None  # job báo cáo chỉ đọc tiết reports_at null (như web ghi lúc kết thúc)
         if fix:
             change(f"sessions/{session_id}: {', '.join(sorted(fix))}", lambda s=session_id, f=fix: _update("sessions", s, f))
 
@@ -123,24 +127,31 @@ def plan():
             change(f"parents/{parent_id}: gộp e-mail vào email", lambda p=parent_id, d=clean: _set("parents", p, d))
 
     for student_id, student in documents("students2").items():
+        fix = {}
         active = student.get("is_active")
         if isinstance(active, str) and active != "paused":  # 'paused': web lưu cho học sinh Tạm nghỉ
             if active.strip().lower() in ("true", "false"):
-                value = active.strip().lower() == "true"
-                change(f"students2/{student_id}: is_active chuỗi -> bool",
-                       lambda s=student_id, v=value: _update("students2", s, {"is_active": v}))
+                fix["is_active"] = active.strip().lower() == "true"
             else:
                 review.append(f"students2/{student_id}: is_active là chuỗi không rõ nghĩa")
-        if isinstance(student.get("birthday"), str):
-            review.append(f"students2/{student_id}: birthday dạng chuỗi (chọn một kiểu cho cả web và app)")
+        if isinstance(student.get("birthday"), datetime):  # web và file nhập ghi "YYYY-MM-DD"
+            fix["birthday"] = student["birthday"].astimezone(SCHOOL_TZ).strftime("%Y-%m-%d")
+        if student.get("parent_id") in PLACEHOLDER_IDS:  # chưa liên kết phụ huynh
+            fix["parent_id"] = ""
+        if fix:
+            change(f"students2/{student_id}: {', '.join(sorted(fix))}",
+                   lambda s=student_id, f=fix: _update("students2", s, f))
     for name in LEGACY_COLLECTIONS:
         count = len(list(db.collection(name).select([]).stream()))
         if count:
             review.append(f"{name}: {count} document cũ, giữ đến khi app Flutter thôi đọc")
     for name in STALE_EDGE_COLLECTIONS:
-        count = len(list(db.collection(name).select([]).stream()))
-        if count:
-            review.append(f"{name}: {count} document thử của camera AI trước edge-data/, không ai đọc: xóa trong console")
+        for doc_id in [doc.id for doc in db.collection(name).select([]).stream()]:
+            change(f"{name}/{doc_id}: xóa (dữ liệu thử của camera AI)", lambda n=name, d=doc_id: _delete(n, d))
+    for result_id, result in documents("session_results").items():
+        if "expire_at" in result:
+            change(f"session_results/{result_id}: xóa (bản camera AI ghi trước edge-data/)",
+                   lambda r=result_id: _delete("session_results", r))
     return changes, review
 
 
@@ -171,7 +182,7 @@ def main(argv=None):
     for item in review:
         print(f"  - {item}")
     if changes and not args.apply:
-        print("Chạy lại với --apply để ghi. Sao lưu trước: gcloud firestore export gs://<bucket>/<ngày>.")
+        print("Chạy lại với --apply để ghi. Sao lưu trước: python -m jobs.backup_firestore")
 
 
 if __name__ == "__main__":
