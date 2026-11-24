@@ -28,8 +28,23 @@ class ParentService {
         .where('parent_id', isEqualTo: uid)
         .snapshots()
         .asyncMap((snap) async {
+      final docs = {for (final doc in snap.docs) doc.id: doc};
+      // Con chỉ có parent_email (web chưa gắn được parent_id, vd. Firebase Auth lỗi lúc tạo học sinh)
+      if (email != null && email.isNotEmpty) {
+        try {
+          final byEmail = await _db
+              .collection('students2')
+              .where('parent_email', isEqualTo: email.toLowerCase())
+              .get();
+          for (final doc in byEmail.docs) {
+            docs.putIfAbsent(doc.id, () => doc);
+          }
+        } catch (e) {
+          debugPrint('Không tìm được con theo email: $e'); // Rules chỉ cho đọc theo parent_id
+        }
+      }
       final List<LinkedChild> children = [];
-      for (final doc in snap.docs) {
+      for (final doc in docs.values) {
         final child = await _buildChild(doc);
         children.add(child);
       }
@@ -55,7 +70,7 @@ class ParentService {
       classes: classList,
       parentName: (sData['parent_name'] ?? '').toString(),
       parentPhone: (sData['parent_phonenumber'] ?? '').toString(),
-      isActive: sData['is_active'] as bool? ?? true,
+      isActive: sData['is_active'] != false, // web lưu 'paused' cho Tạm nghỉ
     );
   }
 
@@ -188,9 +203,7 @@ class ParentService {
         final seat = _findSeat(data, studentId);
         if (seat == null) continue;
 
-        final start = _parseDateTime(data['start_time']) ??
-            _parseDateTime(data['session_date']);
-        final end = _parseDateTime(data['end_time']);
+        final (start, end) = _times(data);
 
         if (!_hasEnded(data, start, end, now)) continue;
 
@@ -251,8 +264,7 @@ class ParentService {
         final seat = _findSeat(data, studentId);
         if (seat == null) continue;
 
-        final startTime = _toDate(data['start_time']) ?? _toDate(data['session_date']);
-        final endTime = _toDate(data['end_time']);
+        final (startTime, endTime) = _times(data);
 
         final isPresent = seat['is_present'] == true;
         final note = (seat['note'] ?? '').toString().trim();
@@ -324,9 +336,7 @@ class ParentService {
         final seat = _findSeat(data, studentId);
         if (seat == null) continue;
 
-        final start = _parseDateTime(data['start_time']) ??
-            _parseDateTime(data['session_date']);
-        final end = _parseDateTime(data['end_time']);
+        final (start, end) = _times(data);
 
         if (_hasEnded(data, start, end, now)) {
           totalEnded++;
@@ -372,18 +382,19 @@ class ParentService {
   // true: thêm cả buổi thuộc lớp của em nhưng không liệt kê em (tính là vắng).
   static const bool _countMissingAsAbsent = false;
 
-  /// Quét toàn bộ sessions: lấy buổi có học sinh trong monitored_students,
-  /// hoặc buổi thuộc lớp của học sinh.
+  /// Các buổi thuộc lớp của học sinh (như các màn khác, không quét toàn bộ
+  /// sessions của trường): buổi có học sinh trong monitored_students, hoặc
+  /// buổi thuộc lớp của học sinh.
   Future<List<_SessionHit>> _fetchStudentSessions({
     required String studentId,
     required List<String> classIds,
   }) async {
     final classSet = classIds.where((e) => e.isNotEmpty).toSet();
-    final snap = await _db.collection('sessions').get();
+    final docs = await _fetchSessionDocs(classSet.toList());
     final hits = <_SessionHit>[];
 
-    for (final doc in snap.docs) {
-      final data = doc.data();
+    for (final doc in docs) {
+      final data = (doc.data() as Map<String, dynamic>?) ?? {};
       final seat = _findSeat(data, studentId);
       if (seat != null) {
         hits.add(_SessionHit(doc.id, data, seat));
@@ -429,9 +440,7 @@ class ParentService {
 
       for (final h in hits) {
         final data = h.data;
-        final start = _parseDateTime(data['start_time']) ??
-            _parseDateTime(data['session_date']);
-        final end = _parseDateTime(data['end_time']);
+        final (start, end) = _times(data);
 
         if (!_hasEnded(data, start, end, now)) continue;
         final sessionTime = start ?? end ?? now;
@@ -718,7 +727,13 @@ class ParentService {
     return name;
   }
 
-  DateTime? _toDate(dynamic v) => _parseDateTime(v);
+  /// Giờ bắt đầu, kết thúc của tiết: web lưu "HH:MM" kèm session_date, app lưu Timestamp.
+  (DateTime?, DateTime?) _times(Map<String, dynamic> data) {
+    final day = _parseDateTime(data['session_date']);
+    final start = _parseDateTime(data['start_time'], base: day) ?? day;
+    final end = _parseDateTime(data['end_time'], base: day ?? start);
+    return (start, end);
+  }
 
   int? _toInt(dynamic v) {
     if (v is num) return v.toInt();
