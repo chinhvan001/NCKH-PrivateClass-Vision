@@ -50,7 +50,9 @@ class ParentRepository:
         if not uid:
             return None
         ref = db.collection('parents').document(uid)
-        if ref.get().exists:
+        current = ref.get()
+        old = [(old_id, data) for old_id, data in ParentRepository.find_by_email(email) if old_id != uid]
+        if current.exists and not old:
             return uid
 
         timestamp = firestore.SERVER_TIMESTAMP
@@ -62,13 +64,12 @@ class ParentRepository:
             'is_active': True,
             'created_at': timestamp,
         }
-        old_ids = []
-        for old_id, old in ParentRepository.find_by_email(email):
-            data.update(old)
-            old_ids.append(old_id)
+        for _, old_data in old:
+            data.update(old_data)
+        data.update(current.to_dict() or {})  # hồ sơ đã ở uid giữ thông tin của nó
         data['updated_at'] = timestamp
         ref.set(data)
-        for old_id in old_ids:  # xóa hồ sơ cũ sau cùng: lỗi giữa chừng thì lần sau chuyển tiếp
+        for old_id, _ in old:  # xóa hồ sơ cũ sau cùng: lỗi giữa chừng thì lần sau chuyển tiếp
             for student in db.collection('students2').where('parent_id', '==', old_id).stream():
                 db.collection('students2').document(student.id).update({'parent_id': uid})
             db.collection('parents').document(old_id).delete()

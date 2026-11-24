@@ -69,6 +69,20 @@ def test_link_accounts_job_moves_old_teachers_and_links_parents(db):
     assert link_accounts.plan() == []
 
 
+def test_link_accounts_job_moves_parents_left_at_auto_ids(db):
+    """Phụ huynh web tạo ở ID tự sinh, học sinh chỉ có parent_id đó (không có parent_email): app không tìm thấy."""
+    db.document("parents/auto1").set({"name": "Mai", "email": "mai@gmail.com", "phone_number": "0901", "is_active": True})
+    db.document("students2/an").set({"full_name": "An", "parent_id": "auto1"})
+    assert len(link_accounts.plan()) == 1
+    assert conftest.AUTH_USERS == {}  # chạy thử chỉ tra cứu Firebase Auth
+    link_accounts.main(["--apply"])
+    uid = conftest.AUTH_USERS["mai@gmail.com"]
+    assert db.document(f"parents/{uid}").get().to_dict()["phone_number"] == "0901"
+    assert not db.document("parents/auto1").get().exists
+    assert db.document("students2/an").get().to_dict()["parent_id"] == uid
+    assert link_accounts.plan() == []
+
+
 def test_session_document_carries_the_roster_map_with_scores_for_the_app(client, db, admin, monkeypatch, edge_files):
     from services import monitoring_service
 
