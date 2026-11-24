@@ -2,8 +2,8 @@
 
 The data model of PrivateClass Vision (EduTrack) as the code reads and writes it on 2026-11-24: the Firestore
 database of project `private-class-vision`, and the JSON files the camera AI and the web admin exchange in
-`edge-data/` on the school machine. Counts and findings come from a read-only check of the live database on
-2026-11-24 (no values were read out, only counts, field names and types).
+`edge-data/` on the school machine. Counts and findings come from read-only checks of the live database on
+2026-11-24 (no values were read out, only counts, field names and types), after the fixes of the same day.
 
 Firestore has no joins or foreign keys: `FK` below marks a field that holds another document's ID, and nothing
 enforces it. Document IDs: `admins`, `teachers` and `parents` use the person's Firebase Auth uid (the apps look
@@ -47,7 +47,7 @@ erDiagram
     students2 {
         string id PK "auto id"
         string full_name
-        string birthday "YYYY-MM-DD or timestamp"
+        string birthday "YYYY-MM-DD"
         string gender "Nam or Nu"
         string status "Dang hoc, Tam nghi, Da thoi hoc"
         bool is_active "or paused for Tam nghi"
@@ -120,7 +120,7 @@ erDiagram
         string teacher_id FK
         string camera_id FK "set when monitoring starts"
         string subject
-        string session_date "YYYY-MM-DD, older ones timestamp"
+        string session_date "YYYY-MM-DD"
         string session_type "morning or afternoon"
         int period "1-5"
         string start_time "HH:MM"
@@ -175,7 +175,7 @@ Who writes what:
 | Collection | Live documents | Written by | Read by |
 | --- | --- | --- | --- |
 | `admins` | 2 | Firebase console | web admin (sign-in) |
-| `teachers` | 32 | web admin | web admin, teacher app |
+| `teachers` | 30 | web admin | web admin, teacher app |
 | `parents` | 4 | web admin (parent page, student form, import) | parent app |
 | `students2` | 100 | web admin | web admin, both apps |
 | `students2/*/reports` | 0 | report job (`jobs/parent_reports.py`) | nobody yet |
@@ -186,8 +186,7 @@ Who writes what:
 | `seat_regions` | 1 | web admin | web admin (copied to the camera AI at start) |
 | `sessions` | 48 | web admin; teacher app (attendance, notes); report job | web admin, both apps |
 | `sessions/*/monitored_students` | some | web admin at start, report job | web admin, report job |
-| `session_results` | 1 (old format) | report job | teacher app (attendance screen) |
-| `edge_nodes`, `session_evaluations` | 4, 15 | camera AI before 2026-11-04 | nobody (leftovers) |
+| `session_results` | 0 | report job | teacher app (attendance screen) |
 
 ## Camera AI files (`edge-data/`, not in Firestore)
 
@@ -235,55 +234,52 @@ erDiagram
 
 ## What is missing
 
-### Data to fix (live database, 2026-11-24)
+### Fixed on 2026-11-24
 
-1. **Parent links.** 83 of 100 students have a `parent_id` that matches no `parents` document, 13 have none, and
-   none has `parent_email`. Only 4 students appear in a parent's app. Enter each student's parent email (student
-   form or Excel import): the web admin then creates `parents/{uid}` and sets `parent_id`.
-2. **App sign-in.** 22 of 32 teachers cannot sign in to the teacher app (19 have no Firebase Auth account, 3 are
-   stored under an ID that is not their uid), and 1 parent is in the same state. Run
-   `cd backend; python -m jobs.link_accounts`, check the list, then add `--apply`.
-3. **Parent reports never generated.** 1 of 48 lessons is `completed` and it has no `reports_at`;
-   `students2/*/reports` is empty. Schedule `python -m jobs.parent_reports` every 10 minutes (Task Scheduler) on
-   the machine that runs the camera AI.
-4. **Lessons that never took place.** 39 lessons are in the past and still `scheduled` (never started, no
-   attendance). The apps no longer count them; decide whether to cancel them.
-5. **Mixed formats.** 33 lessons store `session_date`, `start_time` and `end_time` as timestamps, 10 students
-   store `birthday` as text while 90 use timestamps, 1 parent uses `e-mail`, 2 lessons keep `day_of_week`, and
-   one camera name has trailing spaces. `python -m jobs.migrate_schema` lists 37 changes and 13 items to review;
-   export a backup, then run it with `--apply` (it keeps `monitored_students` and `class_attention_score`).
-6. **Broken references.** 1 class points to a teacher that does not exist; 15 students belong to no class.
-7. **Leftovers.** `edge_nodes` (4) and `session_evaluations` (15), plus 1 old `session_results` document, date
-   from the camera AI's Firestore channel. Nothing reads them; delete them in the Firebase console.
+- **Security Rules.** The deployed rules were `allow read, write: if true` on every document. The root
+  `firestore.rules` now allows exactly what the apps do (tested in `camera-ai/rules-tests` and against the live
+  data with a real teacher and parent); an unauthenticated read gets HTTP 403. The web admin and the jobs use the
+  Admin SDK and are not bound by rules.
+- **App sign-in.** `jobs.link_accounts --apply`: 29 of 30 teachers and all 4 parents are at their uid. Three
+  emails had two teacher records each; two pairs were the same person and were merged, the third pair is two
+  different people (the job no longer merges those).
+- **Parent reports.** Task Scheduler runs `jobs.parent_reports` every 10 minutes
+  (`PrivateClassVision-ParentReports`, log in `backend/logs/`). A pass reads only lessons whose `reports_at` is
+  null (set when a lesson ends) instead of every lesson of the last 7 days.
+- **Formats and leftovers.** `jobs.migrate_schema --apply` (after `jobs.backup_firestore`, backups in `backups/`):
+  dates and times of 33 lessons as strings, 79 birthdays as `YYYY-MM-DD`, the `"null"` placeholder removed from 83
+  students' `parent_id`, `e-mail` merged into `email`, and the camera AI's old Firestore documents deleted.
+
+### To enter on the web admin
+
+1. **Parent emails.** 96 of 100 students have no parent account. Add the parent email on the student form, or
+   import an Excel file: rows of students already in the system now fill in their parent.
+2. **Classes.** 15 students belong to no class, and class 11B2 has no homeroom teacher.
+3. **One teacher email.** Two different teachers share one test email; the one stored under the old ID cannot sign
+   in until the teacher page gives him his own email (then run `python -m jobs.link_accounts --apply`).
+4. **Lessons that never took place.** 39 past lessons are still `scheduled`. The apps no longer count them;
+   cancel or delete them if they should not appear on the web calendar.
 
 ### Gaps in the schema
 
-8. **Security Rules.** `firebase.json` deploys the root `firestore.rules`, which only covers the old collections
-   (`students`, `classes`, `schedules`, `monitoring_sessions`...), not `students2`, `classes2`, `sessions`,
-   `session_results` or `reports`. `camera-ai/config/firestore.rules` covers the new ones but still has the
-   removed edge-node sections. One rules file for this schema needs to be written and deployed.
-9. **Privacy of the session map.** Each session document holds every seat's `student_id`, attendance, attention
-   score and teacher note, and the parent app reads session documents to find its child, so any parent of the
-   class can read classmates' data. Parent screens should read `students2/{id}/reports` (with attendance added
-   there), and sessions should be readable by teachers and admins only.
-10. **One parent per student.** `parent_id` holds a single account, so a second guardian cannot be linked. Use a
-    `parent_ids` array or a `guardians` subcollection; the parent page also has no way to see or edit a parent's
-    children (UC05).
-11. **Attendance has two states.** There is no excused absence, lateness or reason; the parent app always shows 0
-    for both. Add `attendance_status` (present, absent, excused, late) and `absence_reason` per seat.
-12. **No reference data.** Subjects are hard-coded lists in the frontend and backend, the room list is rebuilt by
-    reading every lesson and class on each page load, and terms ("Học kỳ 1") are date ranges computed in the app.
-    `subjects`, `rooms` and `terms` collections would remove the scans and the copies.
-13. **Two sources of truth.** Class membership lives in both `classes2.seat_map` and `class_members`, and each
-    lesson's roster in both the `monitored_students` map and the subcollection; they can disagree (item 6).
-14. **Notes.** The teacher's note sits in the session map (older notes in `students2/{id}/student_note`), so the
-    report page reads every lesson on each load. A `notes` collection keyed by student and session would avoid it.
-15. **Alerts and live status stay on the school machine.** Alerts (`alerts.jsonl`) and live results are local
-    files, so only the web admin sees them. The design's UC09 (alerts pushed to the teacher with Firebase Cloud
-    Messaging) and the teacher's own live view and session control (UC04, UC07) need an alert summary in
-    Firestore and device tokens; there is no `firebase_messaging` in the app yet.
-16. **No audit log or exports.** "Nhật ký hoạt động" is disabled for lack of a log collection, `system_issues`
-    and `user_feedbacks` are read by the report page but nothing writes them, and report export (UC11, PDF or
-    Excel) is not built.
-17. **Naming.** `created_at` and `create_date`, `email` and `e-mail`, `parent_phonenumber` and `phone_number`,
-    `is_active` true, false or `paused` beside `status`, and the `2` suffix of `students2` and `classes2`.
+5. **Classmates' data in the session map.** Parents can read every session document (they need the timetable),
+   and its map holds each seat's student ID, attendance, score and teacher note. Names stay hidden (parents read
+   only their own children in `students2`), but the per-seat data should move out of the session document:
+   parents would read `students2/{id}/reports`, and the map would be readable by teachers only.
+6. **One parent per student.** `parent_id` holds a single account, so a second guardian cannot be linked, and the
+   parent page cannot show or change a parent's children (UC05). Use a `parent_ids` array.
+7. **Attendance has two states.** No excused absence, lateness or reason; the parent app shows 0 for both. Add
+   `attendance_status` (present, absent, excused, late) and `absence_reason` per seat.
+8. **No reference data.** Subjects are hard-coded in the frontend and backend, the room list is rebuilt by reading
+   every lesson and class on each page load, and terms are date ranges computed in the app.
+9. **Two sources of truth.** Class membership lives in both `classes2.seat_map` and `class_members`, and each
+   lesson's roster in both the `monitored_students` map and the subcollection.
+10. **Notes.** The teacher's note sits in the session map, so the report page reads every lesson on each load. A
+    `notes` collection keyed by student and lesson would avoid it.
+11. **Alerts and live status stay on the school machine.** Alerts pushed to the teacher with Firebase Cloud
+    Messaging (UC09) and the teacher's own live view and session control (UC04, UC07) need an alert summary in
+    Firestore and device tokens; the app has no `firebase_messaging`.
+12. **No audit log or exports.** "Nhật ký hoạt động" is disabled for lack of a log collection, and report export
+    (UC11, PDF or Excel) is not built.
+13. **Naming.** `created_at` and `create_date`, `parent_phonenumber` and `phone_number`, `is_active` true, false or
+    `paused` beside `status`, and the `2` suffix of `students2` and `classes2`.

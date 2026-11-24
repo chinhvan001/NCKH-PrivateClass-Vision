@@ -31,7 +31,7 @@ Updated 2026-11-04: the edge node's writes went over the free plan's 20,000 Fire
   - `edge_nodes/{camera_id}`: heartbeat every 10 s.
 - **Volume.** About 950 writes for a 40-seat class and a 45-minute session, against about 10,800 with the previous per-seat records.
 - **Retention.** Every session document carries `expire_at`, so a Firestore TTL policy can delete it.
-- **Security Rules.** `config/firestore.rules` is rewritten for the schema and tested on the emulator in CI (`rules-tests/`).
+- **Security Rules.** The root `firestore.rules` covers the current schema, is tested on the emulator in CI (`rules-tests/`) and was deployed on 2026-11-24.
 - **Web admin side (2026-10-23).** Start, pause, resume and end from the timetable, with the pre-start checks of UC04 step 3; the seating frozen into `session_rosters/{s}` at the start; a live view of seats and alerts; reports and the dashboard from `session_evaluations`, with interrupted sessions marked; a parent report job; session deletion with all its edge documents; a camera page fed by the edge heartbeats, where an admin adds a camera (its class and RTSP URL go to `camera_configs`, never returned to the browser) and draws seat rectangles over a local snapshot; admin sign-in required on every monitoring, report and student endpoint. Tested together with the real edge runtime (`backend/tests/test_edge_contract.py`).
 
 ## 2. Choices to confirm at the meeting
@@ -72,7 +72,7 @@ Updated 2026-11-04: the edge node's writes went over the free plan's 20,000 Fire
 
 **Firebase owner.**
 
-- Merge `camera-ai/config/firestore.rules` into the project's rules and deploy them with the same tests.
+- ~~Merge `camera-ai/config/firestore.rules` into the project's rules and deploy them with the same tests.~~ Done 2026-11-24 (root `firestore.rules`).
 - Enable TTL on `expire_at` for `session_results`, `session_evaluations` and the `alerts` collection group once the retention period is agreed.
 - Mint one custom token per edge node (option B in `docs/firestore_security_review.md`).
 - Until then, give edge nodes access only to a test project without real student data.

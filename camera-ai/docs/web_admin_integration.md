@@ -74,7 +74,7 @@ It also normalises session dates and drops stray fields. It prints its plan by d
 | `completed` | End, or the report job 30 minutes after the timetable end | Closes the camera, writes the final evaluations and sets `monitoring_status` to `completed`. |
 | `cancelled` | Cancel (only before the start) | Never reaches the edge node: the session was never given to a camera. |
 
-- Transitions: `scheduled` → `running` or `cancelled`; `running` → `paused` or `completed`; `paused` → `running` or `completed`. The same list is in `backend/routes/session_routes.py::VALID_TRANSITIONS` and in `config/firestore.rules` for the teacher app. The edge node still accepts the older `live` (as `running`) and `ended` (as `completed`).
+- Transitions: `scheduled` → `running` or `cancelled`; `running` → `paused` or `completed`; `paused` → `running` or `completed`. The list is in `backend/routes/session_routes.py::VALID_TRANSITIONS`; the teacher app cannot change a session's status (`firestore.rules`). The edge node still accepts the older `live` (as `running`) and `ended` (as `completed`).
 - The first start sets `started_at`, the end sets `ended_at`. `start_time` and `end_time` stay the timetable times. The edge node ignores all four; the `schedule` windows of camera AI's settings bound when the camera may open.
 - At most one `running` or `paused` session per class. The web admin refuses a second start. A camera holds one session at a time: starting another session for the same camera replaces the old one, which the edge node closes as `incomplete`.
 - Only the web backend writes the session files. A status changed in the Firebase console or directly by the app does not reach camera AI.
