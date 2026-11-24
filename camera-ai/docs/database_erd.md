@@ -62,12 +62,17 @@ erDiagram
         string id PK "session id, students2/{id}/reports"
         string session_id FK
         string class_id FK
-        int avg_concentration "0-100"
+        bool is_present
+        bool is_attention
+        float attention_score "0-100, null if not scored"
+        string note "teacher note"
+        int avg_concentration "camera score 0-100"
         string level "good, stable, attention"
         int observed_min
         map alerts "count per alert type"
         bool partial "interrupted session"
         timestamp created_at
+        timestamp updated_at
     }
     student_notes {
         string id PK "older notes, students2/{id}/student_note"
@@ -127,9 +132,8 @@ erDiagram
         string end_time "HH:MM"
         string room
         string status "scheduled, running, paused, completed, cancelled"
-        map monitored_students "S01...: student_id, row, column, is_present, is_attention, attention_score, note"
         float class_attention_score "mean of present students"
-        int present_student "set when the teacher app saves attendance"
+        int present_student "number present: teacher app or report job"
         timestamp started_at
         timestamp ended_at
         timestamp reports_at "report job done"
@@ -137,6 +141,11 @@ erDiagram
         string note
     }
     session_seats {
+        string id PK "session id"
+        map monitored_students "S01...: student_id, row, column, is_present, is_attention, attention_score, note"
+        timestamp updated_at
+    }
+    frozen_seats {
         string id PK "seat id, sessions/{id}/monitored_students"
         string student_id FK
         int row
@@ -160,9 +169,10 @@ erDiagram
     cameras ||--o| seat_regions : "seat boxes"
     classes2 ||--o| seat_regions : "drawn for"
     cameras |o--o{ sessions : "monitors"
-    sessions ||--o{ session_seats : "roster frozen at start"
-    students2 ||--o{ session_seats : "seated"
-    sessions }o--o{ students2 : "monitored_students map"
+    sessions ||--o{ frozen_seats : "roster frozen at start"
+    students2 ||--o{ frozen_seats : "seated"
+    sessions ||--o| session_seats : "seat map"
+    session_seats }o--o{ students2 : "monitored_students map"
     sessions ||--o| session_results : "attendance for the app"
     parents |o--o{ students2 : "parent_id"
     students2 ||--o{ student_reports : "one per lesson"
@@ -178,13 +188,14 @@ Who writes what:
 | `teachers` | 30 | web admin | web admin, teacher app |
 | `parents` | 4 | web admin (parent page, student form, import) | parent app |
 | `students2` | 100 | web admin | web admin, both apps |
-| `students2/*/reports` | 0 | report job (`jobs/parent_reports.py`) | nobody yet |
+| `students2/*/reports` | 154 | report job (`jobs/parent_reports.py`), teacher app (attendance, notes), web admin (notes) | parent app (own children only), teacher app |
 | `students2/*/student_note` | 1 | web admin (older notes) | web admin |
 | `classes2` | 5 | web admin, teacher app (seat map) | web admin, both apps |
 | `class_members` | 4 | web admin | web admin |
 | `cameras` | 2 | web admin | web admin, camera AI (through the web) |
 | `seat_regions` | 1 | web admin | web admin (copied to the camera AI at start) |
-| `sessions` | 48 | web admin; teacher app (attendance, notes); report job | web admin, both apps |
+| `sessions` | 48 | web admin; teacher app (`present_student`, `note`); report job | web admin, both apps |
+| `session_seats` | 46 | web admin (new lesson, start, notes), teacher app (attendance), report job | web admin, teacher app |
 | `sessions/*/monitored_students` | some | web admin at start, report job | web admin, report job |
 | `session_results` | 0 | report job | teacher app (attendance screen) |
 
@@ -246,6 +257,12 @@ erDiagram
 - **Parent reports.** Task Scheduler runs `jobs.parent_reports` every 10 minutes
   (`PrivateClassVision-ParentReports`, log in `backend/logs/`). A pass reads only lessons whose `reports_at` is
   null (set when a lesson ends) instead of every lesson of the last 7 days.
+- **Classmates' data in the session document.** Parents read every session document for the timetable, and its
+  `monitored_students` map held each seat's student ID, attendance, score and teacher note. The map moved to
+  `session_seats/{session}` (teachers only), and each seated student's attendance and note to
+  `students2/{id}/reports/{session}`, where a parent reads only their own child's (camera scores join it when the
+  report job runs). The teacher app saves attendance to both, the parent app reads only the second. Live check: a
+  parent gets HTTP 403 on `session_seats` and on a classmate's record; no session document holds a map any more.
 - **Formats and leftovers.** `jobs.migrate_schema --apply` (after `jobs.backup_firestore`, backups in `backups/`):
   dates and times of 33 lessons as strings, 79 birthdays as `YYYY-MM-DD`, the `"null"` placeholder removed from 83
   students' `parent_id`, `e-mail` merged into `email`, and the camera AI's old Firestore documents deleted.
@@ -262,10 +279,9 @@ erDiagram
 
 ### Gaps in the schema
 
-5. **Classmates' data in the session map.** Parents can read every session document (they need the timetable),
-   and its map holds each seat's student ID, attendance, score and teacher note. Names stay hidden (parents read
-   only their own children in `students2`), but the per-seat data should move out of the session document:
-   parents would read `students2/{id}/reports`, and the map would be readable by teachers only.
+5. **Parents read every class's seat map.** The parent app finds its child's classes by reading all of
+   `classes2`, so a parent can see each class's `seat_map` (seat to pseudonymous student ID; no names, attendance or
+   notes). A class list on the student (`students2.class_ids`) would let the Rules drop that read.
 6. **One parent per student.** `parent_id` holds a single account, so a second guardian cannot be linked, and the
    parent page cannot show or change a parent's children (UC05). Use a `parent_ids` array.
 7. **Attendance has two states.** No excused absence, lateness or reason; the parent app shows 0 for both. Add
@@ -273,9 +289,9 @@ erDiagram
 8. **No reference data.** Subjects are hard-coded in the frontend and backend, the room list is rebuilt by reading
    every lesson and class on each page load, and terms are date ranges computed in the app.
 9. **Two sources of truth.** Class membership lives in both `classes2.seat_map` and `class_members`, and each
-   lesson's roster in both the `monitored_students` map and the subcollection.
-10. **Notes.** The teacher's note sits in the session map, so the report page reads every lesson on each load. A
-    `notes` collection keyed by student and lesson would avoid it.
+   lesson's roster in both the `session_seats` map and the frozen subcollection.
+10. **Notes.** The teacher's note sits in the lesson's seat map and the student's record, so the report page reads
+   every lesson and seat map on each load. A `notes` collection keyed by student and lesson would avoid it.
 11. **Alerts and live status stay on the school machine.** Alerts pushed to the teacher with Firebase Cloud
     Messaging (UC09) and the teacher's own live view and session control (UC04, UC07) need an alert summary in
     Firestore and device tokens; the app has no `firebase_messaging`.
