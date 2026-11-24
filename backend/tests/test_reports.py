@@ -29,6 +29,7 @@ def finished_session(db, session_id, *, monitoring_status="completed", ended_ago
         "status": "completed",
         "started_at": NOW - timedelta(minutes=50),
         "ended_at": NOW - ended_ago,
+        "reports_at": None,  # web ghi lúc kết thúc: job báo cáo còn phải tạo
         **extra,
     })
     for seat, student_id, column in (("S01", "an", 1), ("S02", "binh", 2)):  # bản chốt lúc tiết bắt đầu
@@ -127,14 +128,17 @@ def test_interrupted_sessions_are_marked_partial_and_unfinished_results_are_wait
     finished_session(school, "cut", monitoring_status="incomplete")
     finished_session(school, "waiting", monitoring_status="running")  # edge node chưa chốt
     finished_session(school, "dead", monitoring_status="running", ended_ago=timedelta(hours=2))  # edge node đã chết
-    finished_session(school, "old", ended_ago=timedelta(days=8))  # ngoài khoảng job quét
+    finished_session(school, "old", ended_ago=timedelta(days=8))  # job tắt lâu ngày: vẫn tạo khi chạy lại
     finished_session(school, "nodata", monitoring_status=None)
+    school.document("sessions/live").set({"class_id": "c1", "status": "running"})  # chưa kết thúc: không đọc
 
-    assert report_service.build_pending_reports() == {"cut": 1, "dead": 1, "nodata": 0}
+    school.reads.clear()
+    assert report_service.build_pending_reports() == {"cut": 1, "dead": 1, "old": 1, "nodata": 0}
+    assert not any(doc.get("status") == "running" for doc in school.reads)  # chỉ đọc tiết còn chờ báo cáo
     assert school.docs["students2/an/reports/cut"]["partial"] is True
     assert school.docs["students2/an/reports/dead"]["partial"] is True
     assert "students2/an/reports/waiting" not in school.docs
-    assert "reports_at" not in school.docs["sessions/waiting"]
+    assert school.docs["sessions/waiting"]["reports_at"] is None  # còn chờ camera AI: lượt sau xét lại
 
     assert report_service.build_session_reports("waiting", force=True) == 1  # --session: không chờ nữa
     assert school.docs["students2/an/reports/waiting"]["partial"] is True
@@ -222,3 +226,16 @@ def test_deleting_a_session_removes_everything_it_owns(client, school, admin, ed
     assert set(school.docs) == keep
     assert [path for path in edge_files.files() if "/s1/" in path] == []
     assert len(edge_files.files()) == 3  # dữ liệu của s2 còn nguyên
+
+
+def test_the_scheduled_job_writes_its_result_to_a_log_file(school, tmp_path, monkeypatch):
+    """Task Scheduler chạy pythonw (không có console): --log ghi kết quả vào file."""
+    import sys
+
+    monkeypatch.setattr(sys, "stdout", sys.stdout)  # job đổi sys.stdout/sys.stderr: trả lại sau test
+    monkeypatch.setattr(sys, "stderr", sys.stderr)
+    finished_session(school, "s1")
+    log = tmp_path / "logs" / "parent_reports.log"
+    parent_reports.main(["--log", str(log)])
+    sys.stdout.close()
+    assert "Đã tạo báo cáo cho 1 tiết (1 học sinh)." in log.read_text(encoding="utf-8")

@@ -272,8 +272,9 @@ class SessionService:
             if class_data.get("camera_id"):  # camera của tiết theo sơ đồ đã chốt: camera của lớp lúc bắt đầu
                 update_data["camera_id"] = class_data["camera_id"]
         elif new_status == "completed":
-            # end_time là giờ kết thúc theo thời khóa biểu, giữ nguyên
+            # end_time là giờ kết thúc theo thời khóa biểu, giữ nguyên; job báo cáo chỉ đọc tiết reports_at null
             update_data["ended_at"] = server_timestamp()
+            update_data["reports_at"] = None
 
         updated_doc = SessionRepository.update_status(session_ref, update_data)
         # Camera AI cùng máy chỉ biết tiết qua file edge-data/camera_sessions/{camera_id}.json (services/edge_store.py)

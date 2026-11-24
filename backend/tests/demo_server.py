@@ -195,6 +195,7 @@ def past_session(session_id, days_ago, scores, monitoring_status):
             "status": "completed",
             "started_at": started,
             "ended_at": ended,
+            "reports_at": None,  # như web ghi lúc kết thúc: job báo cáo còn phải tạo
         }
     )
     for seat, student in STUDENTS.items():  # bản chốt ghế lúc tiết bắt đầu

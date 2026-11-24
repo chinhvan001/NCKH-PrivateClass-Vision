@@ -72,6 +72,10 @@ class FakeFirestore:
     def batch(self) -> "FakeWriteBatch":
         return FakeWriteBatch(self)
 
+    def collections(self) -> list["FakeCollection"]:
+        """Collection cap cao dang co document, nhu ``Client.collections()``."""
+        return [FakeCollection(self, name) for name in sorted({path.split("/", 1)[0] for path in self.docs})]
+
     def _write(self, writes: list[tuple[str, dict | None]]) -> None:
         """Ghi (data=None la xoa) roi bao cho listener cua collection bi anh huong."""
         for path, data in writes:
@@ -86,16 +90,17 @@ class FakeFirestore:
 
     def _snapshots(self, collection: str) -> list["FakeSnapshot"]:
         return [
-            FakeSnapshot(path.rsplit("/", 1)[1], data)
+            FakeSnapshot(path.rsplit("/", 1)[1], data, FakeDocument(self, path))
             for path, data in sorted(self.docs.items())
             if path.rsplit("/", 1)[0] == collection
         ]
 
 
 class FakeSnapshot:
-    def __init__(self, doc_id: str, data: dict | None) -> None:
+    def __init__(self, doc_id: str, data: dict | None, reference: "FakeDocument | None" = None) -> None:
         self.id = doc_id
         self._data = data
+        self.reference = reference
 
     @property
     def exists(self) -> bool:
@@ -135,6 +140,12 @@ class FakeDocument:
 
     def collection(self, name: str) -> "FakeCollection":
         return self._client.collection(f"{self.path}/{name}")
+
+    def collections(self) -> list["FakeCollection"]:
+        """Subcollection dang co document, nhu ``DocumentReference.collections()``."""
+        prefix = self.path + "/"
+        names = {path[len(prefix) :].split("/", 1)[0] for path in self._client.docs if path.startswith(prefix)}
+        return [FakeCollection(self._client, f"{self.path}/{name}") for name in sorted(names)]
 
 
 class FakeWatch:
@@ -211,7 +222,9 @@ class FakeCollection:
                 key=lambda snapshot: snapshot._data[field],
                 reverse=descending,
             )
-        return [FakeSnapshot(item.id, _project(item._data, self._fields)) for item in matches[: self._limit]]
+        return [
+            FakeSnapshot(item.id, _project(item._data, self._fields), item.reference) for item in matches[: self._limit]
+        ]
 
 
 class FakeWriteBatch:
@@ -237,9 +250,9 @@ class FakeWriteBatch:
 
 
 def _matches(data: dict, field: str, op: str, value) -> bool:
-    """``==`` so ca field thieu (coi la None); so sanh khoang bo document thieu field hoac khac kieu, nhu Firestore."""
+    """Nhu Firestore: document thieu field khong khop (ke ca ``== None``); so sanh khoang bo document khac kieu."""
     if op == "==":
-        return data.get(field) == value
+        return field in data and data[field] == value
     try:
         return field in data and _OPERATORS[op](data[field], value)
     except TypeError:

@@ -164,7 +164,9 @@ def close_forgotten_sessions():
             except (KeyError, TypeError, ValueError):
                 continue
             if (utc_now() - end).total_seconds() > FORGOTTEN_AFTER_SEC:
-                db.collection("sessions").document(doc.id).update({"status": "completed", "ended_at": server_timestamp()})
+                db.collection("sessions").document(doc.id).update(
+                    {"status": "completed", "ended_at": server_timestamp(), "reports_at": None}  # chờ job báo cáo
+                )
                 publish_status(session, doc.id, "completed")
                 closed.append(doc.id)
     return closed

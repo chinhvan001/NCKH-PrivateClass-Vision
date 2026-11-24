@@ -1,20 +1,19 @@
 """Báo cáo cho phụ huynh (UC03): students2/{student_id}/reports/{session_id}.
 
-Job jobs/parent_reports.py gọi build_pending_reports() định kỳ: mỗi tiết kết thúc trong LOOKBACK_DAYS
-ngày gần nhất được tạo báo cáo một lần, khi camera AI đã chốt kết quả, rồi đánh dấu reports_at và
-report_count trong sessions/{s}.
+Job jobs/parent_reports.py gọi build_pending_reports() định kỳ: tiết kết thúc mang reports_at = null (web và job ghi
+lúc kết thúc), job chỉ đọc các tiết đó, tạo báo cáo một lần khi camera AI đã chốt kết quả, rồi ghi reports_at và
+report_count. Mỗi lượt chỉ đọc tiết còn chờ, không đọc lại các tiết đã xong (hạn mức đọc Firestore).
 Một báo cáo chỉ có thông tin tiết học và kết quả của chính học sinh đó, không có seat_id hay học sinh khác.
 """
 
 from collections import Counter
-from datetime import timedelta
 
 from repositories.report_repository import ReportRepository
 from routes.test_helpers import commit_writes, db, server_timestamp
 from services import edge_store, monitoring_service, scoring_service
 from services.evaluation_service import level, usable
 
-LOOKBACK_DAYS = 7
+PENDING = None  # reports_at của tiết đã kết thúc mà chưa tạo báo cáo
 
 
 class ReportService:
@@ -158,12 +157,9 @@ def build_session_reports(session_id, force=False):
 
 
 def build_pending_reports():
-    """Tạo báo cáo cho các tiết kết thúc trong LOOKBACK_DAYS ngày qua mà chưa có. Trả {session_id: số báo cáo}."""
-    since = monitoring_service.utc_now() - timedelta(days=LOOKBACK_DAYS)
+    """Tạo báo cáo cho các tiết đã kết thúc mà chưa có (reports_at = null). Trả {session_id: số báo cáo}."""
     built = {}
-    for doc in db.collection("sessions").where("ended_at", ">=", since).stream():
-        if "reports_at" in (doc.to_dict() or {}):
-            continue
+    for doc in db.collection("sessions").where("reports_at", "==", PENDING).stream():
         count = build_session_reports(doc.id)
         if count is not None:
             built[doc.id] = count
