@@ -37,6 +37,8 @@ export default function StudentManagementPanel() {
     gender: 'Nam',
     parent_phonenumber: '',
     parent_name: '',
+    parent_email: '',
+    'e-mail': '',
     class_id: '',
     status: 'Đang học'
   });
@@ -151,7 +153,7 @@ export default function StudentManagementPanel() {
         setShowAddModal(false);
         sessionStorage.removeItem('app_students_cache_data');
         fetchStudents(false);
-        setFormData({ full_name: '', birthday: '', gender: 'Nam', parent_phonenumber: '', parent_name: '', class_id: '', status: 'Đang học' });
+        setFormData({ full_name: '', birthday: '', gender: 'Nam', parent_phonenumber: '', parent_name: '', parent_email: '', 'e-mail': '', class_id: '', status: 'Đang học' });
       } else {
         showNotify(result.error || 'Thêm thất bại', 'error');
       }
@@ -383,7 +385,7 @@ export default function StudentManagementPanel() {
 
             <button 
               onClick={() => {
-                setFormData({ full_name: '', birthday: '', gender: 'Nam', parent_phonenumber: '', parent_name: '', class_id: '', status: 'Đang học' });
+                setFormData({ full_name: '', birthday: '', gender: 'Nam', parent_phonenumber: '', parent_name: '', parent_email: '', 'e-mail': '', class_id: '', status: 'Đang học' });
                 setShowAddModal(true);
               }}
               className="primary-button"
@@ -537,6 +539,8 @@ export default function StudentManagementPanel() {
                                 gender: student.gender === 'female' || student.gender === 'Female' || student.gender === 'Nữ' ? 'Nữ' : 'Nam',
                                 parent_phonenumber: student.phone_number || student.parent_phonenumber || '',
                                 parent_name: student.parent_name || '',
+                                parent_email: student.parent_email || '',
+                                'e-mail': student['e-mail'] || student.email || '',
                                 class_id: student.class_id || '',
                                 status: student.status || 'Đang học'
                               });
@@ -612,7 +616,7 @@ export default function StudentManagementPanel() {
       {showImportModal && (
         <ImportFileModal
           title="Nhập danh sách học sinh từ File"
-          columns="Họ và tên*, Ngày sinh (dd/mm/yyyy), Giới tính (Nam/Nữ), Lớp, Họ tên phụ huynh, Số điện thoại phụ huynh"
+          columns="Họ và tên*, Ngày sinh (dd/mm/yyyy), Giới tính (Nam/Nữ), Lớp, Họ tên phụ huynh, Số điện thoại phụ huynh, Email phụ huynh, Email học sinh"
           url="/api/import/students"
           label="học sinh"
           onClose={() => setShowImportModal(false)}
@@ -640,6 +644,10 @@ export default function StudentManagementPanel() {
               <div className="form-group">
                 <label>Họ và tên *</label>
                 <input type="text" required value={formData.full_name} onChange={(e) => setFormData({...formData, full_name: e.target.value})} placeholder="Nhập họ và tên học sinh" />
+              </div>
+              <div className="form-group">
+                <label>Email học sinh</label>
+                <input type="email" value={formData['e-mail']} onChange={(e) => setFormData({...formData, 'e-mail': e.target.value})} placeholder="hocsinh@example.com" />
               </div>
               <div className="form-row">
                 <div className="form-group">
@@ -670,9 +678,19 @@ export default function StudentManagementPanel() {
                   </select>
                 </div>
               </div>
+              <div className="form-row">
+                <div className="form-group">
+                  <label>Họ tên phụ huynh</label>
+                  <input type="text" value={formData.parent_name} onChange={(e) => setFormData({...formData, parent_name: e.target.value})} placeholder="Nhập họ tên phụ huynh" />
+                </div>
+                <div className="form-group">
+                  <label>Số điện thoại phụ huynh</label>
+                  <input type="text" value={formData.parent_phonenumber} onChange={(e) => setFormData({...formData, parent_phonenumber: e.target.value})} placeholder="Nhập số điện thoại" />
+                </div>
+              </div>
               <div className="form-group">
-                <label>Số điện thoại phụ huynh</label>
-                <input type="text" value={formData.parent_phonenumber} onChange={(e) => setFormData({...formData, parent_phonenumber: e.target.value})} placeholder="Nhập số điện thoại" />
+                <label>Email phụ huynh (Tự động liên kết / cấp tài khoản Phụ huynh)</label>
+                <input type="email" value={formData.parent_email} onChange={(e) => setFormData({...formData, parent_email: e.target.value})} placeholder="phuhuynh@example.com" />
               </div>
               <div className="student-modal-actions">
                 <button type="button" onClick={() => setShowAddModal(false)} className="secondary-button">Hủy</button>
@@ -698,6 +716,10 @@ export default function StudentManagementPanel() {
               <div className="form-group">
                 <label>Họ và tên *</label>
                 <input type="text" required value={formData.full_name} onChange={(e) => setFormData({...formData, full_name: e.target.value})} />
+              </div>
+              <div className="form-group">
+                <label>Email học sinh</label>
+                <input type="email" value={formData['e-mail']} onChange={(e) => setFormData({...formData, 'e-mail': e.target.value})} />
               </div>
               <div className="form-row">
                 <div className="form-group">
@@ -729,9 +751,19 @@ export default function StudentManagementPanel() {
                   </select>
                 </div>
               </div>
+              <div className="form-row">
+                <div className="form-group">
+                  <label>Họ tên phụ huynh</label>
+                  <input type="text" value={formData.parent_name} onChange={(e) => setFormData({...formData, parent_name: e.target.value})} />
+                </div>
+                <div className="form-group">
+                  <label>Số điện thoại phụ huynh</label>
+                  <input type="text" value={formData.parent_phonenumber} onChange={(e) => setFormData({...formData, parent_phonenumber: e.target.value})} />
+                </div>
+              </div>
               <div className="form-group">
-                <label>Số điện thoại phụ huynh</label>
-                <input type="text" value={formData.parent_phonenumber} onChange={(e) => setFormData({...formData, parent_phonenumber: e.target.value})} />
+                <label>Email phụ huynh</label>
+                <input type="email" value={formData.parent_email} onChange={(e) => setFormData({...formData, parent_email: e.target.value})} />
               </div>
               <div className="student-modal-actions">
                 <button type="button" onClick={() => setShowEditModal(false)} className="secondary-button">Hủy</button>
@@ -755,10 +787,14 @@ export default function StudentManagementPanel() {
             </div>
             <div className="student-modal-form">
               <div className="detail-item"><span>Họ và tên:</span><strong>{selectedStudent.full_name}</strong></div>
+              <div className="detail-item"><span>Email học sinh:</span><strong>{selectedStudent['e-mail'] || selectedStudent.email || '---'}</strong></div>
               <div className="detail-item"><span>Ngày sinh:</span><strong>{formatDate(selectedStudent.birthday)}</strong></div>
               <div className="detail-item"><span>Giới tính:</span><strong>{selectedStudent.gender}</strong></div>
               <div className="detail-item"><span>Lớp hiện tại:</span><strong className="text-blue-600">{selectedStudent.current_class}</strong></div>
+              <div className="detail-item"><span>Họ tên Phụ huynh:</span><strong>{selectedStudent.parent_name || 'Chưa cập nhật'}</strong></div>
               <div className="detail-item"><span>SĐT Phụ huynh:</span><strong>{selectedStudent.parent_phonenumber || selectedStudent.phone_number || '---'}</strong></div>
+              <div className="detail-item"><span>Email Phụ huynh:</span><strong>{selectedStudent.parent_email || '---'}</strong></div>
+              <div className="detail-item"><span>Mã Phụ huynh (parent_id):</span><strong style={{ color: '#6366f1' }}>{selectedStudent.parent_id || '---'}</strong></div>
               <div className="detail-item"><span>Trạng thái:</span><strong className="text-green-600">{selectedStudent.status}</strong></div>
               
               <div className="form-group" style={{ marginTop: '16px' }}>

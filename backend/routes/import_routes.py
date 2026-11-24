@@ -47,6 +47,7 @@ STUDENT_COLUMNS = {
     "parent_name": ("Họ tên phụ huynh", "Họ và tên phụ huynh", "Tên phụ huynh", "Phụ huynh"),
     "parent_email": ("Email phụ huynh", "Gmail phụ huynh", "Email"),
     "parent_phonenumber": ("Số điện thoại phụ huynh", "SĐT phụ huynh", "Điện thoại phụ huynh", "Số điện thoại", "SĐT"),
+    "email": ("Email học sinh", "Gmail học sinh"),
 }
 
 
@@ -230,11 +231,15 @@ def import_students():
             "birthday": date_text(row.get("birthday")),
             "parent_name": cell_text(row.get("parent_name")),
             "parent_phonenumber": phone_text(row.get("parent_phonenumber")),
-            "parent_email": cell_text(row.get("parent_email")),
+            "parent_email": cell_text(row.get("parent_email")).lower(),
+            "email": cell_text(row.get("email")).lower(),
         }
         gender, class_name = cell_text(row.get("gender")), cell_text(row.get("class_name"))
         if not student["full_name"]:
             errors.append(f"Dòng {number}: thiếu họ và tên.")
+        for field in ("parent_email", "email"):
+            if student[field] and not EMAIL_PATTERN.fullmatch(student[field]):
+                errors.append(f'Dòng {number}: email "{student[field]}" không hợp lệ.')
         if student["birthday"] is None:
             errors.append(f'Dòng {number}: ngày sinh "{cell_text(row["birthday"])}" không hợp lệ, ghi theo dd/mm/yyyy.')
         if gender:

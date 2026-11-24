@@ -98,11 +98,27 @@ def build_session_reports(session_id, force=False):
             _, evaluations = scoring_service.compute_session_scores(windows)
     alerts = Counter((alert.get("seat_id"), alert.get("type")) for alert in edge_store.alerts(session_id))
 
-    writes = []
+    # App giáo viên/phụ huynh: điền có mặt và điểm vào map monitored_students, và session_results cho màn điểm danh.
+    # Giáo viên đã điểm danh trên app (app ghi present_student) thì có mặt theo giáo viên, camera AI chỉ cho điểm.
+    roster = dict(session.get("monitored_students") or {})
+    teacher_attendance = session.get("present_student") is not None
+    live = (edge_store.result(session_id) or {}).get("result_map") or {}
+    writes, result_map, scores = [], {}, []
     for seat, student_id in seats.items():
         evaluation = evaluations.get(seat)
-        if evaluation is None or not usable(evaluation):
-            continue  # vắng, ngoài khung hình hoặc chỉ đi ngang qua: không có báo cáo
+        seen = evaluation is not None and usable(evaluation)  # không: vắng, ngoài khung hình hoặc chỉ đi ngang qua
+        entry = dict(roster.get(seat) or {"student_id": student_id})
+        present = entry.get("is_present") is True if teacher_attendance else seen
+        score = evaluation["avg_concentration"] if present and seen else None
+        entry["is_present"] = present
+        if score is not None or not present:  # có mặt mà camera không có điểm: giữ điểm đang có
+            entry.update({"attention_score": score, "is_attention": bool(score is not None and score >= 70)})
+        roster[seat] = entry
+        seat_status = live.get(seat, {}).get("status", "focused") if present else "absent"
+        result_map[seat] = {"student_id": student_id, "status": seat_status}
+        if score is None:
+            continue  # không có báo cáo
+        scores.append(score)
         report = {
             "session_id": session_id,
             "class_id": class_id,
@@ -121,19 +137,6 @@ def build_session_reports(session_id, force=False):
         report_ref = db.collection("students2").document(student_id).collection("reports").document(session_id)
         writes.append((report_ref, report))
 
-    # App giáo viên/phụ huynh: điền có mặt và điểm vào map monitored_students, và session_results cho màn điểm danh
-    roster = dict(session.get("monitored_students") or {})
-    live = (edge_store.result(session_id) or {}).get("result_map") or {}
-    result_map = {}
-    for seat, student_id in seats.items():
-        evaluation = evaluations.get(seat)
-        present = evaluation is not None and usable(evaluation)
-        score = evaluation["avg_concentration"] if present else None
-        entry = dict(roster.get(seat) or {"student_id": student_id})
-        entry.update({"is_present": present, "attention_score": score, "is_attention": bool(present and score >= 70)})
-        roster[seat] = entry
-        seat_status = live.get(seat, {}).get("status", "focused") if present else "absent"
-        result_map[seat] = {"student_id": student_id, "status": seat_status}
     writes.append((db.collection("session_results").document(session_id), {
         "session_id": session_id,
         "class_id": class_id,
@@ -142,11 +145,10 @@ def build_session_reports(session_id, force=False):
         "result_map": result_map,
     }))
     commit_writes(writes)
-    db.collection("sessions").document(session_id).update({
-        "reports_at": server_timestamp(),
-        "report_count": len(writes) - 1,
-        "monitored_students": roster,
-    })
+    update = {"reports_at": server_timestamp(), "report_count": len(writes) - 1, "monitored_students": roster}
+    if scores:  # app giáo viên: độ tập trung của cả lớp, trung bình các học sinh có mặt
+        update["class_attention_score"] = round(sum(scores) / len(scores), 1)
+    db.collection("sessions").document(session_id).update(update)
     return len(writes) - 1
 
 

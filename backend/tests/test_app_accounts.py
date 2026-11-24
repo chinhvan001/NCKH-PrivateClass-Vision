@@ -24,7 +24,31 @@ def test_parent_email_links_a_parent_account_to_the_student(client, db, admin):
     student = db.document(f"students2/{created.get_json()['id']}").get().to_dict()
     uid = conftest.AUTH_USERS["mai@gmail.com"]
     assert student["parent_id"] == uid  # app phụ huynh: students2 where parent_id == uid
-    assert db.document(f"parents/{uid}").get().to_dict() == {"name": "Mai", "email": "mai@gmail.com", "phone_number": "0901", "is_active": True}
+    parent = db.document(f"parents/{uid}").get().to_dict()
+    assert parent.items() >= {"name": "Mai", "email": "mai@gmail.com", "phone_number": "0901", "is_active": True}.items()
+
+
+def test_parent_page_needs_admin_and_keeps_parents_at_their_app_uid(client, db, admin):
+    """Trang Quản lý phụ huynh: họ tên, email, SĐT chỉ admin xem/sửa; phụ huynh có email nằm ở parents/{uid}."""
+    assert client.get("/api/v1/parents").status_code == 401
+    assert client.post("/api/v1/parents", json={"name": "X", "email": "x@example.com"}).status_code == 401
+
+    created = client.post("/api/v1/parents", headers=admin, json={
+        "name": "Mai", "email": "Mai@Gmail.com", "phone_number": "0901", "status": "Hoạt động", "is_admin": True,
+    })
+    assert created.status_code == 201, created.get_json()
+    uid = conftest.AUTH_USERS["mai@gmail.com"]
+    assert created.get_json()["id"] == uid  # app phụ huynh: parents/{uid}
+    assert "is_admin" not in db.document(f"parents/{uid}").get().to_dict()  # field lạ không được ghi
+    assert client.post("/api/v1/parents", headers=admin, json={"name": "Mai 2", "email": "mai@gmail.com"}).status_code == 409
+
+    moved = client.put(f"/api/v1/parents/{uid}", headers=admin, json={"name": "Mai", "email": "khac@gmail.com"})
+    assert moved.status_code == 400  # email là tài khoản đăng nhập app
+    locked = client.put(f"/api/v1/parents/{uid}", headers=admin, json={"name": "Trần Mai", "email": "mai@gmail.com", "status": "Đã khóa"})
+    assert locked.status_code == 200
+    parent = db.document(f"parents/{uid}").get().to_dict()
+    assert (parent["name"], parent["is_active"], parent["status"]) == ("Trần Mai", False, "Đã khóa")
+    assert client.put("/api/v1/parents/khong-co", headers=admin, json={"name": "A"}).status_code == 404
 
 
 def test_link_accounts_job_moves_old_teachers_and_links_parents(db):

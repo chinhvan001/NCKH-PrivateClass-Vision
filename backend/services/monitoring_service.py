@@ -170,9 +170,10 @@ def close_forgotten_sessions():
     return closed
 
 
-def freeze_roster(session_id, class_data):
+def freeze_roster(session_id, class_data, previous=None):
     """Chốt ghế -> học sinh lúc bắt đầu, để báo cáo của tiết không đổi khi sơ đồ lớp đổi sau đó. Worker tính
-    điểm (gói A) ghi thêm is_present, attention_score, is_attention vào cùng document khi tiết kết thúc."""
+    điểm (gói A) ghi thêm is_present, attention_score, is_attention vào cùng document khi tiết kết thúc.
+    previous: map monitored_students đang có trên tiết; ghi chú của ghế vẫn cùng học sinh được giữ lại."""
     seat_map = class_data.get("seat_map") or {}
     students = monitored_students(session_id)
     commit_writes([
@@ -184,24 +185,35 @@ def freeze_roster(session_id, class_data):
     ])
     # App giáo viên/phụ huynh đọc map monitored_students trên document tiết: ghi thêm bản sao (có mặt và điểm
     # được report_service điền khi tiết kết thúc)
-    db.collection("sessions").document(session_id).update({"monitored_students": roster_map(class_data)})
+    roster = roster_map(class_data)
+    for seat, entry in roster.items():
+        old = (previous or {}).get(seat)
+        if isinstance(old, dict) and old.get("note") and old.get("student_id") == entry["student_id"]:
+            entry["note"] = old["note"]
+    db.collection("sessions").document(session_id).update({"monitored_students": roster})
 
 
 def roster_map(class_data):
-    """Map monitored_students của app giáo viên/phụ huynh (ghế -> học sinh, có mặt, điểm) từ seat_map của lớp."""
+    """Map monitored_students của app giáo viên/phụ huynh (ghế -> học sinh, có mặt, điểm, ghi chú) từ seat_map của
+    lớp: mọi ghế của sơ đồ, ghế trống có student_id None."""
     seat_map = class_data.get("seat_map") or {}
-    return {
-        seat: {
-            "student_id": student_id,
-            "row": seat_map[seat].get("row"),
-            "column": seat_map[seat].get("column"),
-            "is_present": True,
-            "is_attention": True,
+    students = seat_assignments(class_data)
+    size = grid_size(class_data)
+    seats = {seat_id(r, c, size[1]): (r, c) for r in range(1, size[0] + 1) for c in range(1, size[1] + 1)} if size else {}
+    seats.update({seat: (seat_map[seat].get("row"), seat_map[seat].get("column")) for seat in students})
+    roster = {}
+    for seat, (row, column) in seats.items():
+        present = seat in students
+        roster[seat] = {
+            "student_id": students.get(seat),
+            "row": row,
+            "column": column,
+            "is_present": present,
+            "is_attention": present,
             "attention_score": None,
             "note": "",
         }
-        for seat, student_id in seat_assignments(class_data).items()
-    }
+    return roster
 
 
 def recent_alerts(session_id, limit=ALERT_LIMIT):

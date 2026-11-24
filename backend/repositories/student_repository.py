@@ -1,8 +1,18 @@
 from firebase_admin import firestore
 
-from routes.test_helpers import account_uid, commit_writes
+from repositories.parent_repository import ParentRepository
+from routes.test_helpers import commit_writes
 
 db = firestore.client()
+# Trạng thái trên form -> is_active (web lưu 'paused' cho Tạm nghỉ; StudentService._parse_status đọc ngược lại)
+STATUS_ACTIVE = {'Đang học': True, 'Tạm nghỉ': 'paused', 'Đã thôi học': False}
+
+
+def clean_text(value):
+    """Chuỗi gọn; '' cho None và 'nan'/'None' (ô trống khi đọc file)."""
+    text = str(value or '').strip()
+    return '' if text in ('nan', 'None') else text
+
 
 class StudentRepository:
     @staticmethod
@@ -47,38 +57,44 @@ class StudentRepository:
         data['id'] = doc.id
         
         try:
+            # 1. Lấy ghi chú của học sinh từ các sessions (monitored_students)
+            from repositories.report_repository import ReportRepository
+            session_notes = ReportRepository.get_notes_for_student(student_id)
+            
+            # 2. Lấy thêm ghi chú từ subcollection student_note (nếu có để bảo toàn dữ liệu cũ)
             notes_ref = db.collection('students2').document(student_id).collection('student_note').stream()
-            notes = []
+            legacy_notes = []
             for n in notes_ref:
                 n_data = n.to_dict() or {}
                 n_data['id'] = n.id
-                notes.append(n_data)
-            data['notes'] = notes
-        except Exception:
+                legacy_notes.append(n_data)
+                
+            existing_contents = {n.get('content') for n in session_notes if n.get('content')}
+            combined_notes = list(session_notes)
+            for leg in legacy_notes:
+                if leg.get('content') and leg.get('content') not in existing_contents:
+                    combined_notes.append(leg)
+                    
+            data['notes'] = combined_notes
+        except Exception as e:
+            print(f"Error loading notes for student {student_id}: {e}")
             data['notes'] = []
             
         return data
 
     @staticmethod
     def link_parent(student_data):
-        """parent_email -> tài khoản parents/{uid} và students2.parent_id (app phụ huynh tìm con theo parent_id)."""
+        """parent_email -> hồ sơ parents/{uid} và students2.parent_id (app phụ huynh tìm con theo parent_id == uid).
+        parent_email vẫn lưu trên học sinh để jobs/link_accounts.py liên kết lại khi Firebase Auth lỗi."""
         email = str(student_data.pop('parent_email', '') or '').strip().lower()
         if not email:
             return
         student_data['parent_email'] = email
-        uid = account_uid(email, student_data.get('parent_name', ''))
-        if not uid:
-            return
-        student_data['parent_id'] = uid
-        ref = db.collection('parents').document(uid)
-        current = ref.get().to_dict() or {}
-        ref.set({
-            **current,
-            'name': student_data.get('parent_name') or current.get('name', ''),
-            'email': email,
-            'phone_number': student_data.get('parent_phonenumber') or current.get('phone_number', ''),
-            'is_active': current.get('is_active', True),
-        })
+        parent_id = ParentRepository.find_or_create_by_email(
+            email, student_data.get('parent_name', ''), student_data.get('parent_phonenumber', '')
+        )
+        if parent_id:
+            student_data['parent_id'] = parent_id
 
     @staticmethod
     def new_student_writes(student_data):
@@ -87,10 +103,19 @@ class StudentRepository:
         class_id = student_data.pop('class_id', None)
         StudentRepository.link_parent(student_data)
 
+        emails = [clean_text(student_data.pop(key, None)) for key in ('e-mail', 'email', 'student_email')]
+        student_data['e-mail'] = next((email for email in emails if email), '')
+        student_data.setdefault('parent_id', '')
+        student_data['full_name'] = clean_text(student_data.get('full_name'))
+        student_data['parent_name'] = clean_text(student_data.get('parent_name'))
+        student_data['parent_phonenumber'] = clean_text(student_data.get('parent_phonenumber'))
+        if student_data.get('status') not in STATUS_ACTIVE:
+            student_data['status'] = 'Đang học'
+        if student_data.get('is_active') is None:
+            student_data['is_active'] = STATUS_ACTIVE[student_data['status']]
+        student_data.setdefault('student_note', {})
         student_data['created_at'] = timestamp
         student_data['updated_at'] = timestamp
-        if 'is_active' not in student_data:
-            student_data['is_active'] = True
 
         ref = db.collection('students2').document()
         writes = [(ref, student_data)]
@@ -117,13 +142,9 @@ class StudentRepository:
         class_id = student_data.pop('class_id', None)
         
         status_val = student_data.pop('status', None)
-        if status_val is not None:
-            if status_val == "Đang học":
-                student_data['is_active'] = True
-            elif status_val == "Tạm nghỉ":
-                student_data['is_active'] = 'paused'
-            elif status_val == "Đã thôi học":
-                student_data['is_active'] = False
+        if status_val in STATUS_ACTIVE:  # lưu cả status để khớp is_active (lúc tạo cũng lưu cả hai)
+            student_data['status'] = status_val
+            student_data['is_active'] = STATUS_ACTIVE[status_val]
 
         StudentRepository.link_parent(student_data)
         student_data['updated_at'] = timestamp
