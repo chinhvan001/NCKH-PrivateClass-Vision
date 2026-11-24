@@ -82,14 +82,21 @@ def seats_ref(session_id):
     return db.collection(SEATS).document(session_id)
 
 
-def seat_document(seats):
-    """Document session_seats: map ghế, và student_ids (học sinh có ghế trong tiết) để Rules chỉ cho giáo viên của
-    tiết ghi bản của học sinh trong tiết. Chỉ backend ghi student_ids (Rules không cho app đổi)."""
-    student_ids = {
-        entry.get("student_id") for entry in seats.values()
-        if isinstance(entry, dict) and entry.get("student_id") not in EMPTY_STUDENT_IDS
-    }
-    return {"monitored_students": seats, "student_ids": sorted(student_ids)}
+def seat_document(seats, student_ids):
+    """Document session_seats: map ghế, và student_ids để Rules chỉ cho giáo viên của tiết ghi bản của học sinh trong
+    tiết. student_ids chỉ lấy từ dữ liệu backend ghi (trusted_student_ids), không từ map ghế: giáo viên sửa được map
+    ghế, Rules không cho sửa student_ids."""
+    return {"monitored_students": seats, "student_ids": sorted(set(student_ids))}
+
+
+def trusted_student_ids(session_id, session):
+    """Học sinh của tiết theo dữ liệu chỉ backend ghi: bản chốt lúc bắt đầu, tiết chưa bắt đầu thì seat_map của lớp."""
+    frozen = roster_data(session_id)
+    if frozen is None:
+        class_id = session.get("class_id")
+        class_doc = db.collection("classes2").document(class_id).get(field_paths=["seat_map"]) if class_id else None
+        frozen = seat_assignments((class_doc.to_dict() or {}) if class_doc is not None and class_doc.exists else {})
+    return set(frozen.values())
 
 
 def seats_of(session_id, session=None):
@@ -114,14 +121,17 @@ def parent_record(session_id, session, entry):
     }
 
 
-def save_seats(session_id, session, seats, changed):
-    """Ghi map ghế của tiết, và bản của phụ huynh cho các ghế có học sinh trong `changed` (giữ các field khác của
-    bản đó, như điểm job báo cáo đã ghi). Gỡ map cũ khỏi document tiết nếu còn."""
-    writes = [(seats_ref(session_id), seat_document(seats))]
+def save_seats(session_id, session, seats, changed, student_ids=None):
+    """Ghi map ghế của tiết, và bản của phụ huynh cho các ghế trong `changed` có học sinh của tiết (giữ các field khác
+    của bản đó, như điểm job báo cáo đã ghi). Gỡ map cũ khỏi document tiết nếu còn. student_ids: học sinh của tiết
+    (None: trusted_student_ids)."""
+    if student_ids is None:
+        student_ids = trusted_student_ids(session_id, session)
+    writes = [(seats_ref(session_id), seat_document(seats, student_ids))]
     for seat in changed:
         entry = seats.get(seat)
         student_id = entry.get("student_id") if isinstance(entry, dict) else None
-        if student_id in EMPTY_STUDENT_IDS:
+        if student_id not in student_ids:  # ghế trống, hoặc học sinh giáo viên tự ghi vào map ghế
             continue
         ref = parent_record_ref(student_id, session_id)
         writes.append((ref, {**(ref.get().to_dict() or {}), **parent_record(session_id, session, entry)}))
@@ -256,7 +266,7 @@ def freeze_roster(session_id, class_data, session=None):
         old = previous.get(seat)
         if isinstance(old, dict) and old.get("note") and old.get("student_id") == entry["student_id"]:
             entry["note"] = old["note"]
-    save_seats(session_id, session, roster, changed=())
+    save_seats(session_id, session, roster, changed=(), student_ids=set(seat_assignments(class_data).values()))
 
 
 def roster_map(class_data):

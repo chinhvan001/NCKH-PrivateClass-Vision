@@ -182,7 +182,9 @@ class SessionService:
                 sessions_to_create.append(payload)
             week_offset += 1
 
-        created_ids = SessionRepository.create_batch_sessions(sessions_to_create)
+        created_ids = SessionRepository.create_batch_sessions(
+            sessions_to_create, student_ids=monitoring_service.seat_assignments(class_data).values()
+        )
         return {
             "success": True,
             "message": f"Đã tạo thành công {len(created_ids)} buổi học.",

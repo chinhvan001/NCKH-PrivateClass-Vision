@@ -40,7 +40,10 @@ def seed(db):
         },
     })
     db.document("students2/an/reports/old").set({"session_id": "old", "avg_concentration": 80})  # job báo cáo ghi
-    db.document("session_seats/moved").set({"monitored_students": {"S01": {"student_id": "an"}}})
+    db.document("sessions/moved").set({"class_id": "c1", "status": "scheduled", "session_date": "2026-12-02"})
+    db.document("session_seats/moved").set({  # S02: học sinh giáo viên tự ghi vào map ghế
+        "monitored_students": {"S01": {"student_id": "an"}, "S02": {"student_id": "binh"}},
+    })
     db.document("session_rosters/new").set({"class_id": "c1", "seats": {"S01": "an"}, "report_count": 1})
     db.document("teachers/t1").set({"name": "Cô Ngân", "nphuongngan311@gmail.com": "x"})
     db.document("parents/p1").set({"name": "Phụ huynh", "e-mail": "ph@example.com", "birthday": "1980-01-01"})
@@ -85,7 +88,8 @@ def test_dry_run_writes_nothing_and_apply_brings_the_data_to_the_agreed_diagram(
     assert "monitored_students" not in old and old["class_attention_score"] == 80.0
     assert db.docs["session_seats/old"]["monitored_students"]["S01"]["attention_score"] == 80
     assert db.docs["session_seats/next"]["monitored_students"]["S02"]["student_id"] == "binh"
-    assert db.docs["session_seats/next"]["student_ids"] == ["an", "binh"]  # ghế trống không tính
+    # student_ids theo seat_map của lớp (chưa chốt), không theo map ghế giáo viên sửa được
+    assert db.docs["session_seats/next"]["student_ids"] == ["an"]
     assert db.docs["session_seats/moved"]["student_ids"] == ["an"]  # chuyển trước khi có student_ids
     record = db.docs["students2/an/reports/old"]  # tiết đã học: bản của phụ huynh, giữ điểm job đã ghi
     assert {key: record[key] for key in ("session_id", "class_id", "attention_score", "avg_concentration")} == {

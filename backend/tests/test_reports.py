@@ -191,6 +191,21 @@ def test_a_session_without_a_frozen_roster_uses_the_class_seat_map(school):
     assert school.docs["sessions/s1/monitored_students/S01"] == {"student_id": "binh", "row": 1, "column": 1}
 
 
+def test_a_student_the_teacher_wrote_into_the_seat_map_gets_no_record(school):
+    """Giáo viên sửa được map ghế (Rules); student_ids và bản của phụ huynh chỉ theo bản chốt của backend, kể cả khi
+    admin sửa ghi chú ghế đó trên web (Admin SDK không chịu Rules)."""
+    finished_session(school, "s1")
+    school.document("students2/chi").set({"full_name": "Chi", "parent_id": "parent-chi"})
+    school.document("session_seats/s1").set({"monitored_students": {"S03": {"student_id": "chi", "note": ""}}})
+    assert report_service.build_session_reports("s1") == 1
+    assert school.docs["session_seats/s1"]["student_ids"] == ["an", "binh"]
+    seats = monitoring_service.seats_of("s1")
+    seats["S03"]["note"] = "Sửa trên web"
+    monitoring_service.save_seats("s1", school.docs["sessions/s1"], seats, changed=["S03"])
+    assert "students2/chi/reports/s1" not in school.docs
+    assert school.docs["session_seats/s1"]["student_ids"] == ["an", "binh"]
+
+
 def test_a_session_without_a_frozen_roster_keeps_the_teacher_s_attendance(school):
     """Chốt lại sơ đồ làm mới map ghế; điểm danh giáo viên đã lưu trên app vẫn được dùng (không thành có mặt)."""
     finished_session(school, "s1", present_student=0)

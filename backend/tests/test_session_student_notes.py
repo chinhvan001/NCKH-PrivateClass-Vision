@@ -21,7 +21,12 @@ def test_session_monitored_students_notes_and_detail(client, db, admin):
     # 2. Tạo lớp học
     db.collection('classes2').document('class_12a').set({
         'name': '12A1',
-        'grade': '12'
+        'grade': '12',
+        # Sơ đồ lớp: backend chỉ ghi bản của phụ huynh cho học sinh có ghế trong lớp/bản chốt của tiết
+        'seat_map': {
+            'S01': {'row': 1, 'column': 1, 'student_id': 'student_01'},
+            'S02': {'row': 1, 'column': 2, 'student_id': 'student_02'},
+        },
     })
 
     # 3. Tạo 2 học sinh

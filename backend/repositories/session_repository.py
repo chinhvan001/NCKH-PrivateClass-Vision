@@ -206,9 +206,9 @@ class SessionRepository:
     # ------------------------------------------------------------------ #
 
     @staticmethod
-    def create_batch_sessions(sessions_payloads):
+    def create_batch_sessions(sessions_payloads, student_ids=()):
         """Tạo nhiều sessions (status "scheduled", created_at, updated_at); payload["monitored_students"] (nếu có) ghi
-        vào session_seats/{id}. Trả danh sách ID."""
+        vào session_seats/{id} cùng student_ids (học sinh có ghế theo seat_map của lớp). Trả danh sách ID."""
         writes, ids = [], []
         for payload in sessions_payloads:
             seats = payload.pop("monitored_students", None)
@@ -219,7 +219,7 @@ class SessionRepository:
             writes.append((ref, payload))
             ids.append(ref.id)
             if seats is not None:
-                writes.append((monitoring_service.seats_ref(ref.id), monitoring_service.seat_document(seats)))
+                writes.append((monitoring_service.seats_ref(ref.id), monitoring_service.seat_document(seats, student_ids)))
         commit_writes(writes)
         return ids
 

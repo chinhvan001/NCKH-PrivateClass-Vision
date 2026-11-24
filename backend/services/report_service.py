@@ -144,7 +144,7 @@ def build_session_reports(session_id, force=False):
             "created_at": server_timestamp(),
         })
 
-    writes.append((monitoring_service.seats_ref(session_id), monitoring_service.seat_document(roster)))
+    writes.append((monitoring_service.seats_ref(session_id), monitoring_service.seat_document(roster, seats.values())))
     writes.append((db.collection("session_results").document(session_id), {
         "session_id": session_id,
         "class_id": class_id,

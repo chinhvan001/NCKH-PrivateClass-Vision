@@ -25,6 +25,7 @@ from services.monitoring_service import (
     SEATS,
     parent_record,
     seat_document,
+    trusted_student_ids,
 )
 
 DELETE = firestore.DELETE_FIELD
@@ -107,9 +108,11 @@ def plan():
 
     # Map ghế trong document tiết -> session_seats/{s}; bản của phụ huynh cho tiết đã học (như
     # FirestoreParsers.sessionHeld của app) hoặc ghế có ghi chú; rồi gỡ map khỏi tiết
+    # student_ids: Rules chỉ cho giáo viên ghi bản của học sinh trong tiết; lấy từ bản chốt hoặc seat_map của lớp, không
+    # từ map ghế (giáo viên sửa được)
     seat_docs = documents(SEATS)
-    for session_id, seat_doc in seat_docs.items():  # student_ids: Rules kiểm tra học sinh có trong tiết
-        expected = seat_document(seat_doc.get("monitored_students") or {})["student_ids"]
+    for session_id, seat_doc in seat_docs.items():
+        expected = sorted(trusted_student_ids(session_id, sessions.get(session_id, {})))
         if seat_doc.get("student_ids") != expected:
             change(f"{SEATS}/{session_id}: student_ids",
                    lambda s=session_id, v=expected: _update(SEATS, s, {"student_ids": v}))
@@ -118,15 +121,16 @@ def plan():
         if "monitored_students" not in session:
             continue
         seats = seats if isinstance(seats, dict) else {}
+        members = trusted_student_ids(session_id, session)
         if session_id not in seat_docs:
             change(f"{SEATS}/{session_id}: từ sessions/{session_id}.monitored_students",
-                   lambda s=session_id, d=seat_document(seats): _set(SEATS, s, d))
+                   lambda s=session_id, d=seat_document(seats, members): _set(SEATS, s, d))
         held = str(session.get("status") or "").lower() in ENDED_STATUSES or any(
             session.get(name) is not None for name in ("started_at", "present_student", "reports_at")
         )
         for entry in seats.values():
             student_id = entry.get("student_id") if isinstance(entry, dict) else None
-            if student_id in EMPTY_STUDENT_IDS or not (held or str(entry.get("note") or "").strip()):
+            if student_id not in members or not (held or str(entry.get("note") or "").strip()):
                 continue
             record = parent_record(session_id, session, entry)
             change(f"students2/{student_id}/reports/{session_id}: có mặt, điểm, ghi chú từ map của tiết",
