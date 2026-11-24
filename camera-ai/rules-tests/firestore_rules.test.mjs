@@ -1,11 +1,13 @@
 // Kiem tra firestore.rules o goc repo (file firebase.json deploy) tren Firestore emulator (`npm test`, can Java 21).
 // Moi truy van o day la truy van app Flutter dang dung (lib/core/services, lib/features/teacher); web admin va cac
 // job dung Admin SDK nen khong chiu rules.
+import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import {
-  collection, deleteDoc, doc, documentId, getDoc, getDocs, query, setDoc, setLogLevel, updateDoc, where,
+  collection, deleteDoc, doc, documentId, getDoc, getDocs, query, serverTimestamp, setDoc, setLogLevel, updateDoc,
+  where, writeBatch,
 } from 'firebase/firestore';
 
 setLogLevel('error'); // assertFails mong doi PERMISSION_DENIED, khong in canh bao cho tung lan
@@ -45,18 +47,17 @@ beforeEach(async () => {
       'students2/an': { full_name: 'An', parent_id: 'p1' },
       'students2/binh': { full_name: 'Binh', parent_id: '', parent_email: 'mai@gmail.com' },
       'students2/chi': { full_name: 'Chi', parent_id: 'p2' },
-      'students2/an/reports/s1': { session_id: 's1', avg_concentration: 80 },
-      'students2/chi/reports/s1': { session_id: 's1', avg_concentration: 60 },
+      'students2/an/reports/s1': { session_id: 's1', class_id: 'c1', is_present: true, note: '', avg_concentration: 80 },
+      'students2/chi/reports/s1': { session_id: 's1', class_id: 'c1', is_present: false, note: 'Nghi om' },
       'classes2/c1': { class_name: '11B2', teacher_id: 't1', camera_id: 'cam-1', seat_map: { S01: { student_id: 'an' } } },
       'classes2/c2': { class_name: '11B3', teacher_id: 't2', seat_map: {} },
       'class_members/m1': { student_id: 'an', class_id: 'c1', status: 'active' },
       'cameras/cam-1': { camera_name: 'cam-1', room_name: 'P201' },
       'seat_regions/cam-1': { class_id: 'c1', seats: {} },
-      'sessions/s1': {
-        class_id: 'c1', teacher_id: 't1', subject: 'Toan', status: 'completed', session_date: '2026-11-24',
-        monitored_students: { S01: seat('an'), S02: seat('chi') },
-      },
-      'sessions/s2': { class_id: 'c2', teacher_id: 't2', subject: 'Van', status: 'scheduled', monitored_students: {} },
+      'sessions/s1': { class_id: 'c1', teacher_id: 't1', subject: 'Toan', status: 'completed', session_date: '2026-11-24' },
+      'sessions/s2': { class_id: 'c2', teacher_id: 't2', subject: 'Van', status: 'scheduled' },
+      'session_seats/s1': { monitored_students: { S01: seat('an'), S02: seat('chi') } },
+      'session_seats/s2': { monitored_students: {} },
       'session_results/s1': { class_id: 'c1', result_map: {} },
     };
     for (const [path, data] of Object.entries(docs)) await setDoc(doc(seed, path), data);
@@ -95,13 +96,42 @@ describe('giao vien', () => {
     await assertSucceeds(getDocs(query(collection(db, 'parents'), where('email', '==', 'mai@gmail.com'))));
     await assertSucceeds(getDoc(doc(db, 'cameras/cam-1')));
     await assertSucceeds(getDoc(doc(db, 'students2/an/reports/s1')));
+    await assertSucceeds(getDocs(collection(db, 'students2/an/reports')));  // thong ke chuyen can trong ho so
+    await assertSucceeds(getDoc(doc(db, 'session_seats/s1')));
     await assertSucceeds(getDoc(doc(db, 'classes/old')));  // ten cu app con doc du phong
   });
 
   test('luu diem danh va ghi chu tiet cua minh, khong doi trang thai hay tiet cua nguoi khac', async () => {
     const db = as.teacher();
-    await assertSucceeds(updateDoc(doc(db, 'sessions/s1'), { 'monitored_students.S01.is_present': false, present_student: 1 }));
+    // Nhu SessionDetailController.saveChanges: map ghe, so co mat, roi ban cua phu huynh theo nhom 6 hoc sinh
+    const save = writeBatch(db);
+    save.set(doc(db, 'session_seats/s1'), {
+      monitored_students: { S01: { student_id: 'an', is_present: false, is_attention: false, note: 'Vang' } },
+      updated_at: serverTimestamp(),
+    }, { merge: true });
+    save.update(doc(db, 'sessions/s1'), { present_student: 1 });
+    await assertSucceeds(save.commit());
+    const records = writeBatch(db);
+    for (const student of ['an', 'binh', 'chi', 'dung', 'em', 'giang']) {
+      records.set(doc(db, `students2/${student}/reports/s1`), {
+        session_id: 's1', class_id: 'c1', is_present: false, is_attention: false, note: 'Vang', updated_at: serverTimestamp(),
+      }, { merge: true });
+    }
+    await assertSucceeds(records.commit());  // sua ban da co (an, chi) va tao ban moi
     await assertSucceeds(updateDoc(doc(db, 'sessions/s1'), { note: 'Lop on' }));
+    // map ghe khong duoc quay lai document tiet (phu huynh doc duoc document tiet)
+    await assertFails(updateDoc(doc(db, 'sessions/s1'), { 'monitored_students.S01.is_present': false }));
+    await assertFails(updateDoc(doc(db, 'sessions/s1'), { students: [] }));
+    // diem, muc va canh bao chi job bao cao ghi; ban cua tiet khac, hoac sai session_id
+    await assertFails(setDoc(doc(db, 'students2/an/reports/s1'), { avg_concentration: 100 }, { merge: true }));
+    await assertFails(setDoc(doc(db, 'students2/an/reports/s3'), { session_id: 's3', is_present: true }));
+    await assertFails(setDoc(doc(db, 'students2/hoa/reports/s1'), { session_id: 's2', is_present: true }));
+    await assertFails(setDoc(doc(db, 'students2/binh/reports/s1'), { session_id: 's2' }, { merge: true }));
+    await assertFails(setDoc(doc(db, 'students2/an/reports/s1'), { is_present: true }));  // xoa diem job da ghi
+    await assertFails(setDoc(doc(db, 'students2/an/reports/s2'), { session_id: 's2', is_present: true }));
+    await assertFails(setDoc(doc(db, 'session_seats/s2'), { monitored_students: {} }));
+    await assertFails(setDoc(doc(db, 'session_seats/s1'), { class_id: 'c2' }, { merge: true }));
+    await assertFails(deleteDoc(doc(db, 'session_seats/s1')));
     await assertFails(updateDoc(doc(db, 'sessions/s1'), { status: 'running' }));
     await assertFails(updateDoc(doc(db, 'sessions/s1'), { teacher_id: 't2' }));
     await assertFails(updateDoc(doc(db, 'sessions/s2'), { note: 'khong phai tiet cua toi' }));
@@ -152,13 +182,27 @@ describe('phu huynh', () => {
     await assertSucceeds(getDocs(query(collection(db, 'sessions'), where('class_id', 'in', ['c1']))));
     await assertSucceeds(getDoc(doc(db, 'teachers/t1')));
     await assertSucceeds(getDoc(doc(db, 'students2/an/reports/s1')));
+    await assertSucceeds(getDocs(collection(db, 'students2/an/reports')));  // cac man phu huynh doc ban cua con
+    await assertSucceeds(getDocs(collection(db, 'students2/binh/reports')));
     await assertFails(getDoc(doc(db, 'students2/chi/reports/s1')));
+    await assertFails(getDocs(collection(db, 'students2/chi/reports')));
     await assertFails(getDoc(doc(db, 'cameras/cam-1')));
     await assertFails(getDocs(collection(db, 'parents')));
   });
 
+  test('khong doc duoc diem danh, diem va ghi chu cua ban cung lop', async () => {
+    const db = as.parent();
+    await assertFails(getDoc(doc(db, 'session_seats/s1')));
+    await assertFails(getDocs(collection(db, 'session_seats')));
+    await assertFails(getDoc(doc(db, 'session_results/s1')));
+    const lesson = await getDoc(doc(db, 'sessions/s1'));  // lich hoc van doc duoc, khong con map ghe
+    assert.equal(lesson.data().monitored_students, undefined);
+  });
+
   test('phu huynh khong ghi duoc gi', async () => {
     const db = as.parent();
+    await assertFails(setDoc(doc(db, 'students2/an/reports/s1'), { note: 'Sua ghi chu' }, { merge: true }));
+    await assertFails(setDoc(doc(db, 'session_seats/s1'), { monitored_students: {} }));
     await assertFails(updateDoc(doc(db, 'sessions/s1'), { 'monitored_students.S01.is_present': true }));
     await assertFails(updateDoc(doc(db, 'students2/an'), { parent_id: 'p1' }));
     await assertFails(updateDoc(doc(db, 'students2/chi'), { parent_id: 'p1' }));

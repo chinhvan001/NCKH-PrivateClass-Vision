@@ -37,6 +37,17 @@ service cloud.firestore {
         || (request.auth.token.email_verified == true && student.parent_email == request.auth.token.email);
     }
 
+    // Giáo viên của tiết (teacher_id do web gán). Tiết không tồn tại thì từ chối.
+    function teachesSession(sessionId) {
+      return isTeacher()
+        && get(/databases/$(database)/documents/sessions/$(sessionId)).data.teacher_id == request.auth.uid;
+    }
+
+    // Field app giáo viên ghi vào bản của phụ huynh khi lưu điểm danh; điểm, mức và cảnh báo chỉ job báo cáo ghi.
+    function attendanceFields() {
+      return ['session_id', 'class_id', 'is_present', 'is_attention', 'attention_score', 'note', 'updated_at'];
+    }
+
     // Đăng nhập app đọc teachers/{uid} của chính mình; màn lớp, lịch và màn phụ huynh đọc tên giáo viên.
     match /teachers/{uid} {
       allow get: if signedIn() && request.auth.uid == uid;
@@ -53,10 +64,17 @@ service cloud.firestore {
     match /students2/{studentId} {
       allow read: if isTeacher() || (isParent() && isMyChild(resource.data));
 
-      // Báo cáo từng tiết do job báo cáo ghi.
+      // Bản của học sinh cho từng tiết (có mặt, điểm, ghi chú): phụ huynh chỉ thấy bản của con mình, không thấy bạn
+      // cùng lớp. Job báo cáo ghi điểm; giáo viên của tiết ghi có mặt và ghi chú khi lưu điểm danh trên app.
       match /reports/{sessionId} {
         allow read: if isTeacher()
           || (isParent() && isMyChild(get(/databases/$(database)/documents/students2/$(studentId)).data));
+        allow create: if teachesSession(sessionId)
+          && request.resource.data.keys().hasOnly(attendanceFields())
+          && request.resource.data.session_id == sessionId;
+        allow update: if teachesSession(sessionId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(attendanceFields())
+          && request.resource.data.session_id == sessionId;
       }
     }
 
@@ -68,14 +86,24 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seat_map', 'updated_at']);
     }
 
-    // Tiết học: giáo viên lưu điểm danh và ghi chú của tiết mình dạy. Tạo, đổi trạng thái (camera AI chỉ nghe
-    // web), sửa giờ và xóa chỉ trên web.
+    // Tiết học: lịch cho giáo viên và phụ huynh, không có dữ liệu từng học sinh (map ghế ở session_seats). Giáo viên
+    // lưu số có mặt và ghi chú chung của tiết mình dạy. Tạo, đổi trạng thái (camera AI chỉ nghe web), sửa giờ và
+    // xóa chỉ trên web.
     match /sessions/{sessionId} {
       allow read: if isMember();
       allow update: if isTeacher()
         && resource.data.teacher_id == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['monitored_students', 'present_student', 'note', 'students']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['present_student', 'note']);
+    }
+
+    // Map ghế của tiết (học sinh, có mặt, điểm, ghi chú của cả lớp): chỉ giáo viên đọc; giáo viên của tiết lưu điểm
+    // danh. Web tạo map khi tạo tiết, chốt lại lúc bắt đầu, job báo cáo điền điểm.
+    match /session_seats/{sessionId} {
+      allow read: if isTeacher();
+      allow create: if teachesSession(sessionId)
+        && request.resource.data.keys().hasOnly(['monitored_students', 'updated_at']);
+      allow update: if teachesSession(sessionId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['monitored_students', 'updated_at']);
     }
 
     match /cameras/{cameraId} {
