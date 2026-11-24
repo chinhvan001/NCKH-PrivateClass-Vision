@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { 
   Users, UserCheck, UserX, Clock, Search, RefreshCw, 
-  Plus, Eye, Edit, Trash2, X, CheckCircle, AlertCircle, ChevronLeft, ChevronRight, Archive, Upload
+  Plus, Eye, Edit, Trash2, X, CheckCircle, AlertCircle, ChevronLeft, ChevronRight, Upload
 } from 'lucide-react';
 
 import { getAuthHeaders } from '../../../utils/AuthSession';
@@ -217,12 +217,27 @@ export default function StudentManagementPanel() {
     }
   };
 
-  const handleDeleteReport = (reportIdx) => {
+  const handleDeleteReport = async (reportIdx) => {
     if (!window.confirm('Bạn có chắc muốn xóa ghi chú này?')) return;
-    const updatedNotes = [...(selectedStudent.notes || [])];
-    updatedNotes.splice(reportIdx, 1);
-    setSelectedStudent({ ...selectedStudent, notes: updatedNotes });
-    showNotify('Đã xóa báo cáo thành công');
+    const note = (selectedStudent.notes || [])[reportIdx];
+    try {
+      // id ghi chú: {session_id}_{seat_id} (ghi chú theo ghế của tiết) hoặc id trong students2/{id}/student_note
+      const res = await fetch(
+        `/api/v1/students/${encodeURIComponent(selectedStudent.id)}/reports/${encodeURIComponent(note?.id || '')}`,
+        { method: 'DELETE', headers: await getAuthHeaders() }
+      );
+      const result = await res.json();
+      if (!result.success) {
+        showNotify(result.error || 'Xóa ghi chú thất bại', 'error');
+        return;
+      }
+      const updatedNotes = [...(selectedStudent.notes || [])];
+      updatedNotes.splice(reportIdx, 1);
+      setSelectedStudent({ ...selectedStudent, notes: updatedNotes });
+      showNotify('Đã xóa ghi chú');
+    } catch {
+      showNotify('Lỗi kết nối máy chủ', 'error');
+    }
   };
 
   const parseFullName = (fullName) => {
@@ -809,9 +824,6 @@ export default function StudentManagementPanel() {
                             <span>{n.created_at || n.time || '---'}</span>
                           </div>
                           <div style={{ display: 'flex', gap: '6px' }}>
-                            <button type="button" onClick={() => handleArchiveReport()} title="Lưu trữ" style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '5px 8px', cursor: 'pointer', color: '#475569', fontSize: '11px', fontWeight: '500' }}>
-                              <Archive size={12} /> Lưu trữ
-                            </button>
                             <button type="button" onClick={() => handleDeleteReport(idx)} title="Xóa" style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '6px', padding: '5px 8px', cursor: 'pointer', color: '#dc2626', fontSize: '11px', fontWeight: '500' }}>
                               <Trash2 size={12} /> Xóa
                             </button>
