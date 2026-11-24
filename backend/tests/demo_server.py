@@ -18,6 +18,7 @@ import atexit
 import json
 import os
 import shutil
+import sys
 import tempfile
 import threading
 import time
@@ -318,6 +319,7 @@ export const googleProvider = new GoogleAuthProvider();
 
 
 def main():
+    sys.stdout.reconfigure(encoding="utf-8")  # in tiếng Việt được cả khi chuyển đầu ra vào file
     parser = argparse.ArgumentParser(description="Demo web admin + camera AI, không cần Firebase hay camera.")
     parser.add_argument("--video", type=Path, help="Video lớp học thay cho camera và pose giả lập (YOLO thật).")
     parser.add_argument(

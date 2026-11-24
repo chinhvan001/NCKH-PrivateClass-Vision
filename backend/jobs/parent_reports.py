@@ -36,4 +36,7 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    from jobs import utf8_output
+
+    utf8_output()
     main()
