@@ -76,7 +76,7 @@ class ClassDetailController extends ChangeNotifier {
 
   /// Các buổi đã kết thúc của lớp (từ trước đến giờ).
   List<SessionModel> get _endedSessions =>
-      _sessions.where((s) => s.isEnded).toList();
+      _sessions.where((s) => s.isEnded && s.held).toList();
 
   bool get hasAttentionData => _endedSessions.isNotEmpty;
 

@@ -113,6 +113,21 @@ class FirestoreParsers {
     return DateTime(day.year, day.month, day.day, int.parse(hm.group(1)!), int.parse(hm.group(2)!));
   }
 
+  /// Trạng thái tiết đã kết thúc (web ghi `completed`; dữ liệu cũ dùng tên khác).
+  static const endedStatuses = ['completed', 'ended', 'finished', 'done', 'closed'];
+
+  /// Tiết đã thực sự diễn ra: đã kết thúc trên web, đã bắt đầu giám sát
+  /// (`started_at`), giáo viên đã điểm danh trên app (`present_student`) hoặc
+  /// job báo cáo đã chạy (`reports_at`). Tiết qua giờ mà vẫn `scheduled` là
+  /// tiết không học: không tính có mặt, vắng hay điểm tập trung.
+  static bool sessionHeld(Map<String, dynamic> data) {
+    final status = (data['status'] ?? '').toString().toLowerCase();
+    return endedStatuses.contains(status) ||
+        data['started_at'] != null ||
+        data['present_student'] != null ||
+        data['reports_at'] != null;
+  }
+
   // ── ID cleaner ──────────────────────────────────────────────────────
 
   /// Strip literal `"null"` strings and whitespace – returns `null` when

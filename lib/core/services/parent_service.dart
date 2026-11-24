@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
 import '../models/parent_model.dart';
+import '../utils/firestore_parsers.dart';
 
 class ParentService {
   ParentService({FirebaseFirestore? db}) : _injectedDb = db;
@@ -577,7 +578,7 @@ class ParentService {
             attentionScore: seat['attention_score'] is num
                 ? (seat['attention_score'] as num).toDouble()
                 : null,
-            statusEnded: _endedStatuses.contains(
+            statusEnded: FirestoreParsers.endedStatuses.contains(
               (data['status'] ?? '').toString().toLowerCase(),
             ),
           ),
@@ -678,17 +679,17 @@ class ParentService {
     return -1;
   }
 
-  static const _endedStatuses = ['completed', 'ended', 'finished', 'done', 'closed'];
-
+  /// Tiết đã qua và đã thực sự diễn ra (tiết không học không tính vắng).
   bool _hasEnded(
     Map<String, dynamic> data,
     DateTime? start,
     DateTime? end,
     DateTime now,
   ) {
+    if (!FirestoreParsers.sessionHeld(data)) return false;
     if (end != null) return !end.isAfter(now);
     final status = (data['status'] ?? '').toString().toLowerCase();
-    if (_endedStatuses.contains(status)) {
+    if (FirestoreParsers.endedStatuses.contains(status)) {
       return true;
     }
     if (start != null) {

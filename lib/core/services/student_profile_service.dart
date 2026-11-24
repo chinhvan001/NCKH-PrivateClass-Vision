@@ -227,10 +227,12 @@ class StudentProfileService {
 
       for (var doc in sessionsSnap.docs) {
         final data = doc.data();
+        if (!FirestoreParsers.sessionHeld(data)) continue; // tiết chưa học/không học
 
-        // New schema: mnoitored_student Map keyed by seat_id
-        final rawMonitored =
-            data['mnoitored_student'] ?? data['monitored_student'];
+        // Map ghế -> học sinh: monitored_students (web, app), tên cũ viết sai
+        final rawMonitored = data['monitored_students'] ??
+            data['mnoitored_student'] ??
+            data['monitored_student'];
         if (rawMonitored is Map) {
           for (final entry in rawMonitored.entries) {
             if (entry.value is Map &&

@@ -11,6 +11,7 @@ Future<void> lesson(
   Map<String, dynamic> seat, {
   String start = '00:00',
   String end = '00:00',
+  String status = 'completed',
 }) {
   return db.collection('sessions').doc(id).set({
     'class_id': 'c1',
@@ -19,7 +20,7 @@ Future<void> lesson(
     'start_time': start,
     'end_time': end,
     'period': 1,
-    'status': 'completed',
+    'status': status,
     'monitored_students': {
       'S01': {'student_id': 'an', ...seat},
     },
@@ -51,5 +52,17 @@ void main() {
     expect(notes.single.startTime, DateTime(2026, 11, 16, 7));
     expect(notes.single.endTime, DateTime(2026, 11, 16, 7, 45));
     expect(notes.single.timestamp, DateTime(2026, 11, 16, 7, 45)); // "x phút trước" tính từ lúc tiết kết thúc
+  });
+  test('tiết đã qua giờ nhưng chưa từng học (vẫn scheduled) không tính vắng', () async {
+    final db = FakeFirebaseFirestore();
+    // Map tạo sẵn lúc xếp lịch có is_present false; tiết không ai bấm Bắt đầu, giáo viên không điểm danh
+    await lesson(db, 'never', '2026-11-16', {'is_present': false}, start: '07:00', end: '07:45', status: 'scheduled');
+    await lesson(db, 'held', '2026-11-17', {'is_present': false}, start: '07:00', end: '07:45');
+    final service = ParentService(db: db);
+
+    final notes = await service.getNotificationsForStudent(studentId: 'an', classIds: ['c1']);
+    expect(notes.map((n) => n.startTime), [DateTime(2026, 11, 17, 7)]);
+    final attendance = await service.getAttendanceSummary(studentId: 'an', classId: 'c1');
+    expect((attendance.totalSessions, attendance.unexcusedAbsences), (1, 1));
   });
 }
