@@ -56,17 +56,7 @@ class StudentModel {
         data['short_name']?.toString() ??
         (fullName.trim().isNotEmpty ? fullName.trim().split(' ').last : 'HS');
 
-    String birthdayStr = '';
-    final rawBday = data['birthday'] ?? data['dob'];
-    if (rawBday != null) {
-      if (rawBday is Timestamp) {
-        final DateTime dt = rawBday.toDate();
-        birthdayStr =
-            '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}/${dt.year}';
-      } else {
-        birthdayStr = rawBday.toString();
-      }
-    }
+    final birthdayStr = FirestoreParsers.displayDate(data['birthday'] ?? data['dob']);
 
     return StudentModel(
       id: doc.id,

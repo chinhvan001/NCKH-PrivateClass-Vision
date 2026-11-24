@@ -128,6 +128,21 @@ class FirestoreParsers {
         data['reports_at'] != null;
   }
 
+  /// Ngày hiển thị dd/MM/yyyy từ Timestamp (dữ liệu cũ) hoặc chuỗi "yyyy-MM-dd"
+  /// (web và file nhập ghi ngày sinh như vậy); chuỗi khác giữ nguyên.
+  static String displayDate(dynamic value) {
+    DateTime? day;
+    if (value is Timestamp) day = value.toDate();
+    if (value is String) {
+      final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(value.trim());
+      if (m == null) return value;
+      day = DateTime(int.parse(m[1]!), int.parse(m[2]!), int.parse(m[3]!));
+    }
+    if (day == null) return value?.toString() ?? '';
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${two(day.day)}/${two(day.month)}/${day.year}';
+  }
+
   // ── ID cleaner ──────────────────────────────────────────────────────
 
   /// Strip literal `"null"` strings and whitespace – returns `null` when

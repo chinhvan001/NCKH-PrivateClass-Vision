@@ -773,15 +773,7 @@ class ParentService {
     return null;
   }
 
-  String _formatDate(dynamic value) {
-    if (value is Timestamp) {
-      final d = value.toDate();
-      final dd = d.day.toString().padLeft(2, '0');
-      final mm = d.month.toString().padLeft(2, '0');
-      return '$dd/$mm/${d.year}';
-    }
-    return value?.toString() ?? '';
-  }
+  String _formatDate(dynamic value) => FirestoreParsers.displayDate(value);
 }
 
 class _SessionHit {
