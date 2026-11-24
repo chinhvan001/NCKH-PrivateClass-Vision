@@ -21,12 +21,21 @@ from routes.test_helpers import account_uid, commit_writes, db
 def plan():
     """[(mô tả, hàm ghi)] cho mọi tài khoản cần gắn. Chỉ đọc: tài khoản Firebase Auth chỉ tìm/tạo lúc ghi."""
     changes = []
-    for doc in db.collection("teachers").stream():
+    teachers = list(db.collection("teachers").stream())
+    names_by_email = {}  # một email là một tài khoản đăng nhập: hai người khác tên cùng email thì không gộp
+    for doc in teachers:
+        teacher = doc.to_dict() or {}
+        email = clean_email(teacher.get("email"))
+        names_by_email.setdefault(email, set()).add(" ".join(str(teacher.get("name") or "").lower().split()))
+    for doc in teachers:
         teacher = doc.to_dict() or {}
         if teacher.get("uid"):
             continue
         if not teacher.get("email"):
             print(f"teachers/{doc.id}: không có email, bỏ qua")
+            continue
+        if len(names_by_email[clean_email(teacher["email"])]) > 1:
+            print(f"teachers/{doc.id}: email trùng với giáo viên khác tên, bỏ qua (sửa email trên trang giáo viên)")
             continue
         changes.append((f"teachers/{doc.id} -> teachers/{{uid Firebase Auth}} ({teacher['email']})", lambda d=doc: _move_teacher(d)))
     for doc in db.collection("students2").stream():

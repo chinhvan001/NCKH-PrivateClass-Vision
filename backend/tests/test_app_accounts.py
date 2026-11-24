@@ -69,6 +69,23 @@ def test_link_accounts_job_moves_old_teachers_and_links_parents(db):
     assert link_accounts.plan() == []
 
 
+def test_link_accounts_job_never_merges_two_teachers_who_share_an_email(db, capsys):
+    """Dữ liệu thật có 2 giáo viên khác tên dùng chung một email thử: gộp thì lớp và tiết của người này chuyển
+    sang người kia. Hai bản giống hệt nhau của cùng một người thì vẫn gộp."""
+    db.document("teachers/a1").set({"name": "Nguyễn Thái Công", "email": "chung@gmail.com"})
+    db.document("teachers/a2").set({"name": "Hoàng Anh Dung", "email": "Chung@gmail.com"})
+    db.document("teachers/b1").set({"name": "Lê Hà", "email": "ha@gmail.com"})
+    db.document("teachers/b2").set({"name": "lê  hà", "email": "ha@gmail.com"})
+    db.document("sessions/s1").set({"class_id": "c1", "teacher_id": "a1"})
+    link_accounts.main(["--apply"])
+    assert "email trùng với giáo viên khác tên" in capsys.readouterr().out
+    assert db.document("teachers/a1").get().exists and db.document("teachers/a2").get().exists
+    assert db.document("sessions/s1").get().to_dict()["teacher_id"] == "a1"
+    uid = conftest.AUTH_USERS["ha@gmail.com"]
+    assert db.document(f"teachers/{uid}").get().exists
+    assert not db.document("teachers/b1").get().exists and not db.document("teachers/b2").get().exists
+
+
 def test_link_accounts_job_moves_parents_left_at_auto_ids(db):
     """Phụ huynh web tạo ở ID tự sinh, học sinh chỉ có parent_id đó (không có parent_email): app không tìm thấy."""
     db.document("parents/auto1").set({"name": "Mai", "email": "mai@gmail.com", "phone_number": "0901", "is_active": True})
