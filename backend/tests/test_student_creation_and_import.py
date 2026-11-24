@@ -136,3 +136,24 @@ def test_import_students_with_student_and_parent_emails(client, db, admin):
     ])
     assert bad.status_code == 400
     assert "không hợp lệ" in bad.get_json()["errors"][0]
+
+
+def test_student_list_finds_each_class_without_reading_the_classes_per_student(client, db, admin):
+    """Lớp của học sinh từ seat_map, không có thì class_members đang học; các lớp chỉ đọc một lần cho cả danh sách."""
+    for c in range(3):
+        seats = {f"S{i + 1:02d}": {"row": 1, "column": i + 1, "student_id": f"st{c}{i}"} for i in range(10)}
+        db.document(f"classes2/c{c}").set({"class_name": f"10A{c}", "seat_map": seats})
+        for i in range(10):
+            db.document(f"students2/st{c}{i}").set({"full_name": f"HS {c}{i}", "is_active": True})
+    db.document("students2/moi").set({"full_name": "HS mới", "is_active": True})
+    db.document("class_members/m1").set({"student_id": "moi", "class_id": "c2", "status": "active"})
+    db.document("students2/le").set({"full_name": "HS chưa xếp lớp", "is_active": True})
+
+    db.reads.clear()
+    response = client.get("/api/v1/students", headers=admin)
+    assert response.status_code == 200
+    rows = {row["id"]: row for row in response.get_json()["data"]}
+    assert (rows["st15"]["class_id"], rows["st15"]["current_class"]) == ("c1", "10A1")
+    assert (rows["moi"]["class_id"], rows["moi"]["current_class"]) == ("c2", "10A2")
+    assert (rows["le"]["class_id"], rows["le"]["current_class"]) == ("", "Chưa phân lớp")
+    assert len(db.reads) < 2 * len(rows)  # trước đây mỗi học sinh đọc lại mọi lớp: hơn 3 lượt/học sinh

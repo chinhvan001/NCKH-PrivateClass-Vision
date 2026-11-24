@@ -31,9 +31,10 @@ class StudentService:
         dropped_count = sum(1 for s in raw_students if s.get('is_active') is False or s.get('is_active') == "Đã thôi học")
 
         result_list = []
+        class_map = StudentRepository.get_class_map()
         for s in raw_students:
             student_id = s.get('id')
-            class_id, current_class = StudentRepository.get_current_class_id_and_name(student_id)
+            class_id, current_class = class_map.get(student_id, ('', 'Chưa phân lớp'))
             
             status_str = StudentService._parse_status(s.get('is_active'))
 

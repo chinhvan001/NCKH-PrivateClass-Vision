@@ -190,8 +190,30 @@ class StudentRepository:
         return True
 
     @staticmethod
+    def get_class_map():
+        """{student_id: (class_id, tên lớp)} cho mọi học sinh, như get_current_class_id_and_name (seat_map trước,
+        rồi class_members đang học) nhưng đọc mỗi collection một lần: danh sách học sinh từng đọc lại mọi lớp cho
+        từng học sinh (400 học sinh, 12 lớp: hơn 5.000 lượt đọc mỗi lần tải trang, hạn mức Firestore)."""
+        found, names = {}, {}
+        for col in ['classes2', 'classes', 'classrooms']:
+            for d in db.collection(col).stream():
+                c_data = d.to_dict() or {}
+                c_name = c_data.get('name') or c_data.get('class_name', 'Chưa rõ')
+                if col == 'classes2':
+                    names[d.id] = c_name
+                seat_map = c_data.get('seat_map', {})
+                for seat_val in (seat_map.values() if isinstance(seat_map, dict) else ()):
+                    if isinstance(seat_val, dict) and seat_val.get('student_id'):
+                        found.setdefault(seat_val['student_id'], (d.id, c_name))
+        for m in db.collection('class_members').where('status', '==', 'active').stream():
+            m_data = m.to_dict() or {}
+            if m_data.get('student_id') and m_data.get('class_id') in names:
+                found.setdefault(m_data['student_id'], (m_data['class_id'], names[m_data['class_id']]))
+        return found
+
+    @staticmethod
     def get_current_class_id_and_name(student_id):
-        """Hàm này đã được tối ưu hóa sẵn, bạn có thể truyền thêm map dữ liệu vào nếu muốn quét hàng loạt"""
+        """Lớp hiện tại của một học sinh (hồ sơ chi tiết); danh sách dùng get_class_map."""
         try:
             for col in ['classes2', 'classes', 'classrooms']:
                 docs = db.collection(col).stream()
