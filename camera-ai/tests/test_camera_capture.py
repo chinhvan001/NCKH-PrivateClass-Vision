@@ -186,3 +186,33 @@ def test_network_stream_keeps_only_the_newest_frame(monkeypatch):
         frames = cam.frames()
         counts = [int(next(frames).image[0, 0]) for _ in range(3)]
     assert counts[2] - counts[1] >= 5  # ~10 frame camera giua hai frame giu lai (100 fps / 10 fps)
+
+
+class _RecordingCapture(_LiveCamera):
+    """Ghi lai tham so mo camera (backend, cac cap thuoc tinh)."""
+
+    opened = []
+
+    def __init__(self, source, *args):
+        super().__init__(source)
+        _RecordingCapture.opened.append((source, args))
+
+
+def test_streams_and_live_video_ask_for_hardware_decoding_unless_turned_off(monkeypatch):
+    """5 camera giai ma moi frame cua nguon: giai ma phan cung giam CPU; CAMERA_HW_DECODE=0 tat khi driver loi."""
+    monkeypatch.setattr(cv2, "VideoCapture", _RecordingCapture)
+    hardware = [cv2.CAP_PROP_HW_ACCELERATION, cv2.VIDEO_ACCELERATION_ANY]
+    for config in (CaptureConfig(source="rtsp://cam/stream"), CaptureConfig(source="lesson.mp4", live_video=True)):
+        _RecordingCapture.opened.clear()
+        CameraCapture(config).open()
+        ((_, (backend, params)),) = _RecordingCapture.opened
+        assert backend == cv2.CAP_FFMPEG and params[-2:] == hardware
+    _RecordingCapture.opened.clear()
+    CameraCapture(CaptureConfig(source="lesson.mp4")).open()  # doc tung frame (run_pipeline): nhu cu
+    assert _RecordingCapture.opened == [("lesson.mp4", ())]
+
+    monkeypatch.setattr("src.capture.camera_capture.HW_DECODE", False)
+    _RecordingCapture.opened.clear()
+    CameraCapture(CaptureConfig(source="rtsp://cam/stream")).open()
+    ((_, (_, params)),) = _RecordingCapture.opened
+    assert cv2.CAP_PROP_HW_ACCELERATION not in params[::2]

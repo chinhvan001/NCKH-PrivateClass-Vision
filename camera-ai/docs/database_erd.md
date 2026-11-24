@@ -233,9 +233,9 @@ erDiagram
     }
     session_files {
         string id PK "sessions/{session}/"
-        file result_json "every 10 s: status and concentration per seat"
+        file result_json "every 30 s: status and concentration per seat"
         file evaluations_json "per seat: avg_concentration, observed_sec"
-        file windows_jsonl "10 s windows: seconds per posture"
+        file windows_jsonl "30 s windows: seconds per posture"
         file alerts_jsonl "head_drop, back_turn, side_conversation"
         file handled_alerts_json "written by the web admin"
     }

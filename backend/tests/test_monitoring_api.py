@@ -170,7 +170,7 @@ def test_recurring_lessons_keep_their_timetable_times(client, db, admin):
     (lambda db, heartbeat, root: db.document("classes2/c1").update({"row_count": 0}), "no_seat_plan"),
     (lambda db, heartbeat, root: db.document("classes2/c1").update({"column_count": 51}), "no_seat_plan"),
     (lambda db, heartbeat, root: db.document("classes2/c1").delete(), "no_seat_plan"),
-    (lambda db, heartbeat, root: heartbeat(31), "edge_offline"),
+    (lambda db, heartbeat, root: heartbeat(91), "edge_offline"),  # quá EDGE_STALE_SEC
     (lambda db, heartbeat, root: heartbeat(online=False), "edge_offline"),
     (lambda db, heartbeat, root: (root / HEARTBEAT).unlink(), "edge_offline"),
     (lambda db, heartbeat, root: db.document("sessions/s0").set({"class_id": "c1", "status": "paused"}), "class_busy"),

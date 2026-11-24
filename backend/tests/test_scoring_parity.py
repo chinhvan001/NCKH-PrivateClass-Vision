@@ -1,5 +1,5 @@
 """Parity test cho backend scoring: so sánh điểm và trạng thái ghế giữa Edge Node và Backend
-từ window 10 s camera AI ghi (độ lệch <= 1 điểm, trùng status, test không cần credentials, restart an toàn).
+từ window 30 s camera AI ghi (độ lệch <= 1 điểm, trùng status, test không cần credentials, restart an toàn).
 """
 
 from datetime import datetime, timedelta, timezone
@@ -79,7 +79,7 @@ def test_scoring_parity_and_restart_safety(client, db, admin, edge_run, edge_fil
 
     edge_run(1)
     client.put("/api/admin/schedules/s1/status", json={"status": "running"}, headers=admin)
-    edge_run(90)  # giám sát 90s, ghi window 10 s
+    edge_run(90)  # giám sát 90s, ghi window 30 s
 
     client.put("/api/admin/schedules/s1/status", json={"status": "completed"}, headers=admin)
     edge_run(1)

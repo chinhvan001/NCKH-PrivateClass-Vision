@@ -1,4 +1,4 @@
-"""Worker tính điểm tập trung từ window 10 s của camera AI (gói A, camera-ai/docs/plan_to_2026-12-13.md).
+"""Worker tính điểm tập trung từ window 30 s của camera AI (gói A, camera-ai/docs/plan_to_2026-12-13.md).
 
 Window nằm trong edge-data/sessions/{s}/windows.jsonl trên máy chạy cả web và camera AI (services/edge_store.py).
 Tới khi chuyển hẳn (tuần 4), worker ghi vào scoring_service.RESULTS/EVALUATIONS là hai file bóng cạnh đó, để so

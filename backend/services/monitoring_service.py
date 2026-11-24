@@ -15,7 +15,7 @@ from services import edge_store
 
 DELETE_FIELD = firestore.DELETE_FIELD
 
-EDGE_STALE_SEC = 30  # edge node gửi heartbeat 10 s/lần
+EDGE_STALE_SEC = 90  # edge node gửi heartbeat 30 s/lần (và ngay khi đổi trạng thái)
 MAX_GRID_SIDE = 50  # edge node từ chối sơ đồ lớn hơn
 MAX_IMAGE_SIDE = 10000  # ảnh chụp từ camera để vẽ ô ghế
 LIVE_STATUSES = ("running", "paused")  # edge node coi cả hai là tiết đang giám sát
@@ -363,7 +363,7 @@ def seat_plan(session_id):
 
 
 def delete_session(session_id):
-    """Xóa tiết cùng dữ liệu của nó: kết quả, đánh giá, window 10 s và cảnh báo của camera AI, bản chốt ghế,
+    """Xóa tiết cùng dữ liệu của nó: kết quả, đánh giá, window và cảnh báo của camera AI, bản chốt ghế,
     báo cáo phụ huynh. Trả "not_found", "live" (đang giám sát, phải kết thúc trước) hoặc None khi đã xóa."""
     session_ref = db.collection("sessions").document(session_id)
     session_doc = session_ref.get()

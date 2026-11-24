@@ -29,9 +29,12 @@ CAMERA_ANGLE_TYPES = ("frontal", "top_down")
 _SETTINGS_SECTIONS = {"schema_version", "sampling", "thresholds", "schedule", "privacy"}
 # Khong co file --settings. Lich: thu 2 den thu 7 (thoi khoa bieu web co thu 7), rong hon tiet 1 sang (07:00) va
 # tiet 5 chieu (17:25) cua web. Nhan dien: 1 lan suy luan imgsz 1280, khong chia o, hieu chinh ngay 15/11/2026 tren
-# SCB-Dataset va video lop (docs/calibration.md); chua chay voi camera that.
+# SCB-Dataset va video lop (docs/calibration.md); chua chay voi camera that. Lay mau: 3 frame/giay, suy luan moi frame
+# (nguong tu the, canh bao tinh theo giay): 5 camera chay du tren RTX 3050 Laptop, CPU may ~22% (docs/edge_node.md).
+# Muon thua frame thi ha capture_fps, dung tang inference_every_n_frames: frame bi bo khi doi model van tinh vao
+# bo dem, nen so lan suy luan that tut duoi muc tieu.
 DEFAULT_SETTINGS = {
-    "sampling": {"capture_fps": 10, "inference_every_n_frames": 2},
+    "sampling": {"capture_fps": 3, "inference_every_n_frames": 1},
     "thresholds": {
         "pose_confidence": 0.2,
         "iou_threshold": 0.5,

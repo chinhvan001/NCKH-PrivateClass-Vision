@@ -14,6 +14,7 @@ FPS + tu ket noi lai. Buffer/queue giua capture va detection la task rieng
 """
 
 import logging
+import os
 import re
 import threading
 import time
@@ -25,9 +26,13 @@ from .config import CaptureConfig
 
 logger = logging.getLogger("camera_ai.capture")
 
-# Camera mang khong tra loi: OpenCV mac dinh cho toi ~90 s (do tren Windows), qua moc web
-# coi edge node la offline (heartbeat cu hon 30 s) trong khi vong lap chinh bi chan o open().
+# Camera mang khong tra loi: OpenCV mac dinh cho toi ~90 s (do tren Windows), toi moc web
+# coi edge node la offline (heartbeat cu hon 90 s) trong khi vong lap chinh bi chan o open().
 STREAM_TIMEOUT_MS = 10000
+# Camera mang va video thay camera giai ma MOI frame cua nguon (ca frame bi bo qua de giu thoi gian thuc): giai ma bang
+# CPU 5 camera chiem nhieu CPU hon ca suy luan. Giai ma phan cung (D3D11VA tren Windows: NVDEC/Quick Sync; VAAPI tren
+# Linux) neu co, khong thi OpenCV tu dung phan mem. CAMERA_HW_DECODE=0 de tat khi driver loi.
+HW_DECODE = os.environ.get("CAMERA_HW_DECODE", "1") != "0"
 
 
 def redact_source(source) -> str:
@@ -297,13 +302,18 @@ class CameraCapture:
             )
 
     def _new_capture(self) -> cv2.VideoCapture:
-        if not _is_stream(self._config.source):
-            return cv2.VideoCapture(self._config.source)
-        return cv2.VideoCapture(
-            self._config.source,
-            cv2.CAP_FFMPEG,
-            [cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, STREAM_TIMEOUT_MS, cv2.CAP_PROP_READ_TIMEOUT_MSEC, STREAM_TIMEOUT_MS],
-        )
+        decode = [cv2.CAP_PROP_HW_ACCELERATION, cv2.VIDEO_ACCELERATION_ANY] if HW_DECODE else []
+        if _is_stream(self._config.source):
+            timeouts = [
+                cv2.CAP_PROP_OPEN_TIMEOUT_MSEC,
+                STREAM_TIMEOUT_MS,
+                cv2.CAP_PROP_READ_TIMEOUT_MSEC,
+                STREAM_TIMEOUT_MS,
+            ]
+            return cv2.VideoCapture(self._config.source, cv2.CAP_FFMPEG, timeouts + decode)
+        if self._config.live_video:
+            return cv2.VideoCapture(self._config.source, cv2.CAP_FFMPEG, decode)
+        return cv2.VideoCapture(self._config.source)  # webcam, file doc tung frame (run_pipeline, test)
 
     def _apply_resolution(self) -> None:
         if self._cap is None:

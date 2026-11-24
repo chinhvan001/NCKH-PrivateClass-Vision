@@ -1,4 +1,5 @@
-"""Service tính điểm tập trung và trạng thái ghế từ window 10 s của camera AI (edge-data/sessions/{s}/windows.jsonl)."""
+"""Service tính điểm tập trung và trạng thái ghế từ window của camera AI (edge-data/sessions/{s}/windows.jsonl), mỗi
+window 30 s giám sát."""
 
 from __future__ import annotations
 
@@ -12,6 +13,7 @@ EVALUATIONS = "shadow_evaluations.json"
 SLUMP_CREDIT = 0.5
 AWAY_THRESHOLD_SEC = 30.0
 BEHAVIOUR_HOLD_SEC = 5.0
+RECENT_SEC = 60.0  # concentration của ghế: các window trong 60 s giám sát cuối, không phụ thuộc độ dài window
 
 
 def compute_score_from_durations(n: float, s: float, h: float, slump_credit: float = SLUMP_CREDIT) -> int | None:
@@ -47,7 +49,7 @@ def compute_session_scores(windows: list[dict]) -> tuple[dict | None, dict[str, 
     seat_last_seen, seat_last_state, seat_last_beh, seat_alerts = {}, {}, {}, defaultdict(Counter)
 
     run_windows = [w for w in sorted_windows if w.get("run") == latest_run]
-    recent_windows = run_windows[-6:] if len(run_windows) >= 6 else run_windows
+    recent_from = latest_run_end_sec - RECENT_SEC
     recent_totals = defaultdict(lambda: {"normal": 0.0, "slumping": 0.0, "head_drop": 0.0})
 
     for w in sorted_windows:
@@ -63,11 +65,13 @@ def compute_session_scores(windows: list[dict]) -> tuple[dict | None, dict[str, 
             for a_type, count in s_data.get("alerts", {}).items():
                 seat_alerts[seat_id][a_type] += int(count)
 
-    for w in recent_windows:
+    for w in run_windows:
+        # Phần window nằm trong RECENT_SEC cuối, coi thời gian trải đều trong window (như camera AI tính 60 s cuối)
+        start, end = float(w.get("start_sec", 0.0)), float(w.get("end_sec", 0.0))
+        share = 1.0 if start >= recent_from else (max(0.0, end - recent_from) / (end - start) if end > start else 0.0)
         for seat_id, s_data in w.get("seats", {}).items():
-            recent_totals[seat_id]["normal"] += float(s_data.get("normal_sec", 0))
-            recent_totals[seat_id]["slumping"] += float(s_data.get("slumping_sec", 0))
-            recent_totals[seat_id]["head_drop"] += float(s_data.get("head_drop_sec", 0))
+            for state in ("normal", "slumping", "head_drop"):
+                recent_totals[seat_id][state] += share * float(s_data.get(f"{state}_sec", 0))
 
     all_seats = set(seat_totals.keys()) | set(seat_last_seen.keys())
     result_map, evaluations = {}, {}
