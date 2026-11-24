@@ -4,10 +4,12 @@ on:
   push:
     paths:
       - 'camera-ai/**'
+      - 'firestore.rules'
       - '.github/workflows/camera-ai-ci.yml'
   pull_request:
     paths:
       - 'camera-ai/**'
+      - 'firestore.rules'
       - '.github/workflows/camera-ai-ci.yml'
 
 jobs:
@@ -41,7 +43,7 @@ jobs:
           --ignore=tests/smoke_test.py
 
   firestore-rules:
-    # config/firestore.rules on the Firestore emulator; firebase-tools needs Java 21+.
+    # The root firestore.rules (deployed through firebase.json) on the Firestore emulator; firebase-tools needs Java 21+.
     runs-on: ubuntu-latest
     defaults:
       run:
