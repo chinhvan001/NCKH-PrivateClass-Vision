@@ -157,3 +157,28 @@ def test_student_list_finds_each_class_without_reading_the_classes_per_student(c
     assert (rows["moi"]["class_id"], rows["moi"]["current_class"]) == ("c2", "10A2")
     assert (rows["le"]["class_id"], rows["le"]["current_class"]) == ("", "Chưa phân lớp")
     assert len(db.reads) < 2 * len(rows)  # trước đây mỗi học sinh đọc lại mọi lớp: hơn 3 lượt/học sinh
+
+
+def test_import_fills_the_parent_of_students_already_in_the_system(client, db, admin):
+    """83 học sinh trên dữ liệu thật có parent_id "null": file Excel điền phụ huynh cho họ thay vì sửa từng người.
+    Học sinh đã liên kết phụ huynh thì vẫn bỏ qua như cũ."""
+    from datetime import datetime, timezone
+
+    db.collection("students2").document("an").set({
+        "full_name": "Nguyễn Văn An", "birthday": datetime(2010, 5, 14, 17, 0, tzinfo=timezone.utc), "parent_id": "null",
+    })
+    db.collection("students2").document("binh").set({"full_name": "Trần Bình", "birthday": "2010-06-01", "parent_id": "p9"})
+    response = upload(client, "/api/import/students", admin, [
+        ["Họ và tên", "Ngày sinh", "Phụ huynh", "Số điện thoại", "Email phụ huynh"],
+        ["Nguyễn Văn An", "15/05/2010", "Nguyễn Thị Mai", "0901234567", "mai@gmail.com"],
+        ["Trần Bình", "01/06/2010", "Trần Lan", "", "lan@gmail.com"],
+        ["Lê Chi", "02/02/2010", "", "", ""],
+    ])
+    body = response.get_json()
+    assert response.status_code == 200, body
+    assert (body["success_count"], body["updated_count"], body["duplicates"]) == (1, 1, ["Trần Bình (01/06/2010)"])
+    an = db.collection("students2").document("an").get().to_dict()
+    assert an["parent_id"] == conftest.AUTH_USERS["mai@gmail.com"] and an["parent_email"] == "mai@gmail.com"
+    assert (an["parent_name"], an["parent_phonenumber"]) == ("Nguyễn Thị Mai", "0901234567")
+    assert db.collection("students2").document("binh").get().to_dict()["parent_id"] == "p9"  # đã liên kết: không đổi
+    assert "lan@gmail.com" not in conftest.AUTH_USERS
