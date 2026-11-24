@@ -153,6 +153,20 @@ def test_a_session_the_camera_ai_never_saw_marks_nobody_absent(school):
     assert report_service.build_pending_reports() == {}  # đã xét: không quét lại mỗi lượt
 
 
+def test_a_session_where_the_camera_ai_saw_nobody_long_enough_marks_nobody_absent(school):
+    """Camera hỏng ngay đầu tiết hoặc bấm Bắt đầu rồi Kết thúc nhầm: có kết quả nhưng không ghế nào đủ
+    MIN_OBSERVED_SEC, như không có dữ liệu (trước đây cả lớp thành vắng)."""
+    roster = {"S01": {"student_id": "an", "is_present": True, "attention_score": None}}
+    finished_session(school, "short", monitored_students=roster)
+    evaluations = json.loads((edge_store.ROOT / "sessions" / "short" / "evaluations.json").read_text(encoding="utf-8"))
+    edge_store.write_session_file("short", "evaluations.json", {
+        seat: {**evaluation, "observed_sec": 20} for seat, evaluation in evaluations.items()
+    })
+    assert report_service.build_pending_reports() == {"short": 0}
+    assert school.docs["sessions/short"]["monitored_students"] == roster
+    assert "students2/an/reports/short" not in school.docs
+
+
 def test_a_session_without_a_frozen_roster_uses_the_class_seat_map(school):
     finished_session(school, "s1")
     for seat in ("S01", "S02"):

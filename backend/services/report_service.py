@@ -96,6 +96,11 @@ def build_session_reports(session_id, force=False):
         windows = edge_store.windows(session_id)
         if windows:
             _, evaluations = scoring_service.compute_session_scores(windows)
+    if not any(usable(evaluation) for evaluation in evaluations.values()):
+        # Camera AI không thấy ai đủ lâu (camera hỏng ngay đầu tiết, bấm Bắt đầu rồi Kết thúc nhầm): như không có
+        # dữ liệu, không đánh vắng cả lớp
+        db.collection("sessions").document(session_id).update({"reports_at": server_timestamp(), "report_count": 0})
+        return 0
     alerts = Counter((alert.get("seat_id"), alert.get("type")) for alert in edge_store.alerts(session_id))
 
     # App giáo viên/phụ huynh: điền có mặt và điểm vào map monitored_students, và session_results cho màn điểm danh.
