@@ -48,6 +48,7 @@ class SessionRepository:
         return {
             "id": session_id,
             **json_value(data),
+            **local_strings(data),
             "monitored_students": {seat_id: SessionRepository._format_seat(seat_id, info) for seat_id, info in seats.items()},
         }
 
@@ -325,6 +326,19 @@ class SessionRepository:
 # ------------------------------------------------------------------ #
 #  Module-level helpers
 # ------------------------------------------------------------------ #
+
+def local_strings(data):
+    """session_date "YYYY-MM-DD", start_time/end_time "HH:MM" theo giờ Việt Nam cho tiết lưu Timestamp (dữ liệu
+    app tạo trước đây): lịch web đọc 10 ký tự đầu, Timestamp ra chuỗi UTC thì tiết bị lùi một ngày."""
+    strings = {}
+    if hasattr(data.get("session_date"), "astimezone"):
+        strings["session_date"] = _normalize_date_str(data["session_date"])
+    for key in ("start_time", "end_time"):
+        minutes = _parse_time_minutes(data.get(key)) if hasattr(data.get(key), "astimezone") else None
+        if minutes is not None:
+            strings[key] = f"{minutes // 60:02d}:{minutes % 60:02d}"
+    return strings
+
 
 def period_times(session_type, period):
     """("HH:MM", "HH:MM") của tiết theo PERIOD_TIMES, (None, None) nếu không có."""

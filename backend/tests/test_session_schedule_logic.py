@@ -478,3 +478,20 @@ def test_update_schedule_conflict_and_valid_flow(client, db, admin):
     s2_doc = db.collection("sessions").document("s_up2").get()
     assert s2_doc.to_dict()["period"] == 3
     assert s2_doc.to_dict()["subject"] == "Hóa Nâng Cao"
+
+
+def test_schedules_show_app_timestamps_as_vietnam_dates(client, db, admin):
+    """Tiết app tạo trước đây lưu Timestamp: 00:00 giờ Việt Nam là 17:00 UTC hôm trước, lịch web đọc 10 ký tự
+    đầu của session_date nên tiết từng bị lùi một ngày."""
+    db.collection("sessions").document("app1").set({
+        "class_id": "c_app",
+        "status": "scheduled",
+        "session_date": datetime(2026, 11, 9, 17, 0, tzinfo=timezone.utc),
+        "start_time": datetime(2026, 11, 10, 0, 0, tzinfo=timezone.utc),
+        "end_time": datetime(2026, 11, 10, 0, 45, tzinfo=timezone.utc),
+    })
+    rows = client.get("/api/admin/schedules", headers=admin).get_json()["data"]
+    row = next(item for item in rows if item["id"] == "app1")
+    assert (row["session_date"], row["start_time"], row["end_time"]) == ("2026-11-10", "07:00", "07:45")
+    detail = client.get("/api/admin/schedules/app1", headers=admin).get_json()["data"]
+    assert detail["session_date"] == "2026-11-10"

@@ -8,6 +8,12 @@ import { getAuth, onAuthStateChanged } from 'firebase/auth';
 import { getAuthHeaders } from '../../../utils/AuthSession';
 import SessionMonitorModal, { SessionStatusBadge } from './SessionMonitorModal';
 
+// Ngày hôm nay theo giờ máy (YYYY-MM-DD). toISOString() là giờ UTC: trước 7 giờ sáng ở Việt Nam ra ngày hôm qua.
+const todayLocal = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
 export default function SessionDetailPanel() {
   const [sessions, setSessions] = useState([]);
   const [classList, setClassList] = useState([]);
@@ -15,7 +21,7 @@ export default function SessionDetailPanel() {
   const [roomList, setRoomList] = useState([]);
   const [loading, setLoading] = useState(false);
   
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]); 
+  const [selectedDate, setSelectedDate] = useState(todayLocal()); 
   const [selectedShift, setSelectedShift] = useState('morning'); // 'morning' | 'afternoon'
   const [viewMode, setViewMode] = useState('class'); // 'class' | 'teacher'
   const [timeFilterMode, setTimeFilterMode] = useState('day'); // 'day' | 'week' | 'month'
@@ -47,7 +53,7 @@ export default function SessionDetailPanel() {
     subject: '',
     is_custom_subject: false,
     custom_subject_name: '',
-    session_date: new Date().toISOString().split('T')[0],
+    session_date: todayLocal(),
     room: '',
     repeat_count: 5,
     day_configs: {
@@ -103,7 +109,7 @@ export default function SessionDetailPanel() {
   const resetForm = () => {
     setFormData({
       ...initialFormState,
-      session_date: new Date().toISOString().split('T')[0]
+      session_date: todayLocal()
     });
   };
 
@@ -293,7 +299,7 @@ export default function SessionDetailPanel() {
   };
 
   const getSessionStatusStyle = (sessionDate, startTimeStr, endTimeStr) => {
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = todayLocal();
     const now = new Date();
     const currentTimeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
@@ -403,7 +409,7 @@ export default function SessionDetailPanel() {
               ›
             </button>
             
-            <button onClick={() => setSelectedDate(new Date().toISOString().split('T')[0])} className="session-today-btn">
+            <button onClick={() => setSelectedDate(todayLocal())} className="session-today-btn">
               Hôm nay
             </button>
           </div>

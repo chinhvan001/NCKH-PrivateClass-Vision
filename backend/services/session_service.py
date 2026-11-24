@@ -10,6 +10,7 @@ from repositories.session_repository import (
     PERIOD_TIMES,
     SessionRepository,
     _parse_time_minutes,
+    local_strings,
     period_times,
 )
 from routes.test_helpers import db, json_value, server_timestamp
@@ -58,7 +59,11 @@ class SessionService:
         """Mọi tiết, mới nhất trước; không kèm monitored_students cho gọn (xem chi tiết từng tiết)."""
         sessions = SessionRepository.get_all_sessions()
         formatted = [
-            {"id": item.get("id"), **json_value({k: v for k, v in item.items() if k != "monitored_students"})}
+            {
+                "id": item.get("id"),
+                **json_value({k: v for k, v in item.items() if k != "monitored_students"}),
+                **local_strings(item),
+            }
             for item in sessions
         ]
         formatted.sort(key=lambda x: str(x.get("session_date") or ""), reverse=True)
