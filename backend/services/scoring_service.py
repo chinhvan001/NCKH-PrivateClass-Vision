@@ -26,9 +26,15 @@ def compute_session_scores(windows: list[dict]) -> tuple[dict | None, dict[str, 
     if not windows:
         return None, {}
 
-    # Theo thời điểm ghi: run là mã ngẫu nhiên mỗi lần camera AI chạy lại, sắp theo run có thể đặt run cũ sau run mới
+    # Theo thời điểm ghi: run là mã ngẫu nhiên mỗi lần camera AI chạy lại, sắp theo run có thể đặt run cũ sau run mới.
+    # Trùng captured_at: run theo thứ tự xuất hiện trong windows.jsonl, trong một run theo seq (seq đếm lại mỗi run).
     earliest = datetime.min.replace(tzinfo=timezone.utc)
-    sorted_windows = sorted(windows, key=lambda w: (w.get("captured_at") or earliest, w.get("seq", 0)))
+    run_order = {}
+    for w in windows:
+        run_order.setdefault(w.get("run"), len(run_order))
+    sorted_windows = sorted(
+        windows, key=lambda w: (w.get("captured_at") or earliest, run_order[w.get("run")], w.get("seq", 0))
+    )
     last_w = sorted_windows[-1]
     session_id, camera_id = last_w.get("session_id"), last_w.get("camera_id")
     latest_captured_at = last_w.get("captured_at")
