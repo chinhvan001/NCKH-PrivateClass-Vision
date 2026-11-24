@@ -31,13 +31,14 @@ class SessionDetailController extends ChangeNotifier {
   bool _isSaving = false;
   final Map<String, StudentModel> _studentDetails = {};
   StreamSubscription? _subscription;
+  StreamSubscription? _seatsSubscription;
 
-  /// Track the original field name used in Firestore so saveChanges() writes
-  /// back to the same field the data was read from.
-  String _monitoredStudentsFieldName = 'monitored_students';
-
-  /// Track whether the data was stored as a Map (seat_id keyed) or List.
-  bool _dataIsMap = false;
+  /// Document tiết và map ghế (session_seats) mới nhất; dựng lại danh sách
+  /// khi có đủ cả hai.
+  DocumentSnapshot<Map<String, dynamic>>? _sessionSnapshot;
+  Map<String, dynamic>? _seatsData;
+  bool _seatsLoaded = false;
+  String _classId = '';
 
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
@@ -62,163 +63,105 @@ class SessionDetailController extends ChangeNotifier {
   @override
   void dispose() {
     _subscription?.cancel();
+    _seatsSubscription?.cancel();
     super.dispose();
   }
 
   void _listenToSession() {
     _subscription?.cancel();
+    _seatsSubscription?.cancel();
     _subscription = _firestore
         .collection(FirestoreConstants.sessions)
         .doc(sessionId)
         .snapshots()
-        .listen(
-          (snapshot) async {
-            if (!snapshot.exists) {
-              _isLoading = false;
-              _errorMessage = "Không tìm thấy buổi học";
-              notifyListeners();
-              return;
-            }
+        .listen((snapshot) {
+      _sessionSnapshot = snapshot;
+      _rebuild();
+    }, onError: _onError);
+    // Map ghế của tiết ở session_seats, không trong document tiết: phụ huynh
+    // đọc được document tiết nhưng không được thấy bạn cùng lớp.
+    _seatsSubscription = _firestore
+        .collection(FirestoreConstants.sessionSeats)
+        .doc(sessionId)
+        .snapshots()
+        .listen((snapshot) {
+      _seatsData = snapshot.data();
+      _seatsLoaded = true;
+      _rebuild();
+    }, onError: _onError);
+  }
 
-            try {
-              final data = snapshot.data() ?? {};
-              _session = SessionModel.fromFirestore(snapshot);
+  void _onError(Object error) {
+    _isLoading = false;
+    _errorMessage = "Lỗi kết nối: $error";
+    notifyListeners();
+  }
 
-              final classId = data['class_id']?.toString() ?? '';
+  Future<void> _rebuild() async {
+    final snapshot = _sessionSnapshot;
+    if (snapshot == null || !_seatsLoaded) return;
+    if (!snapshot.exists) {
+      _isLoading = false;
+      _errorMessage = "Không tìm thấy buổi học";
+      notifyListeners();
+      return;
+    }
 
-              if (classId.isNotEmpty) {
-                final classDoc = await _firestore
-                    .collection(FirestoreConstants.classes)
-                    .doc(classId)
-                    .get();
-                if (classDoc.exists && classDoc.data() != null) {
-                  final classData = classDoc.data()!;
-                  _classroomRows =
-                      (classData['row_count'] as num?)?.toInt() ??
-                      (classData['rows'] as num?)?.toInt() ?? 5;
-                  _classroomColumns =
-                      (classData['column_count'] as num?)?.toInt() ??
-                      (classData['columns'] as num?)?.toInt() ?? 8;
+    try {
+      final data = snapshot.data() ?? {};
+      _session = SessionModel.fromFirestore(snapshot);
+      _classId = data['class_id']?.toString() ?? '';
 
-                  // Build a lookup from seat key (e.g. "S01") -> {row, column}
-                  // from the class seatmap so we can resolve coordinates for
-                  // monitored_students entries that use seat keys.
-                  final Map<String, dynamic> classSeatmap =
-                      (classData['seatmap'] is Map
-                          ? Map<String, dynamic>.from(classData['seatmap'])
-                          : (classData['seat_map'] is Map
-                              ? Map<String, dynamic>.from(classData['seat_map'])
-                              : <String, dynamic>{}));
+      // Build a lookup from seat key (e.g. "S01") -> {row, column} from the
+      // class seatmap so we can resolve coordinates for entries without them.
+      Map<String, dynamic> classSeatmap = {};
+      if (_classId.isNotEmpty) {
+        final classDoc = await _firestore
+            .collection(FirestoreConstants.classes)
+            .doc(_classId)
+            .get();
+        final classData = classDoc.data();
+        if (classData != null) {
+          _classroomRows = (classData['row_count'] as num?)?.toInt() ??
+              (classData['rows'] as num?)?.toInt() ?? 5;
+          _classroomColumns = (classData['column_count'] as num?)?.toInt() ??
+              (classData['columns'] as num?)?.toInt() ?? 8;
+          final rawSeatmap = classData['seat_map'] ?? classData['seatmap'];
+          if (rawSeatmap is Map) classSeatmap = Map<String, dynamic>.from(rawSeatmap);
+        }
+      }
 
-                  final dynamic rawMonitoredStudents = data['monitored_students'] ??
-                      data['mnoitored_student'] ??
-                      data['monitored_student'];
+      // Tiết tạo trước khi map rời document tiết: map còn trong document tiết
+      final dynamic rawMonitoredStudents =
+          _seatsData?['monitored_students'] ?? data['monitored_students'];
+      final loaded = <SessionStudentModel>[];
+      if (rawMonitoredStudents is Map) {
+        rawMonitoredStudents.forEach((seatKey, seatValue) {
+          if (seatValue is Map) {
+            loaded.add(_parseMonitoredEntry(
+              seatKey.toString(),
+              Map<String, dynamic>.from(seatValue),
+              classSeatmap,
+            ));
+          }
+        });
+      }
+      // Bỏ ghế trống/dữ liệu rác; giữ thay đổi chưa lưu của giáo viên
+      loaded.removeWhere((s) => s.studentId.trim().isEmpty);
+      if (!_hasChanges) {
+        _sessionStudents = loaded;
+        _originalSessionStudents = List<SessionStudentModel>.from(loaded);
+      }
 
-                  // Detect which field name was found so we can write back correctly
-                  if (data.containsKey('monitored_students')) {
-                    _monitoredStudentsFieldName = 'monitored_students';
-                  } else if (data.containsKey('mnoitored_student')) {
-                    _monitoredStudentsFieldName = 'mnoitored_student';
-                  } else if (data.containsKey('monitored_student')) {
-                    _monitoredStudentsFieldName = 'monitored_student';
-                  }
+      await _fetchStudentDetails();
 
-                  if (rawMonitoredStudents is Map) {
-                    _dataIsMap = true;
-                    _sessionStudents = [];
-                    rawMonitoredStudents.forEach((seatKey, seatValue) {
-                      if (seatValue is Map<String, dynamic>) {
-                        _sessionStudents.add(
-                          _parseMonitoredEntry(
-                              seatKey, seatValue, classSeatmap),
-                        );
-                      } else if (seatValue is Map) {
-                        _sessionStudents.add(
-                          _parseMonitoredEntry(
-                            seatKey,
-                            Map<String, dynamic>.from(seatValue),
-                            classSeatmap,
-                          ),
-                        );
-                      }
-                    });
-                  } else {
-                    _dataIsMap = false;
-                    final List<dynamic> sessionStudentsList =
-                        data['students'] ?? [];
-                    if (sessionStudentsList.isEmpty &&
-                        classData['seating_matrix'] != null) {
-                      final Map<String, dynamic> matrix =
-                          Map<String, dynamic>.from(classData['seating_matrix']);
-                      _sessionStudents = [];
-                      matrix.forEach((key, studentId) {
-                        if (studentId != null &&
-                            studentId.toString().isNotEmpty) {
-                          final parts = key.split(',');
-                          if (parts.length == 2) {
-                            final r = int.tryParse(parts[0]) ?? 0;
-                            final c = int.tryParse(parts[1]) ?? 0;
-                            _sessionStudents.add(
-                              SessionStudentModel(
-                                studentId: studentId.toString(),
-                                row: r,
-                                column: c,
-                                isPresent: true,
-                                isAttention: true,
-                              ),
-                            );
-                          }
-                        }
-                      });
-                    } else {
-                      _sessionStudents = sessionStudentsList
-                          .whereType<Map<String, dynamic>>()
-                          .map((e) => SessionStudentModel.fromJson(e))
-                          .toList();
-                    }
-                  }
-                  if (!_hasChanges) {
-                    _originalSessionStudents = List<SessionStudentModel>.from(
-                      _sessionStudents,
-                    );
-                  }
-                }
-              } else {
-                final List<dynamic> studentsList = data['students'] ?? [];
-                final loaded = studentsList
-                    .whereType<Map<String, dynamic>>()
-                    .map((e) => SessionStudentModel.fromJson(e))
-                    .toList();
-                if (!_hasChanges) {
-                  _originalSessionStudents = List<SessionStudentModel>.from(
-                    loaded,
-                  );
-                  _sessionStudents = loaded;
-                }
-              }
-
-              await _fetchStudentDetails();
-
-              // Filter out mock data or ghost students but retain valid entries even if student doc is pending load
-              _sessionStudents.removeWhere(
-                  (s) => s.studentId.trim().isEmpty);
-              _originalSessionStudents.removeWhere(
-                  (s) => s.studentId.trim().isEmpty);
-
-              _isLoading = false;
-              notifyListeners();
-            } catch (e) {
-              _isLoading = false;
-              _errorMessage = "Lỗi xử lý dữ liệu: $e";
-              notifyListeners();
-            }
-          },
-          onError: (error) {
-            _isLoading = false;
-            _errorMessage = "Lỗi kết nối: $error";
-            notifyListeners();
-          },
-        );
+      _isLoading = false;
+      notifyListeners();
+    } catch (e) {
+      _isLoading = false;
+      _errorMessage = "Lỗi xử lý dữ liệu: $e";
+      notifyListeners();
+    }
   }
 
   /// Parse a single monitored_students entry (keyed by seatId like "S01"),
@@ -363,43 +306,59 @@ class SessionDetailController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      // 1. Tính toán lại số lượng học sinh có mặt thực tế
-      final int updatedPresentCount = _sessionStudents
-          .where((s) => s.isPresent)
-          .length;
+      Map<String, dynamic> attendance(SessionStudentModel s) => {
+            'is_present': s.isPresent,
+            'is_attention': s.isAttention,
+            'note': s.note,
+            if (s.attentionScore != null) 'attention_score': s.attentionScore,
+          };
 
-      // 2. Build the update payload in the same format (Map or List) as the
-      //    original Firestore data to avoid overwriting AI fields.
-      final Map<String, dynamic> updateData = {
-        'present_student': updatedPresentCount,
+      // 1. Map ghế (session_seats) và số có mặt của tiết trong một batch. Set
+      //    merge giữ field khác của từng ghế (điểm job báo cáo đã ghi).
+      final seats = <String, dynamic>{
+        for (final s in _sessionStudents)
+          (s.seatId.isNotEmpty ? s.seatId : 'R${s.row}C${s.column}'): {
+            'student_id': s.studentId,
+            'row': s.row,
+            'column': s.column,
+            ...attendance(s),
+          },
       };
+      final batch = _firestore.batch();
+      batch.set(
+        _firestore.collection(FirestoreConstants.sessionSeats).doc(sessionId),
+        {'monitored_students': seats, 'updated_at': FieldValue.serverTimestamp()},
+        SetOptions(merge: true),
+      );
+      batch.update(
+        _firestore.collection(FirestoreConstants.sessions).doc(sessionId),
+        {'present_student': _sessionStudents.where((s) => s.isPresent).length},
+      );
+      await batch.commit();
 
-      if (_dataIsMap) {
-        // Write back as dot-notation updates to preserve the original Map
-        // structure and avoid wiping other fields the AI may have set.
-        for (final s in _sessionStudents) {
-          final key = s.seatId.isNotEmpty ? s.seatId : 'R${s.row}C${s.column}';
-          final prefix = '$_monitoredStudentsFieldName.$key';
-          updateData['$prefix.is_present'] = s.isPresent;
-          updateData['$prefix.is_attention'] = s.isAttention;
-          updateData['$prefix.note'] = s.note;
-          if (s.attentionScore != null) {
-            updateData['$prefix.attention_score'] = s.attentionScore;
-          }
+      // 2. Bản của phụ huynh (students2/{hs}/reports/{tiết}): mỗi phụ huynh chỉ
+      //    đọc được bản của con mình. Ghi theo nhóm 6 học sinh: rules đọc hồ sơ
+      //    giáo viên và tiết cho từng document, một batch chỉ được 20 lần đọc.
+      for (var i = 0; i < _sessionStudents.length; i += 6) {
+        final records = _firestore.batch();
+        for (final s in _sessionStudents.skip(i).take(6)) {
+          records.set(
+            _firestore
+                .collection(FirestoreConstants.students)
+                .doc(s.studentId)
+                .collection(FirestoreConstants.reports)
+                .doc(sessionId),
+            {
+              'session_id': sessionId,
+              'class_id': _classId,
+              ...attendance(s),
+              'updated_at': FieldValue.serverTimestamp(),
+            },
+            SetOptions(merge: true),
+          );
         }
-      } else {
-        // Legacy List format
-        final List<Map<String, dynamic>> updatedStudentsArray = _sessionStudents
-            .map((s) => s.toJson())
-            .toList();
-        updateData['students'] = updatedStudentsArray;
+        await records.commit();
       }
-
-      // 3. Đẩy lên Firestore
-      await _firestore
-          .collection(FirestoreConstants.sessions)
-          .doc(sessionId)
-          .update(updateData);
 
       _originalSessionStudents = List<SessionStudentModel>.from(
         _sessionStudents,

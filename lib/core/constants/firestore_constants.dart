@@ -14,5 +14,13 @@ class FirestoreConstants {
   static const String admins = 'admins';
   static const String cameras = 'cameras';
   static const String sessionResults = 'session_results';
+
+  /// Map ghế của tiết (học sinh, có mặt, điểm, ghi chú của cả lớp): chỉ giáo
+  /// viên đọc. Không nằm trong document tiết vì phụ huynh đọc được tiết.
+  static const String sessionSeats = 'session_seats';
+
+  /// Subcollection của students2: bản của học sinh cho từng tiết (có mặt,
+  /// điểm, ghi chú), phụ huynh chỉ đọc được bản của con mình.
+  static const String reports = 'reports';
   static const String enrollments = 'enrollments';
 }

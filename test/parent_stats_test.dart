@@ -1,9 +1,11 @@
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:flutter_privateclass_vision/core/models/parent_model.dart';
 import 'package:flutter_privateclass_vision/core/services/parent_service.dart';
 
-/// Tiết như web admin ghi: session_date "YYYY-MM-DD", giờ "HH:MM", map monitored_students
+/// Tiết như web admin ghi (session_date "YYYY-MM-DD", giờ "HH:MM"), và bản của học sinh "an" cho tiết đó như job báo
+/// cáo/app giáo viên ghi (students2/an/reports/{tiết}). Map ghế cả lớp không nằm trong document tiết.
 Future<void> lesson(
   FakeFirebaseFirestore db,
   String id,
@@ -12,8 +14,8 @@ Future<void> lesson(
   String start = '00:00',
   String end = '00:00',
   String status = 'completed',
-}) {
-  return db.collection('sessions').doc(id).set({
+}) async {
+  await db.collection('sessions').doc(id).set({
     'class_id': 'c1',
     'subject': 'Toán',
     'session_date': date,
@@ -21,9 +23,11 @@ Future<void> lesson(
     'end_time': end,
     'period': 1,
     'status': status,
-    'monitored_students': {
-      'S01': {'student_id': 'an', ...seat},
-    },
+  });
+  await db.collection('students2').doc('an').collection('reports').doc(id).set({
+    'session_id': id,
+    'class_id': 'c1',
+    ...seat,
   });
 }
 
@@ -64,5 +68,27 @@ void main() {
     expect(notes.map((n) => n.startTime), [DateTime(2026, 11, 17, 7)]);
     final attendance = await service.getAttendanceSummary(studentId: 'an', classId: 'c1');
     expect((attendance.totalSessions, attendance.unexcusedAbsences), (1, 1));
+  });
+
+  test('lịch có mọi tiết của lớp; có mặt, điểm chỉ lấy từ bản của con, không từ bạn cùng lớp', () async {
+    final db = FakeFirebaseFirestore();
+    await lesson(db, 'held', '2026-11-17', {'is_present': true, 'attention_score': 80}, start: '07:00', end: '07:45');
+    await lesson(db, 'absent', '2026-11-18', {'is_present': false}, start: '07:00', end: '07:45');
+    await db.collection('sessions').doc('next').set({
+      'class_id': 'c1', 'subject': 'Văn', 'session_date': '2099-01-05', 'start_time': '07:00', 'end_time': '07:45',
+      'period': 2, 'status': 'scheduled',
+    });
+    // Bản của bạn cùng lớp cho tiết mà con vắng: không ảnh hưởng con
+    await db.collection('students2').doc('binh').collection('reports').doc('absent').set({'is_present': true});
+
+    final sessions = await ParentService(db: db).getSessionsForStudent(
+      studentId: 'an',
+      classes: [ChildClass(id: 'c1', name: '11B2', schoolYear: '2026-2027')],
+    );
+    final byId = {for (final s in sessions) s.id: s};
+    expect(byId.keys.toSet(), {'held', 'absent', 'next'});
+    expect((byId['held']!.isPresent, byId['held']!.attentionScore), (true, 80.0));
+    expect(byId['absent']!.isAbsentAt(DateTime(2026, 11, 19)), isTrue);
+    expect(byId['next']!.isAbsentAt(DateTime(2099, 1, 6)), isFalse); // chưa học: không có bản, không vắng
   });
 }
