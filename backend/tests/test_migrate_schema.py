@@ -25,6 +25,7 @@ def seed(db):
         "end_time": datetime(2026, 10, 15, 1, 45, tzinfo=timezone.utc),
         "aggregated_evaluation": {"S01": {"concentration": 5}},
         "day_of_week": None,
+        "class_attention_score": 80.0,
         "monitored_students": {"S01": {"student_id": "an", "row": 1, "column": 1, "attention_score": 80}},
     })
     db.document("sessions/new").set({"class_id": "c1", "status": "completed", "session_date": "2026-10-20"})
@@ -33,6 +34,8 @@ def seed(db):
     db.document("parents/p1").set({"name": "Phụ huynh", "e-mail": "ph@example.com", "birthday": "1980-01-01"})
     db.document("students2/an").set({"full_name": "Nguyễn Văn An", "is_active": "true", "gender": "Nam"})
     db.document("enrollments/e1").set({"student_id": "an"})
+    db.document("class_members/m1").set({"student_id": "an", "class_id": "c1", "status": "active"})
+    db.document("session_evaluations/old_S01").set({"session_id": "old", "seat_id": "S01"})
 
 
 def test_dry_run_writes_nothing_and_apply_brings_the_data_to_the_agreed_diagram(db, capsys):
@@ -55,10 +58,9 @@ def test_dry_run_writes_nothing_and_apply_brings_the_data_to_the_agreed_diagram(
     assert db.docs["camera_configs/Camera 201"] == {"source": SECRET_URL}
     old = db.docs["sessions/old"]
     assert (old["session_date"], old["end_time"]) == ("2026-10-15", "08:45")
-    assert not {"aggregated_evaluation", "day_of_week", "monitored_students"} & set(old)
-    assert db.docs["sessions/old/monitored_students/S01"] == {
-        "student_id": "an", "row": 1, "column": 1, "attention_score": 80
-    }  # fmt: skip
+    assert not {"aggregated_evaluation", "day_of_week"} & set(old)
+    # web, app và job báo cáo dùng map monitored_students và class_attention_score của tiết: giữ nguyên
+    assert old["monitored_students"]["S01"]["attention_score"] == 80 and old["class_attention_score"] == 80.0
     assert db.docs["sessions/new/monitored_students/S01"] == {"student_id": "an", "row": 1, "column": 1}
     assert db.docs["sessions/new"]["report_count"] == 1 and "session_rosters/new" not in db.docs
     assert db.docs["teachers/t1"] == {"name": "Cô Ngân"}
@@ -69,6 +71,6 @@ def test_dry_run_writes_nothing_and_apply_brings_the_data_to_the_agreed_diagram(
     changes, review = migrate_schema.plan()
     assert changes == []  # chạy lại không còn gì để sửa
     assert any("classes2/broken" in item for item in review)
-    assert any(item.startswith("parents/p1: có birthday") for item in review)
-    assert any(item.startswith("students2: 1 học sinh có gender") for item in review)
     assert any(item.startswith("enrollments: 1 document cũ") for item in review)
+    assert any(item.startswith("session_evaluations: 1 document thử") for item in review)
+    assert not any(item.startswith(("class_members", "parents/p1", "students2:")) for item in review)

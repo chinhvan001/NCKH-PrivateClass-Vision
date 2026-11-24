@@ -7,6 +7,9 @@ Chạy từ thư mục backend/:
 Chạy lại bao nhiêu lần cũng được: dữ liệu đã đúng thì không còn thay đổi nào. Không xóa collection cũ (app
 Flutter vẫn đọc classes, students, enrollments, monitoring_sessions, classrooms) và không tự xóa dữ liệu cá nhân:
 những mục cần nhóm quyết định chỉ được liệt kê. Kết quả in ra chỉ có ID document và tên field, không có giá trị.
+
+Map monitored_students và class_attention_score trong tiết được giữ: web, app giáo viên/phụ huynh và job báo cáo
+đều đọc/ghi chúng (docs/database_erd.md trong camera-ai).
 """
 
 import argparse
@@ -17,9 +20,10 @@ from firebase_config import db
 from services.monitoring_service import MONITORED_STUDENTS, SCHOOL_TZ
 
 DELETE = firestore.DELETE_FIELD
-LEGACY_SESSION_FIELDS = ("aggregated_evaluation", "class_attention_score", "day_of_week")
-MONITORED_FIELDS = ("student_id", "row", "column", "is_attention", "is_present", "attention_score", "note")
-LEGACY_COLLECTIONS = ("classes", "students", "enrollments", "class_members", "monitoring_sessions", "classrooms")
+LEGACY_SESSION_FIELDS = ("aggregated_evaluation", "day_of_week")
+LEGACY_COLLECTIONS = ("classes", "students", "enrollments", "monitoring_sessions", "classrooms")
+# Camera AI ghi Firestore trước khi chuyển sang edge-data/ (04/11): dữ liệu thử, không ai đọc nữa
+STALE_EDGE_COLLECTIONS = ("edge_nodes", "session_evaluations", "session_windows")
 
 
 def documents(collection):
@@ -78,23 +82,13 @@ def plan():
         if not data.get("class_name") or not (data.get("row_count") and data.get("column_count")):
             review.append(f"classes2/{class_id}: thiếu class_name hoặc row_count/column_count (sửa hoặc xóa lớp)")
 
-    # Tiết: bỏ field cũ, ngày giờ dạng chuỗi như web ghi, monitored_students thành subcollection
+    # Tiết: bỏ field cũ, ngày giờ dạng chuỗi như web ghi (giờ Việt Nam)
     sessions = documents("sessions")
     for session_id, session in sessions.items():
         fix = {name: DELETE for name in LEGACY_SESSION_FIELDS if name in session}
         for name, pattern in (("session_date", "%Y-%m-%d"), ("start_time", "%H:%M"), ("end_time", "%H:%M")):
             if isinstance(session.get(name), datetime):
                 fix[name] = session[name].astimezone(SCHOOL_TZ).strftime(pattern)
-        roster = session.get("monitored_students")
-        if isinstance(roster, dict):
-            fix["monitored_students"] = DELETE
-            for seat, info in roster.items():
-                if isinstance(info, dict) and "/" not in seat:
-                    data = {key: info[key] for key in MONITORED_FIELDS if key in info}
-                    change(
-                        f"sessions/{session_id}/{MONITORED_STUDENTS}/{seat}: từ map trong tiết",
-                        lambda s=session_id, k=seat, d=data: _set(f"sessions/{s}/{MONITORED_STUDENTS}", k, d),
-                    )
         if fix:
             change(f"sessions/{session_id}: {', '.join(sorted(fix))}", lambda s=session_id, f=fix: _update("sessions", s, f))
 
@@ -127,8 +121,6 @@ def plan():
             clean = {key: value for key, value in parent.items() if key != "e-mail"}
             clean["email"] = parent.get("email") or parent["e-mail"]
             change(f"parents/{parent_id}: gộp e-mail vào email", lambda p=parent_id, d=clean: _set("parents", p, d))
-        if "birthday" in parent:
-            review.append(f"parents/{parent_id}: có birthday, không có trong sơ đồ (nhóm quyết định xóa)")
 
     for student_id, student in documents("students2").items():
         active = student.get("is_active")
@@ -141,14 +133,14 @@ def plan():
                 review.append(f"students2/{student_id}: is_active là chuỗi không rõ nghĩa")
         if isinstance(student.get("birthday"), str):
             review.append(f"students2/{student_id}: birthday dạng chuỗi (chọn một kiểu cho cả web và app)")
-    with_gender = sum("gender" in student for student in documents("students2").values())
-    if with_gender:
-        review.append(f"students2: {with_gender} học sinh có gender, sơ đồ không có (checklist §3.13)")
-
     for name in LEGACY_COLLECTIONS:
         count = len(list(db.collection(name).select([]).stream()))
         if count:
             review.append(f"{name}: {count} document cũ, giữ đến khi app Flutter thôi đọc")
+    for name in STALE_EDGE_COLLECTIONS:
+        count = len(list(db.collection(name).select([]).stream()))
+        if count:
+            review.append(f"{name}: {count} document thử của camera AI trước edge-data/, không ai đọc: xóa trong console")
     return changes, review
 
 
