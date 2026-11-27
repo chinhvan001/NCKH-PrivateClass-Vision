@@ -16,16 +16,16 @@ Only these schemas may leave the edge node. Each is built by a dataclass or func
 
 | Schema | Built by | Fields (exact allowlist) | Destination | Status |
 |---|---|---|---|---|
-| `SessionResult` | `privacy.SessionResult` (+ `SeatResult` per seat) | `session_id`, `camera_id`, `captured_at`, `monitoring_status`, `result_map` (per `seat_id`: `concentration`, `interaction`, `status`) | `EdgeRuntime` → `sync.LocalSink.set_result()` → `edge-data/sessions/{session_id}/result.json`, every 10 s of monitoring | Active, same machine |
+| `SessionResult` | `privacy.SessionResult` (+ `SeatResult` per seat) | `session_id`, `camera_id`, `captured_at`, `monitoring_status`, `result_map` (per `seat_id`: `concentration`, `interaction`, `status`) | `EdgeRuntime` → `sync.LocalSink.set_result()` → `edge-data/sessions/{session_id}/result.json`, every 30 s of monitoring | Active, same machine |
 | `SeatEvaluation` | `privacy.SeatEvaluation` | `session_id`, `seat_id`, `captured_at`, `concentration`, `avg_concentration`, `distraction`, `observed_sec` | `EdgeRuntime` → `sync.LocalSink.set_evaluations()` → `edge-data/sessions/{session_id}/evaluations.json`, every 5 min and at session end | Active, same machine |
-| `SessionWindow` | `privacy.SessionWindow` (+ `SeatWindow` per seat) | `session_id`, `camera_id`, `run`, `seq`, `start_sec`, `end_sec`, `captured_at`, `monitoring_status`, `seats` (per `seat_id`: `normal_sec`, `slumping_sec`, `head_drop_sec`, `last_seen_sec`, `last_state`, `last_behaviour_sec`, `alerts` per type) | `EdgeRuntime` → `sync.LocalSink.add_window()` → `edge-data/sessions/{session_id}/windows.jsonl`, every 10 s of monitoring and at session end; read only by the web backend | Active, same machine |
+| `SessionWindow` | `privacy.SessionWindow` (+ `SeatWindow` per seat) | `session_id`, `camera_id`, `run`, `seq`, `start_sec`, `end_sec`, `captured_at`, `monitoring_status`, `seats` (per `seat_id`: `normal_sec`, `slumping_sec`, `head_drop_sec`, `last_seen_sec`, `last_state`, `last_behaviour_sec`, `alerts` per type) | `EdgeRuntime` → `sync.LocalSink.add_window()` → `edge-data/sessions/{session_id}/windows.jsonl`, every 30 s of monitoring and at session end; read only by the web backend | Active, same machine |
 | `AlertEvent` | `privacy.make_alert_event()` | `session_id`, `seat_id`, `type`, `start_sec`, `duration_sec` | `EdgeRuntime` → `sync.LocalSink.add_alert()` → `edge-data/sessions/{session_id}/alerts.jsonl`; FCM not built | Active, same machine |
 | `EdgeHeartbeat` (device status, no student data) | `sync.EdgeHeartbeat` | `online`, `status`, `session_id`, `fps`, `camera_ok`, `last_frame_at`, `updated_at` | `EdgeRuntime` → `sync.LocalSink.set_heartbeat()` → `edge-data/edge_nodes/{camera_id}.json` | Active, same machine |
 | `AnonymizedEngagementRecord` | `privacy.anonymize_engagement()` | `seat_id`, `observed_at_sec`, `engagement_score`, `posture_state`, `head_drop_events`, `slumping_events` | `run_pipeline(on_record=...)` → local JSONL (demo and evaluation only); never given to the web admin | Active, local only |
 
 The sink adds one field: a random `id` on each alert, so that the web admin can record how it was handled. Camera AI deletes a session's folder after `privacy.retention_days` (§3 item 6).
 
-Windows are the most detailed of these: each seat's posture time every 10 s. They are still pseudonymous (seat IDs only) and carry no keypoint, box or track ID. Only the web backend reads them, and it deletes them with their session. Once the scoring worker has finalised a session, its windows can go earlier than the other session files (§3 item 6).
+Windows are the most detailed of these: each seat's posture time every 30 s. They are still pseudonymous (seat IDs only) and carry no keypoint, box or track ID. Only the web backend reads them, and it deletes them with their session. Once the scoring worker has finalised a session, its windows can go earlier than the other session files (§3 item 6).
 
 Field rules:
 
@@ -34,7 +34,7 @@ Field rules:
 - Alert `type` must be one of `head_drop`, `back_turn` or `side_conversation` (`ALERT_TYPES`). `slumping` affects the score only and is never an alert.
 - A side conversation produces one alert per seat. There is no pair field.
 - Seat `status` is one of `focused`, `drowsy`, `distracted`, `away`; `monitoring_status` one of `running`, `completed`, `incomplete`. Scores are whole numbers 0–100 or null; counts are whole numbers.
-- `captured_at` is a UTC wall-clock time. It is allowed because the team's schema needs it and the session document already carries `started_at`, so session-relative seconds would protect nothing extra. Results are captured every 10 s and evaluations every 5 minutes, so they carry no finer timing.
+- `captured_at` is a UTC wall-clock time. It is allowed because the team's schema needs it and the session document already carries `started_at`, so session-relative seconds would protect nothing extra. Results are captured every 30 s and evaluations every 5 minutes, so they carry no finer timing.
 - Alert `start_sec` counts seconds of monitored time since the session started, rounded to 0.1 s. Pauses and camera outages advance that clock by at most 5 s.
 - The heartbeat's `last_frame_at` and `updated_at` are wall-clock UTC. They describe the device, not a student, and are never copied into session data.
 
@@ -104,7 +104,7 @@ Never sent:
 | Real footage purged from git history (§3.1) | Rewritten history pushed (2026-10-17); repository private; GitHub Support confirmation | [ ] |
 | Seat→student mapping rule-protected (§3.2) | `session_seats`, `monitored_students` and per-student `reports` rules deployed 2026-11-24 with `rules-tests/`; edge reads counts only (`test_class_layout.py`); parents still read `classes2.seat_map` (item 2) | [ ] |
 | Keypoint upload decision (§3.3) | Team decision 2026-10-10 (no keypoints); `make_cloud_payload` deleted | [x] |
-| Upload volume and timing (§3.4) | `test_edge_runtime.py::test_live_results_every_10s_and_alerts_counted_per_seat` | [x] |
+| Upload volume and timing (§3.4) | `test_edge_runtime.py::test_live_results_every_30s_and_alerts_counted_per_seat` | [x] |
 | Encryption in transit and at rest (§3.5) | Provider docs, TLS check, edge disk encryption | [ ] |
 | Retention (§3.6) | `test_local_store.py::test_prune_removes_only_sessions_older_than_retention`; period agreed | [ ] |
 | Least-privilege Rules and IAM (§3.7) | Edge holds no Firebase credentials (2026-11-04); root `firestore.rules` deployed with `rules-tests/` (2026-11-24) | [x] |
