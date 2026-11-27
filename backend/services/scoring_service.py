@@ -58,13 +58,11 @@ def compute_session_scores(windows: list[dict]) -> tuple[dict | None, dict[str, 
             seat_totals[seat_id]["normal"] += n
             seat_totals[seat_id]["slumping"] += s
             seat_totals[seat_id]["head_drop"] += h
-            seat_last_seen[seat_id] = float(s_data.get("last_seen_sec", seat_last_seen.get(seat_id, 0)))
-            seat_last_state[seat_id] = s_data.get("last_state", "normal")
-            if s_data.get("last_behaviour_sec") is not None:
-                seat_last_beh[seat_id] = float(s_data["last_behaviour_sec"])
             for a_type, count in s_data.get("alerts", {}).items():
                 seat_alerts[seat_id][a_type] += int(count)
 
+    # Đồng hồ phiên chạy lại từ 0 mỗi run: mốc thời gian và trạng thái cuối chỉ so được trong run mới nhất. Ghế chỉ
+    # thấy ở run cũ là đã rời chỗ (camera AI chạy lại cũng không còn biết ghế đó).
     for w in run_windows:
         # Phần window nằm trong RECENT_SEC cuối, coi thời gian trải đều trong window (như camera AI tính 60 s cuối)
         start, end = float(w.get("start_sec", 0.0)), float(w.get("end_sec", 0.0))
@@ -72,6 +70,10 @@ def compute_session_scores(windows: list[dict]) -> tuple[dict | None, dict[str, 
         for seat_id, s_data in w.get("seats", {}).items():
             for state in ("normal", "slumping", "head_drop"):
                 recent_totals[seat_id][state] += share * float(s_data.get(f"{state}_sec", 0))
+            seat_last_seen[seat_id] = float(s_data.get("last_seen_sec", seat_last_seen.get(seat_id, 0)))
+            seat_last_state[seat_id] = s_data.get("last_state", "normal")
+            if s_data.get("last_behaviour_sec") is not None:
+                seat_last_beh[seat_id] = float(s_data["last_behaviour_sec"])
 
     all_seats = set(seat_totals.keys()) | set(seat_last_seen.keys())
     result_map, evaluations = {}, {}
@@ -81,12 +83,12 @@ def compute_session_scores(windows: list[dict]) -> tuple[dict | None, dict[str, 
         obs_sec = round(totals["normal"] + totals["slumping"] + totals["head_drop"])
         avg_conc = compute_score_from_durations(totals["normal"], totals["slumping"], totals["head_drop"])
 
-        last_seen = seat_last_seen.get(seat_id, 0.0)
+        last_seen = seat_last_seen.get(seat_id)
         last_state = seat_last_state.get(seat_id, "normal")
         last_beh = seat_last_beh.get(seat_id)
         alerts_counter = seat_alerts[seat_id]
 
-        if latest_run_end_sec - last_seen > AWAY_THRESHOLD_SEC:
+        if last_seen is None or latest_run_end_sec - last_seen > AWAY_THRESHOLD_SEC:
             status = "away"
         elif last_state == "head_drop":
             status = "drowsy"

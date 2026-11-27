@@ -165,3 +165,12 @@ def test_latest_run_is_the_last_one_written_not_the_largest_id():
     result, _ = scoring_service.compute_session_scores([old_run, new_run])
     assert result["result_map"]["S01"] == {"concentration": 100, "interaction": 0, "status": "focused"}
 
+    # Đồng hồ phiên chạy lại từ 0 mỗi run: S02 chỉ thấy ở run cũ (giây 1990, vừa quay lưng) thì giờ đã rời chỗ,
+    # không được so mốc của run cũ với đồng hồ run mới (60 - 1988 <= 5 thành "distracted")
+    old_run["start_sec"], old_run["end_sec"] = 1980.0, 1990.0
+    old_run["seats"]["S02"] = dict(old_run["seats"]["S01"], last_seen_sec=1990.0, last_behaviour_sec=1988.0)
+    new_run["start_sec"], new_run["end_sec"] = 50.0, 60.0
+    result, evaluations = scoring_service.compute_session_scores([old_run, new_run])
+    assert result["result_map"]["S02"] == {"concentration": None, "interaction": 0, "status": "away"}
+    assert evaluations["S02"]["avg_concentration"] == 0  # cả tiết vẫn tính thời gian ở run cũ
+
