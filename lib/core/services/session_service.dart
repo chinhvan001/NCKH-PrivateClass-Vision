@@ -7,7 +7,7 @@ import '../models/session_model.dart';
 class SessionService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
 
-  /// Lấy danh sách session kết hợp với classes2 trong khoảng thời gian
+  /// Lấy danh sách session kết hợp với classes trong khoảng thời gian
   Future<List<SessionModel>> getSessionsByTimeRange(
     String teacherId,
     DateTime? startDate,

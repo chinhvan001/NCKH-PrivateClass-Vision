@@ -62,7 +62,7 @@ def edge_run(db, monkeypatch, edge_files):
 
 
 def test_scoring_parity_and_restart_safety(client, db, admin, edge_run, edge_files):
-    db.document("classes2/CLASS-1").set({
+    db.document("classes/CLASS-1").set({
         "class_name": "11B2",
         "camera_id": "CAM-1",
         "row_count": 2,
@@ -72,8 +72,8 @@ def test_scoring_parity_and_restart_safety(client, db, admin, edge_run, edge_fil
             "S02": {"seat_id": "S02", "row": 1, "column": 2, "student_id": "binh", "status": "occupied"},
         },
     })
-    db.document("students2/an").set({"full_name": "Nguyễn Văn An"})
-    db.document("students2/binh").set({"full_name": "Trần Thị Bình"})
+    db.document("students/an").set({"full_name": "Nguyễn Văn An"})
+    db.document("students/binh").set({"full_name": "Trần Thị Bình"})
     db.document("sessions/s1").set({"class_id": "CLASS-1", "subject": "Toán", "status": "scheduled"})
     assert client.put("/api/admin/seat-regions/CAM-1", json=REGIONS, headers=admin).status_code == 200
 
@@ -126,7 +126,7 @@ def test_scoring_parity_and_restart_safety(client, db, admin, edge_run, edge_fil
 
     count = report_service.build_session_reports("s1", force=True)
     assert count == 2
-    report_an = db.docs.get("students2/an/reports/s1")
+    report_an = db.docs.get("students/an/reports/s1")
     assert report_an is not None
     assert "avg_concentration" in report_an
 

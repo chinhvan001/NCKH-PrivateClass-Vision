@@ -170,7 +170,7 @@ class _ClassScreenState extends State<ClassScreen> {
     );
   }
 
-  /// Sĩ số = số ghế có học sinh thật trong `classes2.seat_map`
+  /// Sĩ số = số ghế có học sinh thật trong `classes.seat_map`
   /// (bỏ qua ghế khóa và student_id rỗng hoặc chuỗi "null").
   int _countStudents(dynamic seatMap) {
     if (seatMap is! Map) return 0;

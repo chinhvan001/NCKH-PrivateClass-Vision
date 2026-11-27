@@ -82,7 +82,7 @@ class SessionRepository:
                 room = doc.to_dict().get("room")
                 if room:
                     rooms_set.add(room)
-            for doc in db.collection("classes2").stream():
+            for doc in db.collection("classes").stream():
                 room = doc.to_dict().get("room") or doc.to_dict().get("name")
                 if room:
                     rooms_set.add(room)
@@ -100,11 +100,11 @@ class SessionRepository:
 
     @staticmethod
     def get_class_name(class_id):
-        """Lấy tên hiển thị của lớp học từ classes2."""
+        """Lấy tên hiển thị của lớp học từ classes."""
         if not class_id:
             return ""
         try:
-            c_doc = db.collection("classes2").document(class_id).get()
+            c_doc = db.collection("classes").document(class_id).get()
             if c_doc.exists:
                 c_data = c_doc.to_dict() or {}
                 return c_data.get("class_name") or c_data.get("name") or class_id
@@ -287,7 +287,7 @@ class SessionRepository:
 
     @staticmethod
     def get_class_exists(class_id):
-        return db.collection("classes2").document(class_id).get().exists
+        return db.collection("classes").document(class_id).get().exists
 
     @staticmethod
     def get_teacher_exists(teacher_id):

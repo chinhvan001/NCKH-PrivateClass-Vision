@@ -5,7 +5,7 @@ import '../../../../core/constants/firestore_constants.dart';
 class ClassService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
-  // Lấy danh sách các lớp học do giáo viên hiện tại phụ trách (from classes2)
+  // Lấy danh sách các lớp học do giáo viên hiện tại phụ trách (from classes)
   Stream<List<Map<String, dynamic>>> getClassesByTeacherStream(
     String teacherId,
   ) {
@@ -31,7 +31,7 @@ class ClassService {
         });
   }
 
-  // Lấy một lớp cụ thể theo classId (from classes2)
+  // Lấy một lớp cụ thể theo classId (from classes)
   Future<Map<String, dynamic>?> getClassDetail(String classId) async {
     final doc = await _firestore
         .collection(FirestoreConstants.classes)

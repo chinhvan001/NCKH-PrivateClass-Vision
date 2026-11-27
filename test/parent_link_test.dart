@@ -70,7 +70,7 @@ void main() {
 
     test('học sinh chưa ghi danh hiển thị "Chưa xếp lớp"', () async {
       final db = await seedDb();
-      await db.collection('students2').doc('s4').set({'full_name': 'Học Sinh Mới', 'parent_id': 'p1'});
+      await db.collection('students').doc('s4').set({'full_name': 'Học Sinh Mới', 'parent_id': 'p1'});
       final kids = await ParentService(db: db).watchChildren(uid: 'p1').first;
       expect(kids.firstWhere((k) => k.id == 's4').classDisplay, 'Chưa xếp lớp');
     });
@@ -120,12 +120,12 @@ void main() {
       await waitLoaded(session);
       expect(session.children.map((k) => k.id), ['s1']);
 
-      await db.collection('students2').doc('s3').update({'parent_id': 'p1'});
+      await db.collection('students').doc('s3').update({'parent_id': 'p1'});
       await Future<void>.delayed(const Duration(milliseconds: 200));
       expect(session.children.map((k) => k.id), containsAll(['s1', 's3']));
 
       await session.selectChild(session.children.firstWhere((k) => k.id == 's3'));
-      await db.collection('students2').doc('s3').update({'parent_id': 'p_other'});
+      await db.collection('students').doc('s3').update({'parent_id': 'p_other'});
       await Future<void>.delayed(const Duration(milliseconds: 200));
       expect(session.children.map((k) => k.id), ['s1']);
       expect(session.selectedChild!.id, 's1'); // con đang chọn bị gỡ -> tự chuyển sang con còn lại

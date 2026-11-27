@@ -80,7 +80,7 @@ Where the web backend stores it:
 
 - **Firestore `cameras/{camera_id}`:** the camera's room, name and angle, for the web admin and the app.
 - **`edge-data/cameras/{camera_id}.json`:** the angle, and the account percent-encoded into an RTSP URL. It never goes to Firestore, and the API never returns it. Logs and error messages hide everything between `://` and the last `@`.
-- **Firestore `classes2/{class_id}.camera_id`:** the class's camera. When a session of the class starts, the web admin gives it to this camera.
+- **Firestore `classes/{class_id}.camera_id`:** the class's camera. When a session of the class starts, the web admin gives it to this camera.
 
 Camera AI starts the camera's edge node within 30 s. Then draw the seats: "Xác định chỗ ngồi" on the camera's row (`config/README.md`, Seat positions). The web admin refuses to start a lesson of the class until they are drawn.
 

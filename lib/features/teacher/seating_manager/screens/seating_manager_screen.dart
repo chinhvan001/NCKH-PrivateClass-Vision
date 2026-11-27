@@ -32,11 +32,11 @@ class SeatingManagerScreen extends StatefulWidget {
 
 class _SeatingManagerScreenState extends State<SeatingManagerScreen> {
   String? _targetClassId;
-  // Một stream duy nhất từ classes2: thông tin lớp + seat_map + roster.
+  // Một stream duy nhất từ classes: thông tin lớp + seat_map + roster.
   Stream<ClassSeatData>? _classSeatStream;
   late final Future<void> _resolveFuture;
 
-  // Kích thước ma trận phòng học - lấy động từ classes2.row_count/column_count,
+  // Kích thước ma trận phòng học - lấy động từ classes.row_count/column_count,
   // giá trị dưới đây chỉ là mặc định tạm dùng trước khi dữ liệu về.
   int _rows = ClassInfo.fallback.rows;
   int _cols = ClassInfo.fallback.cols;
@@ -77,9 +77,9 @@ class _SeatingManagerScreenState extends State<SeatingManagerScreen> {
     );
   }
 
-  // Cập nhật lại kích thước ma trận khi classes2.row_count/column_count
+  // Cập nhật lại kích thước ma trận khi classes.row_count/column_count
   // thay đổi (hoặc lần đầu tải xong). Khi kích thước đổi, làm mới toàn bộ
-  // mảng ghế và buộc khởi tạo lại sơ đồ từ classes2.seat_map.
+  // mảng ghế và buộc khởi tạo lại sơ đồ từ classes.seat_map.
   void _updateMatrixDimensions(int newRows, int newCols) {
     if (_rows == newRows && _cols == newCols) return;
     _rows = newRows;
@@ -89,7 +89,7 @@ class _SeatingManagerScreenState extends State<SeatingManagerScreen> {
     _lastRosterSignature = null;
   }
 
-  // Dựng lại sơ đồ từ classes2.seat_map khi dữ liệu thật sự đổi.
+  // Dựng lại sơ đồ từ classes.seat_map khi dữ liệu thật sự đổi.
   void _syncSeats(ClassSeatData data) {
     if (_mode == ManagerMode.edit) return; // đang sửa thì không ghi đè
     final signature = SeatingLayoutBuilder.signature(data.entries);

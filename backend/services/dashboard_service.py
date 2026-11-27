@@ -17,7 +17,7 @@ class DashboardService:
     @staticmethod
     def get_dashboard_summary():
         teachers = DashboardRepository.get_all("teachers")
-        classes = {item["id"]: item for item in DashboardRepository.get_all("classes2")}
+        classes = {item["id"]: item for item in DashboardRepository.get_all("classes")}
         sessions = DashboardRepository.get_all("sessions")
         evaluations = [item for item in edge_store.all_evaluations() if usable(item)]
         edge_nodes = list(edge_store.heartbeats().values())

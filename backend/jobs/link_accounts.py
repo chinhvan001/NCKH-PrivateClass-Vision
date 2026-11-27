@@ -3,7 +3,7 @@ huynh ở ID tự sinh.
 
 App giáo viên/phụ huynh tìm tài khoản theo teachers/{uid} và parents/{uid} (uid Firebase Auth). Giáo viên tạo
 trên web trước bản vá này nằm ở teachers/{id tự sinh}: job chuyển document sang teachers/{uid}, sửa teacher_id
-trong classes2 và sessions, rồi xóa document cũ. Phụ huynh ở parents/{id tự sinh} được chuyển sang parents/{uid}
+trong classes và sessions, rồi xóa document cũ. Phụ huynh ở parents/{id tự sinh} được chuyển sang parents/{uid}
 như vậy, kèm parent_id của học sinh. Mặc định chỉ in ra, --apply mới ghi.
 
     cd backend; python -m jobs.link_accounts [--apply]
@@ -38,12 +38,12 @@ def plan():
             print(f"teachers/{doc.id}: email trùng với giáo viên khác tên, bỏ qua (sửa email trên trang giáo viên)")
             continue
         changes.append((f"teachers/{doc.id} -> teachers/{{uid Firebase Auth}} ({teacher['email']})", lambda d=doc: _move_teacher(d)))
-    for doc in db.collection("students2").stream():
+    for doc in db.collection("students").stream():
         student = doc.to_dict() or {}
         if student.get("parent_id") or not student.get("parent_email"):
             continue
         changes.append((
-            f"students2/{doc.id}: liên kết phụ huynh {student['parent_email']}",
+            f"students/{doc.id}: liên kết phụ huynh {student['parent_email']}",
             lambda d=doc: StudentRepository.update_student(d.id, {"parent_email": (d.to_dict() or {})["parent_email"]}),
         ))
     # Phụ huynh ở ID tự sinh (web tạo trước khi dùng uid, học sinh chỉ có parent_id đó, không có parent_email)
@@ -73,7 +73,7 @@ def _move_teacher(doc):
         return
     teacher["uid"] = uid
     writes = [(db.collection("teachers").document(uid), teacher)]
-    for collection in ("classes2", "sessions"):
+    for collection in ("classes", "sessions"):
         for item in db.collection(collection).where("teacher_id", "==", doc.id).stream():
             writes.append((db.collection(collection).document(item.id), {**(item.to_dict() or {}), "teacher_id": uid}))
     commit_writes(writes)

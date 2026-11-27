@@ -30,7 +30,7 @@ service cloud.firestore {
       return isTeacher() || isParent();
     }
 
-    // Con của phụ huynh: students2.parent_id là uid của phụ huynh, hoặc parent_email là email đã xác minh
+    // Con của phụ huynh: students.parent_id là uid của phụ huynh, hoặc parent_email là email đã xác minh
     // của tài khoản (web chưa gắn được parent_id).
     function isMyChild(student) {
       return student.parent_id == request.auth.uid
@@ -67,14 +67,14 @@ service cloud.firestore {
     }
 
     // Học sinh: giáo viên đọc; phụ huynh chỉ đọc con mình (truy vấn theo parent_id hoặc parent_email).
-    match /students2/{studentId} {
+    match /students/{studentId} {
       allow read: if isTeacher() || (isParent() && isMyChild(resource.data));
 
       // Bản của học sinh cho từng tiết (có mặt, điểm, ghi chú): phụ huynh chỉ thấy bản của con mình, không thấy bạn
       // cùng lớp. Job báo cáo ghi điểm; giáo viên của tiết ghi có mặt và ghi chú khi lưu điểm danh trên app.
       match /reports/{sessionId} {
         allow read: if isTeacher()
-          || (isParent() && isMyChild(get(/databases/$(database)/documents/students2/$(studentId)).data));
+          || (isParent() && isMyChild(get(/databases/$(database)/documents/students/$(studentId)).data));
         allow create: if teachesSession(sessionId)
           && seatedIn(sessionId, studentId)
           && request.resource.data.keys().hasOnly(attendanceFields())
@@ -87,7 +87,7 @@ service cloud.firestore {
     }
 
     // Lớp: phụ huynh đọc để tìm lớp của con (đọc cả collection); giáo viên chủ nhiệm chỉ sửa sơ đồ chỗ ngồi.
-    match /classes2/{classId} {
+    match /classes/{classId} {
       allow read: if isMember();
       allow update: if isTeacher()
         && resource.data.teacher_id == request.auth.uid
@@ -124,10 +124,6 @@ service cloud.firestore {
 
     // Tên cũ app còn đọc dự phòng khi không thấy document ở tên mới (không còn dữ liệu): cho đọc để app không
     // báo lỗi quyền.
-    match /classes/{classId} {
-      allow read: if isMember();
-    }
-
     match /teacher/{teacherId} {
       allow read: if isMember();
     }

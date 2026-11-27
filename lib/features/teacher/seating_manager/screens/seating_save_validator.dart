@@ -107,7 +107,7 @@ class SeatingSaveValidator {
   }
 
   /// Kiểm tra theo danh sách id bắt buộc (dùng trong repository, nơi chỉ có
-  /// các student_id của classes2.seat_map mà không có SeatStudent).
+  /// các student_id của classes.seat_map mà không có SeatStudent).
   /// Ném [IncompleteSeatingException] nếu còn id chưa có chỗ.
   static void ensureAllAssigned({
     required List<String?> draftSeats,

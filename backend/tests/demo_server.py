@@ -107,12 +107,12 @@ def seed(video=None):
             "status": "occupied" if student_id else "empty",
         }
     for student_id, name in STUDENTS.values():
-        DB.document(f"students2/{student_id}").set({"full_name": name, "is_active": True})
+        DB.document(f"students/{student_id}").set({"full_name": name, "is_active": True})
     for class_id, name, subject, rows, columns, seats in [
         ("CLASS-1", "11B2", "Toán", ROWS, COLUMNS, seat_map),
         ("CLASS-2", "11B3", "Văn", 2, 2, {}),
     ]:
-        DB.document(f"classes2/{class_id}").set(
+        DB.document(f"classes/{class_id}").set(
             {
                 "class_name": name,
                 "teacher_id": "t1",
@@ -157,7 +157,7 @@ def seed(video=None):
     )
     # Như admin đã thêm CAM-1 ở "Thêm camera": lớp 11B2 nhận camera_id, URL RTSP chỉ nằm trong file trên máy
     # (trang camera không bao giờ trả URL)
-    DB.document("classes2/CLASS-1").update({"camera_id": "CAM-1"})
+    DB.document("classes/CLASS-1").update({"camera_id": "CAM-1"})
     edge_store.save_camera("CAM-1", "frontal", str(video) if video else "rtsp://admin:matkhau@192.168.1.103:554/stream")
     # Ô ghế như admin đã vẽ ở "Xác định chỗ ngồi" (ảnh /api/demo/snapshot.png), quanh vai học sinh giả lập.
     # Với --video thì không khớp người trong video: admin vẽ lại trên ảnh lấy từ video.
@@ -411,7 +411,7 @@ def main():
         return Response(cv2.imencode(".png", image)[1].tobytes(), mimetype="image/png")
 
     print("Frontend: cd frontend; npm run dev  ->  http://localhost:5173/api/demo-login", flush=True)
-    print("Firestore: http://localhost:5173/api/demo/db/sessions (classes2, students2/an/reports...)", flush=True)
+    print("Firestore: http://localhost:5173/api/demo/db/sessions (classes, students/an/reports...)", flush=True)
     print("Camera AI: http://localhost:5173/api/demo/edge/sessions/s1/result.json (alerts.jsonl...)", flush=True)
     print("Ảnh lớp trống để vẽ ô ghế: http://localhost:5173/api/demo/snapshot.png", flush=True)
     app.run(host="127.0.0.1", port=5000, threaded=True, use_reloader=False, load_dotenv=False)

@@ -26,7 +26,7 @@ class ParentService {
 
   Stream<List<LinkedChild>> watchChildren({required String uid, String? email}) {
     return _db
-        .collection('students2')
+        .collection('students')
         .where('parent_id', isEqualTo: uid)
         .snapshots()
         .asyncMap((snap) async {
@@ -35,7 +35,7 @@ class ParentService {
       if (email != null && email.isNotEmpty) {
         try {
           final byEmail = await _db
-              .collection('students2')
+              .collection('students')
               .where('parent_email', isEqualTo: email.toLowerCase())
               .get();
           for (final doc in byEmail.docs) {
@@ -80,7 +80,7 @@ class ParentService {
     final List<ChildClass> result = [];
 
     try {
-      final classSnap = await _db.collection('classes2').get();
+      final classSnap = await _db.collection('classes').get();
 
       for (final classDoc in classSnap.docs) {
         final cData = classDoc.data();
@@ -147,7 +147,7 @@ class ParentService {
     required String studentId,
   }) async {
     try {
-      final doc = await _db.collection('classes2').doc(classId).get();
+      final doc = await _db.collection('classes').doc(classId).get();
       if (!doc.exists) return null;
 
       final data = doc.data() ?? {};
@@ -616,7 +616,7 @@ class ParentService {
   }
 
   /// Bản của học sinh cho từng tiết, theo ID tiết: có mặt, điểm, ghi chú
-  /// (students2/{id}/reports, job báo cáo và app giáo viên ghi). Phụ huynh chỉ
+  /// (students/{id}/reports, job báo cáo và app giáo viên ghi). Phụ huynh chỉ
   /// đọc được bản của con mình; map ghế cả lớp (session_seats) chỉ giáo viên.
   Future<Map<String, Map<String, dynamic>>> _childRecords(String studentId) async {
     final snap = await _db

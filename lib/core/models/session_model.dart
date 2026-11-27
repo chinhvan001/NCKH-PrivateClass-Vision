@@ -76,7 +76,7 @@ double? _num(dynamic v) {
 }
 
 /// Một phiên học lấy từ collection `sessions`.
-/// Tên lớp lấy từ `classes2/{class_id}.class_name` (do màn hình truyền vào).
+/// Tên lớp lấy từ `classes/{class_id}.class_name` (do màn hình truyền vào).
 class ScheduleItem {
   final String id;
   final String classId;

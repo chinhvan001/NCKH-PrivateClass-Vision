@@ -18,7 +18,7 @@ class StudentRepository:
     @staticmethod
     def get_all_students(filters=None):
         try:
-            ref = db.collection('students2')
+            ref = db.collection('students')
             docs = ref.stream()
             students = []
             for doc in docs:
@@ -34,7 +34,7 @@ class StudentRepository:
     def get_all_classes():
         try:
             classes = []
-            for col in ['classes2', 'classes', 'classrooms']:
+            for col in ['classes', 'classrooms']:
                 docs = db.collection(col).stream()
                 for d in docs:
                     c_data = d.to_dict() or {}
@@ -50,7 +50,7 @@ class StudentRepository:
 
     @staticmethod
     def get_student_by_id(student_id):
-        doc = db.collection('students2').document(student_id).get()
+        doc = db.collection('students').document(student_id).get()
         if not doc.exists:
             return None
         data = doc.to_dict()
@@ -62,7 +62,7 @@ class StudentRepository:
             session_notes = ReportRepository.get_notes_for_student(student_id)
             
             # 2. Lấy thêm ghi chú từ subcollection student_note (nếu có để bảo toàn dữ liệu cũ)
-            notes_ref = db.collection('students2').document(student_id).collection('student_note').stream()
+            notes_ref = db.collection('students').document(student_id).collection('student_note').stream()
             legacy_notes = []
             for n in notes_ref:
                 n_data = n.to_dict() or {}
@@ -84,7 +84,7 @@ class StudentRepository:
 
     @staticmethod
     def link_parent(student_data):
-        """parent_email -> hồ sơ parents/{uid} và students2.parent_id (app phụ huynh tìm con theo parent_id == uid).
+        """parent_email -> hồ sơ parents/{uid} và students.parent_id (app phụ huynh tìm con theo parent_id == uid).
         parent_email vẫn lưu trên học sinh để jobs/link_accounts.py liên kết lại khi Firebase Auth lỗi."""
         email = str(student_data.pop('parent_email', '') or '').strip().lower()
         if not email:
@@ -117,7 +117,7 @@ class StudentRepository:
         student_data['created_at'] = timestamp
         student_data['updated_at'] = timestamp
 
-        ref = db.collection('students2').document()
+        ref = db.collection('students').document()
         writes = [(ref, student_data)]
 
         if class_id:
@@ -149,7 +149,7 @@ class StudentRepository:
         StudentRepository.link_parent(student_data)
         student_data['updated_at'] = timestamp
         
-        doc_ref = db.collection('students2').document(student_id)
+        doc_ref = db.collection('students').document(student_id)
         if not doc_ref.get().exists:
             return False
             
@@ -177,7 +177,7 @@ class StudentRepository:
 
     @staticmethod
     def delete_student(student_id, soft_delete=True):
-        doc_ref = db.collection('students2').document(student_id)
+        doc_ref = db.collection('students').document(student_id)
         if not doc_ref.get().exists:
             return False
         if soft_delete:
@@ -195,11 +195,11 @@ class StudentRepository:
         rồi class_members đang học) nhưng đọc mỗi collection một lần: danh sách học sinh từng đọc lại mọi lớp cho
         từng học sinh (400 học sinh, 12 lớp: hơn 5.000 lượt đọc mỗi lần tải trang, hạn mức Firestore)."""
         found, names = {}, {}
-        for col in ['classes2', 'classes', 'classrooms']:
+        for col in ['classes', 'classrooms']:
             for d in db.collection(col).stream():
                 c_data = d.to_dict() or {}
                 c_name = c_data.get('name') or c_data.get('class_name', 'Chưa rõ')
-                if col == 'classes2':
+                if col == 'classes':
                     names[d.id] = c_name
                 seat_map = c_data.get('seat_map', {})
                 for seat_val in (seat_map.values() if isinstance(seat_map, dict) else ()):
@@ -215,7 +215,7 @@ class StudentRepository:
     def get_current_class_id_and_name(student_id):
         """Lớp hiện tại của một học sinh (hồ sơ chi tiết); danh sách dùng get_class_map."""
         try:
-            for col in ['classes2', 'classes', 'classrooms']:
+            for col in ['classes', 'classrooms']:
                 docs = db.collection(col).stream()
                 for d in docs:
                     c_data = d.to_dict() or {}
@@ -232,7 +232,7 @@ class StudentRepository:
                 if m_data.get('status') == 'active':
                     class_id = m_data.get('class_id')
                     if class_id:
-                        class_doc = db.collection('classes2').document(class_id).get()
+                        class_doc = db.collection('classes').document(class_id).get()
                         if class_doc.exists:
                             c_data = class_doc.to_dict()
                             return class_id, c_data.get('name') or c_data.get('class_name', 'Chưa rõ')

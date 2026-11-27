@@ -219,7 +219,7 @@ export default function StudentManagementPanel() {
     if (!window.confirm('Bạn có chắc muốn xóa ghi chú này?')) return;
     const note = (selectedStudent.notes || [])[reportIdx];
     try {
-      // id ghi chú: {session_id}_{seat_id} (ghi chú theo ghế của tiết) hoặc id trong students2/{id}/student_note
+      // id ghi chú: {session_id}_{seat_id} (ghi chú theo ghế của tiết) hoặc id trong students/{id}/student_note
       const res = await fetch(
         `/api/v1/students/${encodeURIComponent(selectedStudent.id)}/reports/${encodeURIComponent(note?.id || '')}`,
         { method: 'DELETE', headers: await getAuthHeaders() }

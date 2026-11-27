@@ -19,7 +19,7 @@ def test_session_monitored_students_notes_and_detail(client, db, admin):
     })
 
     # 2. Tạo lớp học
-    db.collection('classes2').document('class_12a').set({
+    db.collection('classes').document('class_12a').set({
         'name': '12A1',
         'grade': '12',
         # Sơ đồ lớp: backend chỉ ghi bản của phụ huynh cho học sinh có ghế trong lớp/bản chốt của tiết
@@ -30,14 +30,14 @@ def test_session_monitored_students_notes_and_detail(client, db, admin):
     })
 
     # 3. Tạo 2 học sinh
-    db.collection('students2').document('student_01').set({
+    db.collection('students').document('student_01').set({
         'full_name': 'Trần Văn Nam',
         'gender': 'Nam',
         'is_active': True,
         'parent_name': 'Trần Văn Ba',
         'parent_phonenumber': '0901234567'
     })
-    db.collection('students2').document('student_02').set({
+    db.collection('students').document('student_02').set({
         'full_name': 'Lê Thị Hoa',
         'gender': 'Nữ',
         'is_active': True,
@@ -125,7 +125,7 @@ def test_session_monitored_students_notes_and_detail(client, db, admin):
     assert 'monitored_students' not in session_dict
     seats = db.collection('session_seats').document(session_id).get().to_dict()['monitored_students']
     assert seats['S01']['note'] == '' and seats['S02']['student_id'] == 'student_02'
-    assert db.collection('students2').document('student_01').collection('reports').document(session_id).get().to_dict()['note'] == ''
+    assert db.collection('students').document('student_01').collection('reports').document(session_id).get().to_dict()['note'] == ''
 
     # 9. Tải lại reports, student_01 không còn note
     res_after = client.get('/api/v1/reports', headers=admin)

@@ -1,5 +1,5 @@
 """Thêm học sinh (form và file Excel): tự liên kết tài khoản phụ huynh theo email ở parents/{uid Firebase Auth}
-(app phụ huynh đọc parents/{uid} và tìm con theo students2.parent_id == uid), đủ các trường của học sinh."""
+(app phụ huynh đọc parents/{uid} và tìm con theo students.parent_id == uid), đủ các trường của học sinh."""
 
 import conftest
 from test_import import upload
@@ -40,8 +40,8 @@ def test_student_creation_with_new_parent_email(client, db, admin):
     assert parent_info["is_active"] is True
     assert parent_info["status"] == "Hoạt động"
 
-    # 2. Kiểm tra thông tin học sinh trong 'students2'
-    student_doc = db.collection("students2").document(student_id).get()
+    # 2. Kiểm tra thông tin học sinh trong 'students'
+    student_doc = db.collection("students").document(student_id).get()
     assert student_doc.exists
     s_data = student_doc.to_dict()
 
@@ -71,7 +71,7 @@ def test_student_creation_with_existing_parent_email(client, db, admin):
         "status": "Hoạt động",
         "is_active": True
     })
-    db.collection("students2").document("older_child").set({"full_name": "Trần Mai Anh", "parent_id": "p_vip_001"})
+    db.collection("students").document("older_child").set({"full_name": "Trần Mai Anh", "parent_id": "p_vip_001"})
 
     student_payload = {
         "full_name": "Trần Tuấn Anh",
@@ -87,10 +87,10 @@ def test_student_creation_with_existing_parent_email(client, db, admin):
     student_id = res.get_json()["id"]
 
     uid = conftest.AUTH_USERS["mai.tran@example.com"]
-    student_doc = db.collection("students2").document(student_id).get().to_dict()
+    student_doc = db.collection("students").document(student_id).get().to_dict()
     assert student_doc["parent_id"] == uid
     assert student_doc["e-mail"] == "tuananh.tran@example.com"
-    assert db.collection("students2").document("older_child").get().to_dict()["parent_id"] == uid
+    assert db.collection("students").document("older_child").get().to_dict()["parent_id"] == uid
     assert not db.collection("parents").document("p_vip_001").get().exists
     assert db.collection("parents").document(uid).get().to_dict()["phone_number"] == "0912345678"
 
@@ -104,7 +104,7 @@ def test_import_students_with_student_and_parent_emails(client, db, admin):
     Test 3: Nhập danh sách học sinh từ file Excel có email học sinh và email phụ huynh.
     Trích xuất đầy đủ thông tin, tự động tạo tài khoản phụ huynh và gán parent_id.
     """
-    db.collection("classes2").document("c10a1").set({"class_name": "10A1"})
+    db.collection("classes").document("c10a1").set({"class_name": "10A1"})
     response = upload(client, "/api/import/students", admin, [
         ["Họ và tên", "Ngày sinh", "Giới tính", "Lớp", "Phụ huynh", "Số điện thoại", "Email học sinh", "Email phụ huynh"],
         ["Lê Thị Hương", "20/08/2010", "Nữ", "10A1", "Lê Văn Đức", "0901234567", "huong.le@school.edu.vn", "Duc.Le@gmail.com"],
@@ -113,7 +113,7 @@ def test_import_students_with_student_and_parent_emails(client, db, admin):
     assert response.status_code == 200, response.get_json()
     assert response.get_json()["success_count"] == 2
 
-    students = [doc.to_dict() for doc in db.collection("students2").stream()]
+    students = [doc.to_dict() for doc in db.collection("students").stream()]
     huong = next((s for s in students if s["full_name"] == "Lê Thị Hương"), None)
     assert huong is not None
     assert huong["gender"] == "Nữ"
@@ -142,12 +142,12 @@ def test_student_list_finds_each_class_without_reading_the_classes_per_student(c
     """Lớp của học sinh từ seat_map, không có thì class_members đang học; các lớp chỉ đọc một lần cho cả danh sách."""
     for c in range(3):
         seats = {f"S{i + 1:02d}": {"row": 1, "column": i + 1, "student_id": f"st{c}{i}"} for i in range(10)}
-        db.document(f"classes2/c{c}").set({"class_name": f"10A{c}", "seat_map": seats})
+        db.document(f"classes/c{c}").set({"class_name": f"10A{c}", "seat_map": seats})
         for i in range(10):
-            db.document(f"students2/st{c}{i}").set({"full_name": f"HS {c}{i}", "is_active": True})
-    db.document("students2/moi").set({"full_name": "HS mới", "is_active": True})
+            db.document(f"students/st{c}{i}").set({"full_name": f"HS {c}{i}", "is_active": True})
+    db.document("students/moi").set({"full_name": "HS mới", "is_active": True})
     db.document("class_members/m1").set({"student_id": "moi", "class_id": "c2", "status": "active"})
-    db.document("students2/le").set({"full_name": "HS chưa xếp lớp", "is_active": True})
+    db.document("students/le").set({"full_name": "HS chưa xếp lớp", "is_active": True})
 
     db.reads.clear()
     response = client.get("/api/v1/students", headers=admin)
@@ -164,10 +164,10 @@ def test_import_fills_the_parent_of_students_already_in_the_system(client, db, a
     Học sinh đã liên kết phụ huynh thì vẫn bỏ qua như cũ."""
     from datetime import datetime, timezone
 
-    db.collection("students2").document("an").set({
+    db.collection("students").document("an").set({
         "full_name": "Nguyễn Văn An", "birthday": datetime(2010, 5, 14, 17, 0, tzinfo=timezone.utc), "parent_id": "null",
     })
-    db.collection("students2").document("binh").set({"full_name": "Trần Bình", "birthday": "2010-06-01", "parent_id": "p9"})
+    db.collection("students").document("binh").set({"full_name": "Trần Bình", "birthday": "2010-06-01", "parent_id": "p9"})
     response = upload(client, "/api/import/students", admin, [
         ["Họ và tên", "Ngày sinh", "Phụ huynh", "Số điện thoại", "Email phụ huynh"],
         ["Nguyễn Văn An", "15/05/2010", "Nguyễn Thị Mai", "0901234567", "mai@gmail.com"],
@@ -177,8 +177,8 @@ def test_import_fills_the_parent_of_students_already_in_the_system(client, db, a
     body = response.get_json()
     assert response.status_code == 200, body
     assert (body["success_count"], body["updated_count"], body["duplicates"]) == (1, 1, ["Trần Bình (01/06/2010)"])
-    an = db.collection("students2").document("an").get().to_dict()
+    an = db.collection("students").document("an").get().to_dict()
     assert an["parent_id"] == conftest.AUTH_USERS["mai@gmail.com"] and an["parent_email"] == "mai@gmail.com"
     assert (an["parent_name"], an["parent_phonenumber"]) == ("Nguyễn Thị Mai", "0901234567")
-    assert db.collection("students2").document("binh").get().to_dict()["parent_id"] == "p9"  # đã liên kết: không đổi
+    assert db.collection("students").document("binh").get().to_dict()["parent_id"] == "p9"  # đã liên kết: không đổi
     assert "lan@gmail.com" not in conftest.AUTH_USERS

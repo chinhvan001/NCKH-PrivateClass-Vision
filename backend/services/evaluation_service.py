@@ -46,7 +46,7 @@ def student_scores(evaluations, class_data):
 class EvaluationService:
     @staticmethod
     def get_classes_overview():
-        classes = {doc.id: doc.to_dict() or {} for doc in db.collection("classes2").stream()}
+        classes = {doc.id: doc.to_dict() or {} for doc in db.collection("classes").stream()}
         session_class = {doc.id: (doc.to_dict() or {}).get("class_id") for doc in db.collection("sessions").stream()}
         by_class = {}
         for evaluation in edge_store.all_evaluations():
@@ -76,7 +76,7 @@ class EvaluationService:
     @staticmethod
     def get_class_details(class_id):
         """Báo cáo từng học sinh và từng tiết của lớp, None nếu không có lớp."""
-        class_doc = db.collection("classes2").document(class_id).get()
+        class_doc = db.collection("classes").document(class_id).get()
         if not class_doc.exists:
             return None
         data = class_doc.to_dict() or {}
@@ -90,7 +90,7 @@ class EvaluationService:
             if key.startswith("seat:"):
                 name = f"Ghế {key[5:]} (chưa xếp học sinh)"
             else:
-                student_doc = db.collection("students2").document(key).get(field_paths=["full_name"])
+                student_doc = db.collection("students").document(key).get(field_paths=["full_name"])
                 name = (student_doc.to_dict() or {}).get("full_name") if student_doc.exists else None
             students.append({
                 "student_id": key,

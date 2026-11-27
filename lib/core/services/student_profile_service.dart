@@ -106,7 +106,7 @@ class StudentProfileService {
       int? col;
       bool isStudying = true;
 
-      // Read seat position from seatmap in classes2 document
+      // Read seat position from seatmap in classes document
       if (classId.isNotEmpty) {
         final classDoc = await _firestore
             .collection(FirestoreConstants.classes)

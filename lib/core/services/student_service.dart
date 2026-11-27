@@ -8,7 +8,7 @@ class StudentService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
   static const int _whereInChunkSize = 30;
 
-  /// Đọc seatmap từ document lớp (classes2), lấy chi tiết học sinh từ students.
+  /// Đọc seatmap từ document lớp (classes), lấy chi tiết học sinh từ students.
   Stream<List<StudentModel>> getStudentsStream(String classId) {
     return _db
         .collection(FirestoreConstants.classes)

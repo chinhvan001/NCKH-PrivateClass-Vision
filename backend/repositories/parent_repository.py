@@ -40,7 +40,7 @@ class ParentRepository:
     @staticmethod
     def find_or_create_by_email(email, name="", phone_number=""):
         """ID hồ sơ phụ huynh của email: parents/{uid Firebase Auth}, tạo tài khoản và hồ sơ nếu chưa có, vì app phụ
-        huynh đọc parents/{uid} và tìm con theo students2.parent_id == uid. Hồ sơ cũ cùng email ở ID tự sinh (tạo
+        huynh đọc parents/{uid} và tìm con theo students.parent_id == uid. Hồ sơ cũ cùng email ở ID tự sinh (tạo
         trước khi web dùng uid) được chuyển sang parents/{uid}, kèm parent_id của học sinh.
         None khi email trống hoặc Firebase Auth lỗi."""
         email = clean_email(email)
@@ -70,8 +70,8 @@ class ParentRepository:
         data['updated_at'] = timestamp
         ref.set(data)
         for old_id, _ in old:  # xóa hồ sơ cũ sau cùng: lỗi giữa chừng thì lần sau chuyển tiếp
-            for student in db.collection('students2').where('parent_id', '==', old_id).stream():
-                db.collection('students2').document(student.id).update({'parent_id': uid})
+            for student in db.collection('students').where('parent_id', '==', old_id).stream():
+                db.collection('students').document(student.id).update({'parent_id': uid})
             db.collection('parents').document(old_id).delete()
         return uid
 

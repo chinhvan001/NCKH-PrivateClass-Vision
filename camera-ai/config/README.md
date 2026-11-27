@@ -22,7 +22,7 @@ The schema rejects unknown keys such as `camera`, `rtsp_url`, `student_id`, `nam
 
 ## Seat positions
 
-Firestore only knows how many rows and columns the class has (`row_count`, `column_count` on `classes2/{class_id}`). Where each seat appears in the image depends on how the camera is mounted, so an admin draws the seats on the web admin's camera page.
+Firestore only knows how many rows and columns the class has (`row_count`, `column_count` on `classes/{class_id}`). Where each seat appears in the image depends on how the camera is mounted, so an admin draws the seats on the web admin's camera page.
 
 When a session starts, the web admin copies the seats drawn for the camera's class (`seat_regions/{camera_id}`) into the session it gives the camera (`edge-data/camera_sessions/{camera_id}.json`), and refuses to start a lesson until they are drawn. A running session keeps those seats even if they are redrawn.
 

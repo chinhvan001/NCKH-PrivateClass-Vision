@@ -4,12 +4,13 @@ Chạy từ thư mục backend/:
     python -m jobs.migrate_schema           # chỉ in các thay đổi sẽ làm (mặc định)
     python -m jobs.migrate_schema --apply   # ghi thật; sao lưu trước: python -m jobs.backup_firestore
 
-Chạy lại bao nhiêu lần cũng được: dữ liệu đã đúng thì không còn thay đổi nào. Không xóa collection cũ (app
-Flutter vẫn đọc classes, students, enrollments, monitoring_sessions, classrooms) và không tự xóa dữ liệu cá nhân:
+Chạy lại bao nhiêu lần cũng được: dữ liệu đã đúng thì không còn thay đổi nào. Không xóa collection cũ
+(classes2, students2 trước khi đổi tên ngày 27/11/2026, enrollments, monitoring_sessions, classrooms) và không tự
+xóa dữ liệu cá nhân:
 những mục cần nhóm quyết định chỉ được liệt kê. Kết quả in ra chỉ có ID document và tên field, không có giá trị.
 
 Map ghế monitored_students rời document tiết sang session_seats/{tiết} (phụ huynh đọc document tiết, không được thấy
-bạn cùng lớp); có mặt và ghi chú của từng học sinh chép vào bản của phụ huynh students2/{hs}/reports/{tiết} với tiết
+bạn cùng lớp); có mặt và ghi chú của từng học sinh chép vào bản của phụ huynh students/{hs}/reports/{tiết} với tiết
 đã học hoặc ghế có ghi chú. class_attention_score (cả lớp) vẫn ở tiết (docs/database_erd.md trong camera-ai).
 """
 
@@ -30,7 +31,7 @@ from services.monitoring_service import (
 
 DELETE = firestore.DELETE_FIELD
 LEGACY_SESSION_FIELDS = ("aggregated_evaluation", "day_of_week")
-LEGACY_COLLECTIONS = ("classes", "students", "enrollments", "monitoring_sessions", "classrooms")
+LEGACY_COLLECTIONS = ("classes2", "students2", "enrollments", "monitoring_sessions", "classrooms")
 # Camera AI ghi Firestore trước khi chuyển sang edge-data/ (04/11): dữ liệu thử (điểm theo ghế, không tên), không ai
 # đọc nữa: xóa. session_results của camera AI có expire_at; bản job báo cáo ghi cho app thì không.
 STALE_EDGE_COLLECTIONS = ("edge_nodes", "session_evaluations", "session_windows")
@@ -70,8 +71,8 @@ def plan():
         if fix:
             change(f"cameras/{camera_id}: {', '.join(sorted(fix))}", lambda c=camera_id, f=fix: _update("cameras", c, f))
 
-    # Lớp của camera: camera_configs/{camera}.class_id -> classes2/{lớp}.camera_id
-    classes = documents("classes2")
+    # Lớp của camera: camera_configs/{camera}.class_id -> classes/{lớp}.camera_id
+    classes = documents("classes")
     for camera_id, config in documents("camera_configs").items():
         class_id = config.get("class_id")
         if class_id is None:
@@ -83,16 +84,16 @@ def plan():
         if linked != camera_id:
             classes[class_id]["camera_id"] = camera_id
             change(
-                f"classes2/{class_id}.camera_id = {camera_id}",
-                lambda c=class_id, v=camera_id: _update("classes2", c, {"camera_id": v}),
+                f"classes/{class_id}.camera_id = {camera_id}",
+                lambda c=class_id, v=camera_id: _update("classes", c, {"camera_id": v}),
             )
         change(f"camera_configs/{camera_id}: bỏ class_id", lambda c=camera_id: _update("camera_configs", c, {"class_id": DELETE}))
 
     for class_id, data in classes.items():
         if "seatmap" in data:  # field rác cạnh seat_map
-            change(f"classes2/{class_id}: bỏ seatmap", lambda c=class_id: _update("classes2", c, {"seatmap": DELETE}))
+            change(f"classes/{class_id}: bỏ seatmap", lambda c=class_id: _update("classes", c, {"seatmap": DELETE}))
         if not data.get("class_name") or not (data.get("row_count") and data.get("column_count")):
-            review.append(f"classes2/{class_id}: thiếu class_name hoặc row_count/column_count (sửa hoặc xóa lớp)")
+            review.append(f"classes/{class_id}: thiếu class_name hoặc row_count/column_count (sửa hoặc xóa lớp)")
 
     # Tiết: bỏ field cũ, ngày giờ dạng chuỗi như web ghi (giờ Việt Nam)
     sessions = documents("sessions")
@@ -133,8 +134,8 @@ def plan():
             if student_id not in members or not (held or str(entry.get("note") or "").strip()):
                 continue
             record = parent_record(session_id, session, entry)
-            change(f"students2/{student_id}/reports/{session_id}: có mặt, điểm, ghi chú từ map của tiết",
-                   lambda p=f"students2/{student_id}/reports", s=session_id, d=record: _merge(p, s, d))
+            change(f"students/{student_id}/reports/{session_id}: có mặt, điểm, ghi chú từ map của tiết",
+                   lambda p=f"students/{student_id}/reports", s=session_id, d=record: _merge(p, s, d))
         change(f"sessions/{session_id}: bỏ monitored_students (đã chuyển sang {SEATS})",
                lambda s=session_id: _update("sessions", s, {"monitored_students": DELETE}))
 
@@ -168,25 +169,25 @@ def plan():
             clean["email"] = parent.get("email") or parent["e-mail"]
             change(f"parents/{parent_id}: gộp e-mail vào email", lambda p=parent_id, d=clean: _set("parents", p, d))
 
-    for student_id, student in documents("students2").items():
+    for student_id, student in documents("students").items():
         fix = {}
         active = student.get("is_active")
         if isinstance(active, str) and active != "paused":  # 'paused': web lưu cho học sinh Tạm nghỉ
             if active.strip().lower() in ("true", "false"):
                 fix["is_active"] = active.strip().lower() == "true"
             else:
-                review.append(f"students2/{student_id}: is_active là chuỗi không rõ nghĩa")
+                review.append(f"students/{student_id}: is_active là chuỗi không rõ nghĩa")
         if isinstance(student.get("birthday"), datetime):  # web và file nhập ghi "YYYY-MM-DD"
             fix["birthday"] = student["birthday"].astimezone(SCHOOL_TZ).strftime("%Y-%m-%d")
         if student.get("parent_id") in PLACEHOLDER_IDS:  # chưa liên kết phụ huynh
             fix["parent_id"] = ""
         if fix:
-            change(f"students2/{student_id}: {', '.join(sorted(fix))}",
-                   lambda s=student_id, f=fix: _update("students2", s, f))
+            change(f"students/{student_id}: {', '.join(sorted(fix))}",
+                   lambda s=student_id, f=fix: _update("students", s, f))
     for name in LEGACY_COLLECTIONS:
         count = len(list(db.collection(name).select([]).stream()))
         if count:
-            review.append(f"{name}: {count} document cũ, giữ đến khi app Flutter thôi đọc")
+            review.append(f"{name}: {count} document cũ (nhóm quyết định giữ hay xóa)")
     for name in STALE_EDGE_COLLECTIONS:
         for doc_id in [doc.id for doc in db.collection(name).select([]).stream()]:
             change(f"{name}/{doc_id}: xóa (dữ liệu thử của camera AI)", lambda n=name, d=doc_id: _delete(n, d))

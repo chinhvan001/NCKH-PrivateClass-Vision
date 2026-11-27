@@ -1,4 +1,4 @@
-"""Báo cáo cho phụ huynh (UC03): students2/{student_id}/reports/{session_id}.
+"""Báo cáo cho phụ huynh (UC03): students/{student_id}/reports/{session_id}.
 
 Job jobs/parent_reports.py gọi build_pending_reports() định kỳ: tiết kết thúc mang reports_at = null (web và job ghi
 lúc kết thúc), job chỉ đọc các tiết đó, tạo báo cáo một lần khi camera AI đã chốt kết quả, rồi ghi reports_at và
@@ -86,7 +86,7 @@ def build_session_reports(session_id, force=False):
         return 0
 
     class_id = session.get("class_id")
-    class_doc = db.collection("classes2").document(class_id).get() if class_id else None
+    class_doc = db.collection("classes").document(class_id).get() if class_id else None
     class_data = (class_doc.to_dict() or {}) if class_doc and class_doc.exists else {}
     # Map ghế đọc trước khi chốt: chốt lại làm mới map theo sơ đồ lớp, mất điểm danh giáo viên đã lưu
     roster = monitoring_service.seats_of(session_id, session)
@@ -125,7 +125,7 @@ def build_session_reports(session_id, force=False):
         seat_status = live.get(seat, {}).get("status", "focused") if present else "absent"
         result_map[seat] = {"student_id": student_id, "status": seat_status}
         report = monitoring_service.parent_record(session_id, session, entry)
-        report_ref = db.collection("students2").document(student_id).collection("reports").document(session_id)
+        report_ref = db.collection("students").document(student_id).collection("reports").document(session_id)
         writes.append((report_ref, report))
         if score is None:
             continue  # chỉ có mặt và ghi chú, không có điểm
