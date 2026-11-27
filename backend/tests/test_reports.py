@@ -64,9 +64,9 @@ def finished_session(db, session_id, *, monitoring_status="completed", ended_ago
 
 @pytest.fixture
 def school(db):
-    db.document("classes2/c1").set({"class_name": "11B2", "row_count": 2, "column_count": 2, "seat_map": {}})
+    db.document("classes/c1").set({"class_name": "11B2", "row_count": 2, "column_count": 2, "seat_map": {}})
     for student_id, name in (("an", "Nguyễn Văn An"), ("binh", "Trần Thị Bình")):
-        db.document(f"students2/{student_id}").set({"full_name": name, "parent_id": f"parent-{student_id}"})
+        db.document(f"students/{student_id}").set({"full_name": name, "parent_id": f"parent-{student_id}"})
     return db
 
 
@@ -75,7 +75,7 @@ def test_the_job_writes_a_record_per_seated_student_with_scores_for_those_seen_o
     parent_reports.main([])
     assert "1 tiết (1 học sinh)" in capsys.readouterr().out
 
-    report = school.docs["students2/an/reports/s1"]
+    report = school.docs["students/an/reports/s1"]
     assert {key: report[key] for key in report if key not in ("created_at", "updated_at")} == {
         "session_id": "s1",
         "class_id": "c1",
@@ -94,7 +94,7 @@ def test_the_job_writes_a_record_per_seated_student_with_scores_for_those_seen_o
         "partial": False,
     }
     assert "seat_id" not in report and "binh" not in str(report)
-    binh = school.docs["students2/binh/reports/s1"]  # quan sát 40 s: không đủ để có điểm, phụ huynh thấy vắng
+    binh = school.docs["students/binh/reports/s1"]  # quan sát 40 s: không đủ để có điểm, phụ huynh thấy vắng
     assert (binh["is_present"], binh["attention_score"]) == (False, None) and "avg_concentration" not in binh
     session = school.docs["sessions/s1"]
     assert session["report_count"] == 1 and isinstance(session["reports_at"], datetime)
@@ -106,7 +106,7 @@ def test_the_job_writes_a_record_per_seated_student_with_scores_for_those_seen_o
     evaluations["S01"]["avg_concentration"] = 10
     edge_store.write_session_file("s1", "evaluations.json", evaluations)
     assert report_service.build_pending_reports() == {}  # đã có báo cáo: không tạo lại
-    assert school.docs["students2/an/reports/s1"]["avg_concentration"] == 90
+    assert school.docs["students/an/reports/s1"]["avg_concentration"] == 90
 
 
 def test_the_job_ends_sessions_left_running_30_minutes_past_their_timetable_end(school, capsys, edge_files):
@@ -141,13 +141,13 @@ def test_interrupted_sessions_are_marked_partial_and_unfinished_results_are_wait
     school.reads.clear()
     assert report_service.build_pending_reports() == {"cut": 1, "dead": 1, "old": 1, "nodata": 0}
     assert not any(doc.get("status") == "running" for doc in school.reads)  # chỉ đọc tiết còn chờ báo cáo
-    assert school.docs["students2/an/reports/cut"]["partial"] is True
-    assert school.docs["students2/an/reports/dead"]["partial"] is True
-    assert "students2/an/reports/waiting" not in school.docs
+    assert school.docs["students/an/reports/cut"]["partial"] is True
+    assert school.docs["students/an/reports/dead"]["partial"] is True
+    assert "students/an/reports/waiting" not in school.docs
     assert school.docs["sessions/waiting"]["reports_at"] is None  # còn chờ camera AI: lượt sau xét lại
 
     assert report_service.build_session_reports("waiting", force=True) == 1  # --session: không chờ nữa
-    assert school.docs["students2/an/reports/waiting"]["partial"] is True
+    assert school.docs["students/an/reports/waiting"]["partial"] is True
     school.document("sessions/live").set({"class_id": "c1", "status": "running"})
     assert report_service.build_session_reports("live", force=True) is None
 
@@ -160,7 +160,7 @@ def test_a_session_the_camera_ai_never_saw_marks_nobody_absent(school):
     school.document("session_seats/nodata").set({"monitored_students": roster})
     assert report_service.build_pending_reports() == {"nodata": 0}
     assert school.docs["session_seats/nodata"]["monitored_students"] == roster
-    assert "students2/an/reports/nodata" not in school.docs
+    assert "students/an/reports/nodata" not in school.docs
     assert "session_results/nodata" not in school.docs
     assert report_service.build_pending_reports() == {}  # đã xét: không quét lại mỗi lượt
 
@@ -177,16 +177,16 @@ def test_a_session_where_the_camera_ai_saw_nobody_long_enough_marks_nobody_absen
     })
     assert report_service.build_pending_reports() == {"short": 0}
     assert school.docs["session_seats/short"]["monitored_students"] == roster
-    assert "students2/an/reports/short" not in school.docs
+    assert "students/an/reports/short" not in school.docs
 
 
 def test_a_session_without_a_frozen_roster_uses_the_class_seat_map(school):
     finished_session(school, "s1")
     for seat in ("S01", "S02"):
         school.document(f"sessions/s1/monitored_students/{seat}").delete()
-    school.document("classes2/c1").update({"seat_map": {"S01": {"row": 1, "column": 1, "student_id": "binh"}}})
+    school.document("classes/c1").update({"seat_map": {"S01": {"row": 1, "column": 1, "student_id": "binh"}}})
     assert report_service.build_session_reports("s1") == 1
-    assert school.docs["students2/binh/reports/s1"]["avg_concentration"] == 90
+    assert school.docs["students/binh/reports/s1"]["avg_concentration"] == 90
     # Chốt sơ đồ dùng cho báo cáo, để tạo lại báo cáo sau này vẫn như cũ
     assert school.docs["sessions/s1/monitored_students/S01"] == {"student_id": "binh", "row": 1, "column": 1}
 
@@ -195,14 +195,14 @@ def test_a_student_the_teacher_wrote_into_the_seat_map_gets_no_record(school):
     """Giáo viên sửa được map ghế (Rules); student_ids và bản của phụ huynh chỉ theo bản chốt của backend, kể cả khi
     admin sửa ghi chú ghế đó trên web (Admin SDK không chịu Rules)."""
     finished_session(school, "s1")
-    school.document("students2/chi").set({"full_name": "Chi", "parent_id": "parent-chi"})
+    school.document("students/chi").set({"full_name": "Chi", "parent_id": "parent-chi"})
     school.document("session_seats/s1").set({"monitored_students": {"S03": {"student_id": "chi", "note": ""}}})
     assert report_service.build_session_reports("s1") == 1
     assert school.docs["session_seats/s1"]["student_ids"] == ["an", "binh"]
     seats = monitoring_service.seats_of("s1")
     seats["S03"]["note"] = "Sửa trên web"
     monitoring_service.save_seats("s1", school.docs["sessions/s1"], seats, changed=["S03"])
-    assert "students2/chi/reports/s1" not in school.docs
+    assert "students/chi/reports/s1" not in school.docs
     assert school.docs["session_seats/s1"]["student_ids"] == ["an", "binh"]
 
 
@@ -211,10 +211,10 @@ def test_a_session_without_a_frozen_roster_keeps_the_teacher_s_attendance(school
     finished_session(school, "s1", present_student=0)
     for seat in ("S01", "S02"):
         school.document(f"sessions/s1/monitored_students/{seat}").delete()
-    school.document("classes2/c1").update({"seat_map": {"S01": {"row": 1, "column": 1, "student_id": "an"}}})
+    school.document("classes/c1").update({"seat_map": {"S01": {"row": 1, "column": 1, "student_id": "an"}}})
     school.document("session_seats/s1").set({"monitored_students": {"S01": {"student_id": "an", "is_present": False, "note": "Ốm"}}})
     assert report_service.build_session_reports("s1") == 0  # vắng theo giáo viên: không có điểm
-    record = school.docs["students2/an/reports/s1"]
+    record = school.docs["students/an/reports/s1"]
     assert (record["is_present"], record["note"]) == (False, "Ốm") and "avg_concentration" not in record
     assert school.docs["session_seats/s1"]["monitored_students"]["S01"]["is_present"] is False
 

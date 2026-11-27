@@ -71,7 +71,7 @@ def edge(db, monkeypatch, edge_files):
 
 
 def test_admin_starts_and_ends_a_session_that_the_edge_node_monitors(client, db, admin, edge, edge_files):
-    db.document("classes2/CLASS-1").set({
+    db.document("classes/CLASS-1").set({
         "class_name": "11B2",
         "camera_id": "CAM-1",
         "row_count": 2,
@@ -81,8 +81,8 @@ def test_admin_starts_and_ends_a_session_that_the_edge_node_monitors(client, db,
             "S02": {"seat_id": "S02", "row": 1, "column": 2, "student_id": "binh", "status": "occupied"},
         },
     })
-    db.document("students2/an").set({"full_name": "Nguyễn Văn An"})
-    db.document("students2/binh").set({"full_name": "Trần Thị Bình"})
+    db.document("students/an").set({"full_name": "Nguyễn Văn An"})
+    db.document("students/binh").set({"full_name": "Trần Thị Bình"})
     db.document("sessions/s1").set({"class_id": "CLASS-1", "subject": "Toán", "status": "scheduled"})
     assert client.put("/api/admin/seat-regions/CAM-1", json=REGIONS, headers=admin).status_code == 200
 
@@ -135,9 +135,9 @@ def test_admin_starts_and_ends_a_session_that_the_edge_node_monitors(client, db,
 
     # Job báo cáo phụ huynh, rồi xóa tiết: không còn dữ liệu nào của tiết, kể cả do edge node ghi
     assert report_service.build_pending_reports() == {"s1": 2}
-    binh = db.docs["students2/binh/reports/s1"]
+    binh = db.docs["students/binh/reports/s1"]
     assert (binh["avg_concentration"], binh["level"], binh["partial"]) == (100, "good", False)
-    assert db.docs["students2/an/reports/s1"]["alerts"]["head_drop"] == 1
+    assert db.docs["students/an/reports/s1"]["alerts"]["head_drop"] == 1
     assert client.delete("/api/admin/schedules/s1", headers=admin).status_code == 200
     edge(1)
     assert [path for path in db.docs if "s1" in path.split("/")] == []
@@ -149,7 +149,7 @@ def test_admin_starts_and_ends_a_session_that_the_edge_node_monitors(client, db,
 
 
 def test_seat_regions_drawn_on_the_camera_page_decide_who_sits_where(client, db, admin, edge, edge_files):
-    db.document("classes2/CLASS-1").set({"class_name": "11B2", "camera_id": "CAM-1", "row_count": 2, "column_count": 2})
+    db.document("classes/CLASS-1").set({"class_name": "11B2", "camera_id": "CAM-1", "row_count": 2, "column_count": 2})
     db.document("sessions/s1").set({"class_id": "CLASS-1", "subject": "Toán", "status": "scheduled"})
     # Ảnh chụp 1280x960, gấp 4 khung hình 320x240 của camera. Ô S01 vẽ quanh Bình (x=230), S02 quanh An (x=90):
     # kết quả chỉ đúng khi edge node dùng ô vẽ trên web và co chúng về khung hình.
@@ -177,7 +177,7 @@ def test_camera_added_on_the_web_admin_gives_the_edge_node_everything_it_needs(
     """Như src/main.py: edge node của camera không có config riêng; camera, địa chỉ, tiết và ô ghế lấy từ web."""
     monkeypatch.setattr(monitoring_service, "utc_now", lambda: NOW)
     root = edge_files.root
-    db.document("classes2/CLASS-1").set({"class_name": "11B2", "row_count": 2, "column_count": 2})
+    db.document("classes/CLASS-1").set({"class_name": "11B2", "row_count": 2, "column_count": 2})
     db.document("sessions/s1").set({"class_id": "CLASS-1", "subject": "Toán", "status": "scheduled"})
     assert edge_main.list_cameras(root) == {}  # chưa có camera nào: camera AI chưa chạy edge node nào
 

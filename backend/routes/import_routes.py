@@ -264,7 +264,7 @@ def import_students():
         return _invalid(errors)
 
     existing = {}  # (họ tên, ngày sinh) -> [(id, đã liên kết phụ huynh chưa)]
-    for doc in db.collection("students2").select(["full_name", "birthday", "parent_id", "parent_email"]).stream():
+    for doc in db.collection("students").select(["full_name", "birthday", "parent_id", "parent_email"]).stream():
         data = doc.to_dict() or {}
         key = (normalize(data.get("full_name") or ""), date_text(data.get("birthday")) or "")
         linked = data.get("parent_id") not in (None, "", "null") or bool(data.get("parent_email"))

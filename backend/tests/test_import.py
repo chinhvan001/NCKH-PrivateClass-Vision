@@ -84,13 +84,13 @@ def test_import_needs_an_admin_and_an_xlsx_file_with_a_header_row(client, db, ad
     assert response.get_json()["message"] == "Không đọc được file Excel."
     no_header = upload(client, url, admin, [["Tên", "Lớp"], ["An", "12A1"]])
     assert "Không tìm thấy dòng tiêu đề" in no_header.get_json()["message"]
-    assert documents(db, "teachers") == documents(db, "students2") == {}
+    assert documents(db, "teachers") == documents(db, "students") == {}
 
 
 def test_students_are_added_with_their_class_and_known_students_skipped(client, db, admin):
-    db.document("classes2/c1").set({"class_name": "12A1"})
-    db.document("classes2/c2").set({"class_name": "12A2"})
-    db.document("students2/s1").set({"full_name": "Nguyễn Văn An", "birthday": "2008-03-15", "gender": "male"})
+    db.document("classes/c1").set({"class_name": "12A1"})
+    db.document("classes/c2").set({"class_name": "12A2"})
+    db.document("students/s1").set({"full_name": "Nguyễn Văn An", "birthday": "2008-03-15", "gender": "male"})
 
     response = upload(client, "/api/import/students", admin, [
         ["Họ và tên", "Ngày sinh", "Giới tính", "Lớp", "Họ tên phụ huynh", "SĐT phụ huynh"],
@@ -103,7 +103,7 @@ def test_students_are_added_with_their_class_and_known_students_skipped(client, 
     assert response.status_code == 200, body
     assert body["success_count"] == 2
     assert body["duplicates"] == ["nguyễn văn an (15/03/2008)"]
-    students = {student["full_name"]: (key, student) for key, student in documents(db, "students2").items()}
+    students = {student["full_name"]: (key, student) for key, student in documents(db, "students").items()}
     binh_id, binh = students["Trần Thị Bình"]
     assert binh["birthday"] == "2008-09-02" and binh["gender"] == "Nữ" and binh["is_active"] is True
     assert binh["parent_name"] == "Trần Văn Cường" and binh["parent_phonenumber"] == "0912345678"
@@ -114,7 +114,7 @@ def test_students_are_added_with_their_class_and_known_students_skipped(client, 
 
 def test_student_rows_need_a_real_date_and_a_single_known_class(client, db, admin):
     for class_id, name in [("c1", "12A1"), ("c9", "12A1"), ("c2", "12A2")]:
-        db.document(f"classes2/{class_id}").set({"class_name": name})
+        db.document(f"classes/{class_id}").set({"class_name": name})
 
     response = upload(client, "/api/import/students", admin, [
         ["Họ tên học sinh", "Ngày sinh", "Giới tính", "Lớp"],
@@ -130,12 +130,12 @@ def test_student_rows_need_a_real_date_and_a_single_known_class(client, db, admi
         'Dòng 4: giới tính "khác" phải là Nam hoặc Nữ.',
         'Dòng 4: có 2 lớp tên "12A1", hãy gán lớp trên web.',
     ]
-    assert documents(db, "students2") == {}
+    assert documents(db, "students") == {}
 
 
 def test_add_student_button_still_writes_the_student_and_class_member(client, db, admin):
     response = client.post("/api/v1/students", headers=admin, json={"full_name": "An", "class_id": "c1"})
 
     student_id = response.get_json()["id"]
-    assert documents(db, "students2")[student_id]["full_name"] == "An"
+    assert documents(db, "students")[student_id]["full_name"] == "An"
     assert [(m["student_id"], m["class_id"]) for m in documents(db, "class_members").values()] == [(student_id, "c1")]

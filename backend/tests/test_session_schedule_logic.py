@@ -25,7 +25,7 @@ from services import edge_store, monitoring_service, report_service
 def test_conflict_detection_same_period_and_shift(client, db, admin):
     """Kiểm tra chặn tạo session mới khi trùng ngày, trùng tiết và buổi học."""
     # Setup data
-    db.collection("classes2").document("class_10a").set({
+    db.collection("classes").document("class_10a").set({
         "class_name": "10A1",
         "room": "301",
         "row_count": 5,
@@ -71,7 +71,7 @@ def test_conflict_detection_same_period_and_shift(client, db, admin):
 
 def test_conflict_detection_time_overlap(client, db, admin):
     """Kiểm tra chặn tạo session khi khoảng thời gian start_time và end_time giao nhau."""
-    db.collection("classes2").document("class_10b").set({
+    db.collection("classes").document("class_10b").set({
         "class_name": "10B2",
         "room": "302",
         "row_count": 5,
@@ -120,7 +120,7 @@ def test_conflict_detection_time_overlap(client, db, admin):
 
 def test_ignore_cancelled_sessions(client, db, admin):
     """Kiểm tra bỏ qua session có trạng thái cancelled khi check trùng lịch."""
-    db.collection("classes2").document("class_10c").set({
+    db.collection("classes").document("class_10c").set({
         "class_name": "10C3",
         "room": "303",
         "row_count": 5,
@@ -160,7 +160,7 @@ def test_ignore_cancelled_sessions(client, db, admin):
 def test_seatmap_and_monitored_students_initialization(client, db, admin):
     """Kiểm tra gán sơ đồ chỗ ngồi và khởi tạo monitored_students theo class_id."""
     # Lớp có 2 hàng, 3 cột = 6 ghế S01..S06
-    db.collection("classes2").document("class_test_seats").set({
+    db.collection("classes").document("class_test_seats").set({
         "class_name": "12A_Test",
         "room": "Phòng 401",
         "camera_id": "CAM_401",
@@ -250,7 +250,7 @@ def test_session_end_preserves_teacher_data_and_calculates_scores(client, db, ad
     now = datetime(2026, 11, 29, 3, 0, tzinfo=timezone.utc)
     monkeypatch.setattr(monitoring_service, "utc_now", lambda: now)
     session_id = "s_end_test"
-    db.collection("classes2").document("c_end").set({
+    db.collection("classes").document("c_end").set({
         "class_name": "11B",
         "row_count": 2,
         "column_count": 3,
@@ -307,9 +307,9 @@ def test_session_end_preserves_teacher_data_and_calculates_scores(client, db, ad
     assert mon["S03"]["is_present"] is False
     assert mon["S03"]["note"] == "Nghỉ học có phép"
     assert mon["S03"]["attention_score"] is None
-    record = db.document(f"students2/student_03/reports/{session_id}").get().to_dict()
+    record = db.document(f"students/student_03/reports/{session_id}").get().to_dict()
     assert (record["is_present"], record["note"]) == (False, "Nghỉ học có phép") and "avg_concentration" not in record
-    assert db.document(f"students2/student_01/reports/{session_id}").get().to_dict()["note"] == "Em tích cực phát biểu"
+    assert db.document(f"students/student_01/reports/{session_id}").get().to_dict()["note"] == "Em tích cực phát biểu"
 
     # S04 (trống)
     assert mon["S04"]["student_id"] is None
@@ -322,13 +322,13 @@ def test_session_end_preserves_teacher_data_and_calculates_scores(client, db, ad
 
 def test_conflict_detection_teacher_busy(client, db, admin):
     """Kiểm tra chặn tạo session khi giáo viên đã có lịch dạy lớp khác cùng khung giờ."""
-    db.collection("classes2").document("c_1").set({
+    db.collection("classes").document("c_1").set({
         "class_name": "11A1",
         "room": "101",
         "row_count": 5,
         "column_count": 8,
     })
-    db.collection("classes2").document("c_2").set({
+    db.collection("classes").document("c_2").set({
         "class_name": "11A2",
         "room": "102",
         "row_count": 5,
@@ -369,13 +369,13 @@ def test_conflict_detection_teacher_busy(client, db, admin):
 
 def test_conflict_detection_room_busy(client, db, admin):
     """Kiểm tra chặn tạo session khi phòng học đã được xếp cho lớp khác cùng khung giờ."""
-    db.collection("classes2").document("c_room1").set({
+    db.collection("classes").document("c_room1").set({
         "class_name": "10A1",
         "room": "Lab 1",
         "row_count": 5,
         "column_count": 8,
     })
-    db.collection("classes2").document("c_room2").set({
+    db.collection("classes").document("c_room2").set({
         "class_name": "10A2",
         "room": "Lab 2",
         "row_count": 5,
@@ -422,8 +422,8 @@ def test_conflict_detection_room_busy(client, db, admin):
 
 def test_update_schedule_conflict_and_valid_flow(client, db, admin):
     """Kiểm tra luồng cập nhật lịch học (PUT): chặn khi đổi trùng và cho phép khi hợp lệ."""
-    db.collection("classes2").document("c_up1").set({"class_name": "12B1", "room": "201", "row_count": 5, "column_count": 8})
-    db.collection("classes2").document("c_up2").set({"class_name": "12B2", "room": "202", "row_count": 5, "column_count": 8})
+    db.collection("classes").document("c_up1").set({"class_name": "12B1", "room": "201", "row_count": 5, "column_count": 8})
+    db.collection("classes").document("c_up2").set({"class_name": "12B2", "room": "202", "row_count": 5, "column_count": 8})
     db.collection("teachers").document("t_up1").set({"name": "Thầy Toán 12", "email": "toan12@example.com"})
     db.collection("teachers").document("t_up2").set({"name": "Thầy Hóa 12", "email": "hoa12@example.com"})
 

@@ -49,7 +49,7 @@ URL = "/api/admin/cameras/Camera%20201"
 
 
 def test_rtsp_url_of_an_added_camera_lives_only_in_a_file_on_this_machine(client, db, admin, edge_files):
-    db.document("classes2/c1").set({"class_name": "11B2"})
+    db.document("classes/c1").set({"class_name": "11B2"})
     db.document("camera_configs/Camera 201").set({"source": SECRET_URL})  # camera từng thêm khi URL nằm trên Firestore
     db.document("cameras/p202").set({  # dữ liệu mẫu theo sơ đồ cũ, còn rtsp_url
         "camera_name": "Camera P202",
@@ -76,7 +76,7 @@ def test_rtsp_url_of_an_added_camera_lives_only_in_a_file_on_this_machine(client
         "192.168.1.103",
         "554",
     )
-    assert "rtsp_url" not in camera and db.docs["classes2/c1"]["camera_id"] == "Camera 201"
+    assert "rtsp_url" not in camera and db.docs["classes/c1"]["camera_id"] == "Camera 201"
 
     listed = client.get("/api/admin/cameras", headers=admin)
     assert listed.status_code == 200
@@ -89,7 +89,7 @@ def test_rtsp_url_of_an_added_camera_lives_only_in_a_file_on_this_machine(client
 
     assert client.delete(URL, headers=admin).status_code == 200
     assert edge_files.read(CONFIG) is None and "cameras/Camera 201" not in db.docs
-    assert "camera_id" not in db.docs["classes2/c1"]  # camera AI dừng edge node của camera trong 30 giây
+    assert "camera_id" not in db.docs["classes/c1"]  # camera AI dừng edge node của camera trong 30 giây
     assert client.delete(URL, headers=admin).status_code == 404
 
     for url in ("/api/admin/cameras/test-connection", "/api/admin/cameras/p201/configure"):
@@ -98,8 +98,8 @@ def test_rtsp_url_of_an_added_camera_lives_only_in_a_file_on_this_machine(client
 
 
 def test_camera_form_rejects_injected_urls_and_a_second_camera_per_name_class_or_room(client, db, admin, edge_files):
-    db.document("classes2/c1").set({"class_name": "11B2"})
-    db.document("classes2/c2").set({"class_name": "11B3"})
+    db.document("classes/c1").set({"class_name": "11B2"})
+    db.document("classes/c2").set({"class_name": "11B3"})
     for bad, status in (
         ({"ip_address": "evil@192.168.1.103"}, 400),  # chèn user:pass@ hay host khác vào URL
         ({"ip_address": "192.168.1.103/x"}, 400),
@@ -115,7 +115,7 @@ def test_camera_form_rejects_injected_urls_and_a_second_camera_per_name_class_or
     ):
         assert client.post("/api/admin/cameras", json={**CAMERA, **bad}, headers=admin).status_code == status, bad
     assert not any(path.startswith("cameras/") for path in db.docs) and edge_files.files() == []
-    assert "camera_id" not in db.docs["classes2/c1"]
+    assert "camera_id" not in db.docs["classes/c1"]
 
     assert client.post("/api/admin/cameras", json=CAMERA, headers=admin).status_code == 201
     for duplicate in (
@@ -128,7 +128,7 @@ def test_camera_form_rejects_injected_urls_and_a_second_camera_per_name_class_or
 
 def test_editing_a_camera_keeps_its_stream_path_and_account_unless_retyped_or_moved(client, db, admin, edge_files):
     for class_id, name in (("c1", "11B2"), ("c2", "11B3"), ("c3", "12A1")):
-        db.document(f"classes2/{class_id}").set({"class_name": name})
+        db.document(f"classes/{class_id}").set({"class_name": name})
     assert client.post("/api/admin/cameras", json=CAMERA, headers=admin).status_code == 201
     other = {**CAMERA, "room_name": "P202", "camera_name": "Camera 202", "class_id": "c3"}
     assert client.post("/api/admin/cameras", json=other, headers=admin).status_code == 201
@@ -141,7 +141,7 @@ def test_editing_a_camera_keeps_its_stream_path_and_account_unless_retyped_or_mo
     kept = "rtsp://admin:m%40t%3Akhau%2F%231@192.168.1.103:554/Streaming/Channels/101"
     assert edge_files.read(CONFIG)["source"] == kept
     # Lớp cũ bỏ camera, lớp mới nhận camera: mỗi camera theo dõi đúng một lớp
-    assert ("camera_id" not in db.docs["classes2/c1"], db.docs["classes2/c2"]["camera_id"]) == (True, "Camera 201")
+    assert ("camera_id" not in db.docs["classes/c1"], db.docs["classes/c2"]["camera_id"]) == (True, "Camera 201")
 
     # Đổi IP hoặc cổng mà để trống tài khoản: tài khoản đã lưu không được gửi tới máy khác
     for moved in ({"ip_address": "192.168.1.120"}, {"rtsp_port": "8554"}):
@@ -182,7 +182,7 @@ def test_editing_a_camera_keeps_its_stream_path_and_account_unless_retyped_or_mo
 
 
 def test_a_camera_saved_while_urls_were_on_firestore_moves_its_url_to_this_machine(client, db, admin, edge_files):
-    db.document("classes2/c1").set({"class_name": "11B2", "camera_id": "Camera 201"})
+    db.document("classes/c1").set({"class_name": "11B2", "camera_id": "Camera 201"})
     db.document("cameras/Camera 201").set({"camera_name": "Camera 201", "room_name": "P201", "angle_type": "top_down"})
     db.document("camera_configs/Camera 201").set({"source": SECRET_URL, "updated_by": "admin-1"})
 
@@ -196,7 +196,7 @@ def test_camera_snapshot_is_off_by_default_admin_only_and_never_during_a_session
     client, db, admin, monkeypatch, edge_files
 ):
     monkeypatch.delenv("CAMERA_SNAPSHOT", raising=False)
-    db.document("classes2/c1").set({"class_name": "11B2"})
+    db.document("classes/c1").set({"class_name": "11B2"})
     assert client.post("/api/admin/cameras", json=CAMERA, headers=admin).status_code == 201
     url = f"{URL}/snapshot"
     opened = []
@@ -227,7 +227,7 @@ def test_camera_snapshot_is_off_by_default_admin_only_and_never_during_a_session
 
 def test_camera_status_comes_from_the_edge_heartbeat(client, db, admin, edge_files):
     seat_map = {"S01": {"student_id": "hs-an-01"}}
-    db.document("classes2/c1").set({"class_name": "11B2", "camera_id": "Camera 201", "seat_map": seat_map})
+    db.document("classes/c1").set({"class_name": "11B2", "camera_id": "Camera 201", "seat_map": seat_map})
     for room in ("201", "202", "203"):
         db.document(f"cameras/Camera {room}").set({"room_name": f"P{room}", "camera_name": f"Camera {room}"})
     heartbeat(edge_files, "Camera 201", age_sec=5)
@@ -259,7 +259,7 @@ def test_classroom_routes_drop_rtsp_urls(client, db, admin):
 
 
 def test_admin_draws_seat_regions_for_a_camera(client, db, admin):
-    db.document("classes2/c1").set({"class_name": "11B2", "row_count": 2, "column_count": 3})
+    db.document("classes/c1").set({"class_name": "11B2", "row_count": 2, "column_count": 3})
     body = {
         "class_id": "c1",
         "image_width": 1280,

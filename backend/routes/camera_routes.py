@@ -13,7 +13,7 @@ camera_bp = Blueprint("camera_bp", __name__)
 
 # Camera theo sơ đồ đã chốt: cameras/{camera_id} giữ tên phòng, tên camera, IP, cổng, góc (để hiển thị); camera_id
 # là tên camera camera AI dùng, cũng là tên file heartbeat camera AI ghi 10 s/lần (tình trạng camera lấy từ đây).
-# Lớp camera theo dõi là classes2/{lớp}.camera_id. URL RTSP (kèm tài khoản, mật khẩu) không lên Firestore: nó nằm
+# Lớp camera theo dõi là classes/{lớp}.camera_id. URL RTSP (kèm tài khoản, mật khẩu) không lên Firestore: nó nằm
 # trong edge-data/cameras/{camera_id}.json trên máy chạy cả web và camera AI (services/edge_store.py); API không
 # bao giờ trả URL.
 CAMERAS = "cameras"
@@ -79,8 +79,8 @@ def error(message, status):
 
 
 def camera_class(camera_id):
-    """ID lớp có classes2.camera_id là camera này, hoặc None."""
-    for doc in db.collection("classes2").where("camera_id", "==", camera_id).limit(1).stream():
+    """ID lớp có classes.camera_id là camera này, hoặc None."""
+    for doc in db.collection("classes").where("camera_id", "==", camera_id).limit(1).stream():
         return doc.id
     return None
 
@@ -89,7 +89,7 @@ def class_problem(class_id, camera_id):
     """(lỗi, mã) nếu không gắn được lớp class_id cho camera này, hoặc None."""
     if not class_id or "/" in class_id:
         return "Chọn lớp mà camera theo dõi.", 400
-    doc = db.collection("classes2").document(class_id).get()
+    doc = db.collection("classes").document(class_id).get()
     if not doc.exists:
         return "Không tìm thấy lớp học.", 404
     linked = (doc.to_dict() or {}).get("camera_id")
@@ -101,7 +101,7 @@ def class_problem(class_id, camera_id):
 
 def link_class(camera_id, class_id):
     """Camera theo dõi đúng lớp class_id (None: không lớp nào): bỏ camera_id ở lớp cũ, ghi vào lớp mới."""
-    classes = db.collection("classes2")
+    classes = db.collection("classes")
     for doc in classes.where("camera_id", "==", camera_id).stream():
         if doc.id != class_id:
             classes.document(doc.id).update({"camera_id": firestore.DELETE_FIELD, "updated_at": server_timestamp()})
@@ -135,7 +135,7 @@ def build_camera_data(camera_id, data, edge, class_id=None, class_names=None):
         "ip_address": data.get("ip_address", ""),
         "rtsp_port": str(rtsp_port) if rtsp_port else "",
         "angle_type": data.get("angle_type") or "frontal",
-        # lớp có classes2.camera_id là camera này; URL RTSP không bao giờ trả về
+        # lớp có classes.camera_id là camera này; URL RTSP không bao giờ trả về
         "configured": class_id is not None,
         "class_id": class_id,
         "class_name": (class_names or {}).get(class_id, ""),
@@ -305,7 +305,7 @@ def get_cameras():
 
         heartbeats = edge_store.heartbeats()
         class_names, class_of_camera = {}, {}
-        for doc in db.collection("classes2").select(["class_name", "camera_id"]).stream():
+        for doc in db.collection("classes").select(["class_name", "camera_id"]).stream():
             data = doc.to_dict() or {}
             class_names[doc.id] = data.get("class_name", "")
             if data.get("camera_id"):

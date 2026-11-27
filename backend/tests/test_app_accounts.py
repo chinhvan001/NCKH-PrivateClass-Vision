@@ -1,6 +1,6 @@
 """Dữ liệu web ghi phải đúng dạng app giáo viên/phụ huynh (Flutter, lib/) đọc: tài khoản theo uid Firebase Auth,
 map ghế monitored_students ở session_seats kèm có mặt và điểm (app giáo viên), bản của từng học sinh ở
-students2/{hs}/reports (app phụ huynh), session_results cho màn điểm danh."""
+students/{hs}/reports (app phụ huynh), session_results cho màn điểm danh."""
 
 from datetime import datetime, timezone
 
@@ -22,9 +22,9 @@ def test_web_created_teacher_gets_the_firebase_uid_as_document_id(client, db, ad
 def test_parent_email_links_a_parent_account_to_the_student(client, db, admin):
     student = {"full_name": "An", "parent_name": "Mai", "parent_email": "Mai@Gmail.com", "parent_phonenumber": "0901"}
     created = client.post("/api/v1/students", headers=admin, json=student)
-    student = db.document(f"students2/{created.get_json()['id']}").get().to_dict()
+    student = db.document(f"students/{created.get_json()['id']}").get().to_dict()
     uid = conftest.AUTH_USERS["mai@gmail.com"]
-    assert student["parent_id"] == uid  # app phụ huynh: students2 where parent_id == uid
+    assert student["parent_id"] == uid  # app phụ huynh: students where parent_id == uid
     parent = db.document(f"parents/{uid}").get().to_dict()
     assert parent.items() >= {"name": "Mai", "email": "mai@gmail.com", "phone_number": "0901", "is_active": True}.items()
 
@@ -54,9 +54,9 @@ def test_parent_page_needs_admin_and_keeps_parents_at_their_app_uid(client, db, 
 
 def test_link_accounts_job_moves_old_teachers_and_links_parents(db):
     db.document("teachers/old-id").set({"name": "Cô Lan", "email": "lan@example.com", "uid": None})
-    db.document("classes2/c1").set({"class_name": "11A1", "teacher_id": "old-id"})
+    db.document("classes/c1").set({"class_name": "11A1", "teacher_id": "old-id"})
     db.document("sessions/s1").set({"class_id": "c1", "teacher_id": "old-id", "status": "scheduled"})
-    db.document("students2/st1").set({"full_name": "An", "parent_email": "ph@example.com"})
+    db.document("students/st1").set({"full_name": "An", "parent_email": "ph@example.com"})
     assert len(link_accounts.plan()) == 2
     link_accounts.main([])
     assert conftest.AUTH_USERS == {}  # chạy thử không tạo tài khoản Firebase Auth
@@ -64,9 +64,9 @@ def test_link_accounts_job_moves_old_teachers_and_links_parents(db):
     uid = conftest.AUTH_USERS["lan@example.com"]
     assert db.document(f"teachers/{uid}").get().to_dict()["uid"] == uid
     assert not db.document("teachers/old-id").get().exists
-    assert db.document("classes2/c1").get().to_dict()["teacher_id"] == uid
+    assert db.document("classes/c1").get().to_dict()["teacher_id"] == uid
     assert db.document("sessions/s1").get().to_dict()["teacher_id"] == uid
-    assert db.document("students2/st1").get().to_dict()["parent_id"] == conftest.AUTH_USERS["ph@example.com"]
+    assert db.document("students/st1").get().to_dict()["parent_id"] == conftest.AUTH_USERS["ph@example.com"]
     assert link_accounts.plan() == []
 
 
@@ -90,14 +90,14 @@ def test_link_accounts_job_never_merges_two_teachers_who_share_an_email(db, caps
 def test_link_accounts_job_moves_parents_left_at_auto_ids(db):
     """Phụ huynh web tạo ở ID tự sinh, học sinh chỉ có parent_id đó (không có parent_email): app không tìm thấy."""
     db.document("parents/auto1").set({"name": "Mai", "email": "mai@gmail.com", "phone_number": "0901", "is_active": True})
-    db.document("students2/an").set({"full_name": "An", "parent_id": "auto1"})
+    db.document("students/an").set({"full_name": "An", "parent_id": "auto1"})
     assert len(link_accounts.plan()) == 1
     assert conftest.AUTH_USERS == {}  # chạy thử chỉ tra cứu Firebase Auth
     link_accounts.main(["--apply"])
     uid = conftest.AUTH_USERS["mai@gmail.com"]
     assert db.document(f"parents/{uid}").get().to_dict()["phone_number"] == "0901"
     assert not db.document("parents/auto1").get().exists
-    assert db.document("students2/an").get().to_dict()["parent_id"] == uid
+    assert db.document("students/an").get().to_dict()["parent_id"] == uid
     assert link_accounts.plan() == []
 
 
@@ -105,7 +105,7 @@ def test_seat_map_and_parent_records_carry_attendance_and_scores_for_the_app(cli
     from services import monitoring_service
 
     monkeypatch.setattr(monitoring_service, "utc_now", lambda: NOW)
-    db.document("classes2/c1").set({
+    db.document("classes/c1").set({
         "class_name": "11A1",
         "row_count": 1,
         "column_count": 2,
@@ -114,8 +114,8 @@ def test_seat_map_and_parent_records_carry_attendance_and_scores_for_the_app(cli
             "S02": {"seat_id": "S02", "row": 1, "column": 2, "student_id": "binh", "status": "occupied"},
         },
     })
-    db.document("students2/an").set({"full_name": "An"})
-    db.document("students2/binh").set({"full_name": "Bình"})
+    db.document("students/an").set({"full_name": "An"})
+    db.document("students/binh").set({"full_name": "Bình"})
     db.document("sessions/s1").set({"class_id": "c1", "subject": "Toán", "status": "scheduled", "session_date": "2026-11-10", "end_time": "07:45"})
     assert client.put("/api/admin/schedules/s1/status", json={"status": "running", "force": True}, headers=admin).status_code == 200
     roster = db.document("session_seats/s1").get().to_dict()["monitored_students"]
@@ -138,8 +138,8 @@ def test_seat_map_and_parent_records_carry_attendance_and_scores_for_the_app(cli
     assert seats["S02"]["is_present"] is False
     session = db.document("sessions/s1").get().to_dict()
     assert (session["report_count"], session["present_student"]) == (1, 1) and "monitored_students" not in session
-    an = db.document("students2/an/reports/s1").get().to_dict()
-    binh = db.document("students2/binh/reports/s1").get().to_dict()  # vắng: có mặt và ghi chú, không có điểm
+    an = db.document("students/an/reports/s1").get().to_dict()
+    binh = db.document("students/binh/reports/s1").get().to_dict()  # vắng: có mặt và ghi chú, không có điểm
     assert (an["is_present"], an["attention_score"], an["avg_concentration"], an["class_id"]) == (True, 40, 40, "c1")
     assert (binh["is_present"], binh["attention_score"], binh["note"]) == (False, None, "") and "avg_concentration" not in binh
     assert not {"seat_id", "student_id", "row", "column"} & (set(an) | set(binh))  # không lộ ghế hay mã học sinh khác
@@ -159,11 +159,11 @@ def test_admin_seats_a_class_student_from_the_class_page(client, db, admin):
 
     assert client.put(f"/api/admin/classes/{class_id}/seats/S01", headers=admin, json={"student_id": student_id}).status_code == 200
     assert client.put(f"/api/admin/classes/{class_id}/seats/S02", headers=admin, json={"student_id": student_id}).status_code == 200
-    seat_map = db.document(f"classes2/{class_id}").get().to_dict()["seat_map"]
+    seat_map = db.document(f"classes/{class_id}").get().to_dict()["seat_map"]
     assert (seat_map["S01"]["student_id"], seat_map["S01"]["status"]) == (None, "empty")
     assert (seat_map["S02"]["student_id"], seat_map["S02"]["status"]) == (student_id, "occupied")
     assert client.put(f"/api/admin/classes/{class_id}/seats/S02", headers=admin, json={"student_id": None}).status_code == 200
-    assert db.document(f"classes2/{class_id}").get().to_dict()["seat_map"]["S02"]["student_id"] is None
+    assert db.document(f"classes/{class_id}").get().to_dict()["seat_map"]["S02"]["student_id"] is None
 
 
 def test_deleting_a_teacher_keeps_an_account_that_is_also_a_parent(client, db, admin):

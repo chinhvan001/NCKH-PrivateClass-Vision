@@ -121,7 +121,7 @@ class SessionService:
         selected_days = sorted(day_configs) or [start_date.weekday() + 1]
         default_shift = data.get("session_type") or data.get("morning_or_afternoon") or "morning"
 
-        class_data = db.collection("classes2").document(class_id).get().to_dict() or {}
+        class_data = db.collection("classes").document(class_id).get().to_dict() or {}
         # App phụ huynh/giáo viên xem lịch theo map monitored_students: ghi sơ đồ hiện tại, chốt lại lúc tiết bắt đầu
         roster = monitoring_service.roster_map(class_data)
         room = str(data.get("room") or class_data.get("room") or "").strip()
