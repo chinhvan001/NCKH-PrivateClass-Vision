@@ -3,8 +3,26 @@ import { AlertTriangle, Ban, Camera, Pause, Play, RefreshCw, Square, Trash2, X }
 
 import { getAuthHeaders } from "../../../utils/AuthSession";
 
-// Edge node camera-ai ghi kết quả 10 giây/lần (camera-ai/docs/web_admin_integration.md).
-const POLL_MS = 10000;
+// Camera AI ghi kết quả và heartbeat 30 giây/lần, cảnh báo ghi ngay (camera-ai/src/pipeline/edge_runtime.py).
+const EDGE_WRITE_MS = 30000;
+const POLL_SLACK_MS = 2000; // hỏi sau lần ghi kế tiếp một chút: camera AI ghi trễ vài trăm ms
+
+// Lần hỏi kế tiếp: ngay sau lần ghi kế tiếp của camera AI (captured_at + 30 s), không biết thì 30 s nữa. Kết quả hiện
+// ra chậm nhất khoảng 32 s sau khi camera AI ghi, với một lượt gọi mỗi lần ghi.
+const nextPollDelay = (result) => {
+  const wait = Date.parse(result?.captured_at) + EDGE_WRITE_MS + POLL_SLACK_MS - Date.now();
+  return wait > 0 && wait <= EDGE_WRITE_MS + POLL_SLACK_MS ? wait : EDGE_WRITE_MS;
+};
+
+// Dữ liệu còn đổi: tiết chưa kết thúc (camera AI có thể vừa online, đang giám sát), hoặc vừa kết thúc mà camera AI
+// chưa chốt kết quả. Tiết đã chốt hoặc đã hủy: chỉ tải lại khi bấm Làm mới.
+const isChanging = (live) => {
+  const status = live?.session?.status;
+  return (
+    ["scheduled", "running", "paused"].includes(status) ||
+    (status === "completed" && live?.result?.monitoring_status === "running")
+  );
+};
 
 const SESSION_STATUS = {
   scheduled: { label: "Đã lên lịch", tone: "gray" },
@@ -82,7 +100,11 @@ export default function SessionMonitorModal({ session, className, teacherName, o
 
   useEffect(() => {
     let cancelled = false;
+    let polling = true;
+    let timer;
     const load = async () => {
+      clearTimeout(timer);
+      if (document.hidden) return; // tab ẩn: không hỏi, tải lại khi quay lại tab
       const { ok, result } = await api(`/api/admin/schedules/${session.id}/monitoring`);
       if (cancelled) return;
       if (ok) {
@@ -91,12 +113,20 @@ export default function SessionMonitorModal({ session, className, teacherName, o
       } else {
         setError(result.message || "Không tải được dữ liệu giám sát.");
       }
+      polling = !ok || isChanging(result.data); // lỗi mạng/backend: thử lại sau 30 s
+      if (!polling) return;
+      clearTimeout(timer);
+      timer = setTimeout(load, ok ? nextPollDelay(result.data.result) : EDGE_WRITE_MS);
+    };
+    const onVisibilityChange = () => {
+      if (!document.hidden && polling) load();
     };
     load();
-    const timer = setInterval(load, POLL_MS);
+    document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       cancelled = true;
-      clearInterval(timer);
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [session.id, version]);
 
