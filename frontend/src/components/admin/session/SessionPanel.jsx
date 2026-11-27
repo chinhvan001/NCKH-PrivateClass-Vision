@@ -4,6 +4,7 @@ import {
   Plus, Eye, Edit, Trash2, X, CheckCircle, AlertCircle 
 } from 'lucide-react';
 import { getAuth, onAuthStateChanged } from 'firebase/auth';
+import VietnameseDateInput from '../../common/VietnameseDateInput';
 
 export default function SessionDetailPanel() {
   const [sessions, setSessions] = useState([]);
@@ -700,7 +701,12 @@ export default function SessionDetailPanel() {
 
                 <div className="session-form-group">
                   <label>Ngày bắt đầu (Buổi đầu tiên) *</label>
-                  <input type="date" required className="session-form-control" value={formData.session_date} onChange={(e) => setFormData(prev => ({ ...prev, session_date: e.target.value }))} />
+                  <VietnameseDateInput
+                    value={formData.session_date}
+                    onChange={(val) => setFormData(prev => ({ ...prev, session_date: val }))}
+                    minYear={2024}
+                    maxYear={2032}
+                  />
                 </div>
 
                 <div style={{ background: '#f8fafc', padding: '14px', borderRadius: '10px', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '12px' }}>

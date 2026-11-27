@@ -135,7 +135,7 @@ def check_start(session_id, session, force=False):
         # ponytail: không khóa giao dịch, 2 admin bấm cùng lúc vẫn lọt; edge node khi đó chọn tiết có id nhỏ nhất
         if doc.id != session_id and (doc.to_dict() or {}).get("status") in LIVE_STATUSES:
             return {}, "class_busy"
-    class_doc = db.collection("classes2").document(class_id).get()
+    class_doc = db.collection("classes").document(class_id).get()
     class_data = (class_doc.to_dict() or {}) if class_doc.exists else {}
     if grid_size(class_data) is None:
         return class_data, "no_seat_plan"
@@ -210,7 +210,7 @@ def seat_plan(session_id):
         return None
     session = session_doc.to_dict() or {}
     class_id = session.get("class_id")
-    class_doc = db.collection("classes2").document(class_id).get() if class_id else None
+    class_doc = db.collection("classes").document(class_id).get() if class_id else None
     class_data = (class_doc.to_dict() or {}) if class_doc and class_doc.exists else {}
     size = grid_size(class_data)
     if size is None:
@@ -219,7 +219,7 @@ def seat_plan(session_id):
     seats = roster(session_id, class_data)
     names = {}
     for student_id in set(seats.values()):
-        doc = db.collection("students2").document(student_id).get(field_paths=["full_name"])
+        doc = db.collection("students").document(student_id).get(field_paths=["full_name"])
         names[student_id] = (doc.to_dict() or {}).get("full_name", "") if doc.exists else ""
     plan = []
     for row in range(1, rows + 1):
@@ -262,7 +262,7 @@ def delete_session(session_id):
         collection = db.collection(name)
         writes += [(collection.document(doc.id), None) for doc in collection.where("session_id", "==", session_id).stream()]
     writes += [
-        (db.collection("students2").document(student_id).collection("reports").document(session_id), None)
+        (db.collection("students").document(student_id).collection("reports").document(session_id), None)
         for student_id in students
     ]
     # session_rosters: bản chốt ghế kiểu cũ (trước monitored_students), xóa nếu còn
@@ -279,7 +279,7 @@ def clean_seat_regions(data):
     tiết (camera-ai/src/config/class_layout.py). seats: {seat_id: [x1, y1, x2, y2]} theo pixel của ảnh.
     Trả (document để lưu, None) hoặc (None, thông báo lỗi)."""
     class_id = data.get("class_id")
-    class_doc = db.collection("classes2").document(class_id).get() if isinstance(class_id, str) and class_id else None
+    class_doc = db.collection("classes").document(class_id).get() if isinstance(class_id, str) and class_id else None
     size = grid_size(class_doc.to_dict() or {}) if class_doc is not None and class_doc.exists else None
     if size is None:
         return None, START_PROBLEMS["no_seat_plan"]

@@ -56,9 +56,9 @@ def finished_session(db, session_id, *, monitoring_status="completed", ended_ago
 
 @pytest.fixture
 def school(db):
-    db.document("classes2/c1").set({"class_name": "11B2", "row_count": 2, "column_count": 2, "seat_map": {}})
+    db.document("classes/c1").set({"class_name": "11B2", "row_count": 2, "column_count": 2, "seat_map": {}})
     for student_id, name in (("an", "Nguyễn Văn An"), ("binh", "Trần Thị Bình")):
-        db.document(f"students2/{student_id}").set({"full_name": name, "parent_id": f"parent-{student_id}"})
+        db.document(f"students/{student_id}").set({"full_name": name, "parent_id": f"parent-{student_id}"})
     return db
 
 
@@ -67,7 +67,7 @@ def test_the_job_writes_one_report_per_student_with_data_and_only_once(school, c
     parent_reports.main([])
     assert "1 tiết (1 học sinh)" in capsys.readouterr().out
 
-    report = school.docs["students2/an/reports/s1"]
+    report = school.docs["students/an/reports/s1"]
     assert {key: report[key] for key in report if key != "created_at"} == {
         "session_id": "s1",
         "class_id": "c1",
@@ -83,14 +83,14 @@ def test_the_job_writes_one_report_per_student_with_data_and_only_once(school, c
         "partial": False,
     }
     assert "seat_id" not in report and "binh" not in str(report)
-    assert "students2/binh/reports/s1" not in school.docs  # quan sát 40 s: không đủ để báo cáo
+    assert "students/binh/reports/s1" not in school.docs  # quan sát 40 s: không đủ để báo cáo
     session = school.docs["sessions/s1"]
     assert session["report_count"] == 1 and isinstance(session["reports_at"], datetime)
     assert school.docs["sessions/s1/monitored_students/S02"]["student_id"] == "binh"
 
     school.document("session_evaluations/s1_S01").update({"avg_concentration": 10})
     assert report_service.build_pending_reports() == {}  # đã có báo cáo: không tạo lại
-    assert school.docs["students2/an/reports/s1"]["avg_concentration"] == 90
+    assert school.docs["students/an/reports/s1"]["avg_concentration"] == 90
 
 
 def test_the_job_ends_sessions_left_running_30_minutes_past_their_timetable_end(school, capsys):
@@ -119,13 +119,13 @@ def test_interrupted_sessions_are_marked_partial_and_unfinished_results_are_wait
     finished_session(school, "nodata", monitoring_status=None)
 
     assert report_service.build_pending_reports() == {"cut": 1, "dead": 1, "nodata": 0}
-    assert school.docs["students2/an/reports/cut"]["partial"] is True
-    assert school.docs["students2/an/reports/dead"]["partial"] is True
-    assert "students2/an/reports/waiting" not in school.docs
+    assert school.docs["students/an/reports/cut"]["partial"] is True
+    assert school.docs["students/an/reports/dead"]["partial"] is True
+    assert "students/an/reports/waiting" not in school.docs
     assert "reports_at" not in school.docs["sessions/waiting"]
 
     assert report_service.build_session_reports("waiting", force=True) == 1  # --session: không chờ nữa
-    assert school.docs["students2/an/reports/waiting"]["partial"] is True
+    assert school.docs["students/an/reports/waiting"]["partial"] is True
     school.document("sessions/live").set({"class_id": "c1", "status": "running"})
     assert report_service.build_session_reports("live", force=True) is None
 
@@ -134,9 +134,9 @@ def test_a_session_without_a_frozen_roster_uses_the_class_seat_map(school):
     finished_session(school, "s1")
     for seat in ("S01", "S02"):
         school.document(f"sessions/s1/monitored_students/{seat}").delete()
-    school.document("classes2/c1").update({"seat_map": {"S01": {"row": 1, "column": 1, "student_id": "binh"}}})
+    school.document("classes/c1").update({"seat_map": {"S01": {"row": 1, "column": 1, "student_id": "binh"}}})
     assert report_service.build_session_reports("s1") == 1
-    assert school.docs["students2/binh/reports/s1"]["avg_concentration"] == 90
+    assert school.docs["students/binh/reports/s1"]["avg_concentration"] == 90
     # Chốt sơ đồ dùng cho báo cáo, để tạo lại báo cáo sau này vẫn như cũ
     assert school.docs["sessions/s1/monitored_students/S01"] == {"student_id": "binh", "row": 1, "column": 1}
 

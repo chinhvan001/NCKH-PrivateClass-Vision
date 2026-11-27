@@ -7,7 +7,7 @@ class StudentRepository:
     @staticmethod
     def get_all_students(filters=None):
         try:
-            ref = db.collection('students2')
+            ref = db.collection('students')
             docs = ref.stream()
             students = []
             for doc in docs:
@@ -23,7 +23,7 @@ class StudentRepository:
     def get_all_classes():
         try:
             classes = []
-            for col in ['classes2', 'classes', 'classrooms']:
+            for col in ['classes', 'classrooms']:
                 docs = db.collection(col).stream()
                 for d in docs:
                     c_data = d.to_dict() or {}
@@ -39,7 +39,7 @@ class StudentRepository:
 
     @staticmethod
     def get_student_by_id(student_id):
-        doc = db.collection('students2').document(student_id).get()
+        doc = db.collection('students').document(student_id).get()
         if not doc.exists:
             return None
         data = doc.to_dict()
@@ -51,7 +51,7 @@ class StudentRepository:
             session_notes = ReportRepository.get_notes_for_student(student_id)
             
             # 2. Lấy thêm ghi chú từ subcollection student_note (nếu có để bảo toàn dữ liệu cũ)
-            notes_ref = db.collection('students2').document(student_id).collection('student_note').stream()
+            notes_ref = db.collection('students').document(student_id).collection('student_note').stream()
             legacy_notes = []
             for n in notes_ref:
                 n_data = n.to_dict() or {}
@@ -76,27 +76,39 @@ class StudentRepository:
         timestamp = firestore.SERVER_TIMESTAMP
         class_id = student_data.pop('class_id', None)
 
-        # 1. Bổ sung và chuẩn hóa trường email của học sinh (e-mail)
-        student_email = (
+        # 1 & 2. Gmail trong hồ sơ học sinh chính là Gmail của Phụ huynh (parent_email)
+        legacy_email = (
             student_data.pop('e-mail', None)
             or student_data.pop('email', None)
             or student_data.pop('student_email', None)
             or ""
         )
-        student_data['e-mail'] = str(student_email).strip() if student_email and str(student_email).strip() not in ['nan', 'None'] else ""
-
-        # 2. Logic tự động xử lý tài khoản Phụ huynh (parent_id) và Email Phụ huynh
-        parent_email = (
+        parent_email_raw = (
             student_data.pop('parent_email', None)
             or student_data.pop('parentEmail', None)
             or student_data.pop('parent_mail', None)
+            or legacy_email
             or ""
         )
+        clean_parent_email = (
+            str(parent_email_raw).strip().lower()
+            if parent_email_raw and str(parent_email_raw).strip().lower() not in ['nan', 'none', 'null', '']
+            else ""
+        )
+        student_data['parent_email'] = clean_parent_email
+        student_data['e-mail'] = clean_parent_email
+
         parent_name = student_data.get('parent_name', '')
         parent_phone = student_data.get('parent_phonenumber') or student_data.get('phone_number') or ""
 
-        if parent_email and str(parent_email).strip() not in ['nan', 'None', '']:
-            resolved_parent_id = ParentRepository.find_or_create_by_email(str(parent_email).strip(), parent_name, parent_phone)
+        if clean_parent_email:
+            ensure_res = ParentRepository.ensure_parent_account_by_email(
+                email=clean_parent_email,
+                name=parent_name,
+                phone_number=parent_phone,
+                send_email=True,
+            )
+            resolved_parent_id = ensure_res.get('parent_id')
             if resolved_parent_id:
                 student_data['parent_id'] = resolved_parent_id
 
@@ -129,7 +141,7 @@ class StudentRepository:
         student_data['created_at'] = timestamp
         student_data['updated_at'] = timestamp
 
-        ref = db.collection('students2').document()
+        ref = db.collection('students').document()
         ref.set(student_data)
         student_id = ref.id
 
@@ -157,9 +169,30 @@ class StudentRepository:
             elif status_val == "Đã thôi học":
                 student_data['is_active'] = False
 
+        # Nếu cập nhật parent_email -> lưu parent_email & tự động gắn parent_id (quét hoặc cấp mới tài khoản phụ huynh)
+        if 'parent_email' in student_data or 'parentEmail' in student_data:
+            raw_pe = student_data.pop('parentEmail', None)
+            if 'parent_email' in student_data:
+                raw_pe = student_data.get('parent_email')
+            clean_pe = (
+                str(raw_pe).strip().lower()
+                if raw_pe and str(raw_pe).strip().lower() not in ['nan', 'none', 'null', '']
+                else ""
+            )
+            student_data['parent_email'] = clean_pe
+            if clean_pe:
+                ensure_res = ParentRepository.ensure_parent_account_by_email(
+                    email=clean_pe,
+                    name=student_data.get('parent_name', ''),
+                    phone_number=student_data.get('parent_phonenumber', ''),
+                    send_email=True,
+                )
+                if ensure_res.get('parent_id'):
+                    student_data['parent_id'] = ensure_res['parent_id']
+
         student_data['updated_at'] = timestamp
         
-        doc_ref = db.collection('students2').document(student_id)
+        doc_ref = db.collection('students').document(student_id)
         if not doc_ref.get().exists:
             return False
             
@@ -187,7 +220,7 @@ class StudentRepository:
 
     @staticmethod
     def delete_student(student_id, soft_delete=True):
-        doc_ref = db.collection('students2').document(student_id)
+        doc_ref = db.collection('students').document(student_id)
         if not doc_ref.get().exists:
             return False
         if soft_delete:
@@ -200,10 +233,46 @@ class StudentRepository:
         return True
 
     @staticmethod
+    def get_student_class_map():
+        """
+        Tải 1 lần duy nhất bảng classes và class_members để ánh xạ student_id -> (class_id, class_name),
+        loại bỏ hoàn toàn lỗi truy vấn N+1 khi tải danh sách học sinh.
+        """
+        student_map = {}
+        class_names = {}
+        try:
+            for col in ['classes', 'classrooms']:
+                docs = list(db.collection(col).stream())
+                for d in docs:
+                    c_data = d.to_dict() or {}
+                    c_name = c_data.get('name') or c_data.get('class_name') or 'Chưa rõ'
+                    class_names[d.id] = c_name
+                    seat_map = c_data.get('seat_map') or c_data.get('seatmap') or {}
+                    if isinstance(seat_map, dict):
+                        for seat_val in seat_map.values():
+                            if isinstance(seat_val, dict) and seat_val.get('student_id'):
+                                student_map[seat_val['student_id']] = (d.id, c_name)
+                if docs:
+                    break
+
+            for m in db.collection('class_members').stream():
+                m_data = m.to_dict() or {}
+                if m_data.get('status') == 'active':
+                    sid = m_data.get('student_id')
+                    cid = m_data.get('class_id')
+                    if sid and cid and sid not in student_map:
+                        student_map[sid] = (cid, class_names.get(cid, 'Chưa rõ'))
+        except Exception as e:
+            print(f"Error building student class map: {e}")
+
+        classes_list = [{"id": cid, "name": cname} for cid, cname in class_names.items()]
+        return student_map, classes_list
+
+    @staticmethod
     def get_current_class_id_and_name(student_id):
         """Hàm này đã được tối ưu hóa sẵn, bạn có thể truyền thêm map dữ liệu vào nếu muốn quét hàng loạt"""
         try:
-            for col in ['classes2', 'classes', 'classrooms']:
+            for col in ['classes', 'classrooms']:
                 docs = db.collection(col).stream()
                 for d in docs:
                     c_data = d.to_dict() or {}
@@ -220,7 +289,7 @@ class StudentRepository:
                 if m_data.get('status') == 'active':
                     class_id = m_data.get('class_id')
                     if class_id:
-                        class_doc = db.collection('classes2').document(class_id).get()
+                        class_doc = db.collection('classes').document(class_id).get()
                         if class_doc.exists:
                             c_data = class_doc.to_dict()
                             return class_id, c_data.get('name') or c_data.get('class_name', 'Chưa rõ')

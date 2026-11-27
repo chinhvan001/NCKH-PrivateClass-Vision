@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
 import Icon from "../common/Icon";
+import VietnameseDateInput from "../common/VietnameseDateInput";
 
 const EditTeacherForm = ({ teacher, onClose, onSave }) => {
     const [name, setName] = useState("");
+    const [birthday, setBirthday] = useState("");
     const [phoneNumber, setPhoneNumber] = useState("");
     const [subject, setSubject] = useState("");
+    const [hasChildAtSchool, setHasChildAtSchool] = useState(false);
     const [isActive, setIsActive] = useState(true);
     const [saving, setSaving] = useState(false);
 
@@ -26,12 +29,21 @@ const EditTeacherForm = ({ teacher, onClose, onSave }) => {
         if (!teacher) return;
 
         setName(teacher.name || "");
+        setBirthday(teacher.birthday || "");
         setPhoneNumber(teacher.phone_number || "");
 
         setSubject(
             typeof teacher.subject === "string"
                 ? teacher.subject
                 : ""
+        );
+
+        setHasChildAtSchool(
+            Boolean(
+                teacher.has_child_at_school ||
+                (Array.isArray(teacher.roles) && teacher.roles.includes("parent")) ||
+                teacher.role === "teacher,parent"
+            )
         );
 
         setIsActive(teacher.is_active !== false);
@@ -56,8 +68,10 @@ const EditTeacherForm = ({ teacher, onClose, onSave }) => {
             await onSave?.({
                 uid: teacher.uid || teacher.id,
                 name: name.trim(),
+                birthday: birthday,
                 phone_number: phoneNumber.trim(),
                 subject: subject,
+                has_child_at_school: hasChildAtSchool,
                 is_active: isActive,
             });
         } catch (error) {
@@ -112,6 +126,18 @@ const EditTeacherForm = ({ teacher, onClose, onSave }) => {
                                 setName(e.target.value)
                             }
                             placeholder="Nhập họ và tên"
+                            disabled={saving}
+                        />
+                    </div>
+
+                    <div className="edit-teacher-field">
+                        <label>
+                            Ngày tháng năm sinh
+                        </label>
+
+                        <VietnameseDateInput
+                            value={birthday}
+                            onChange={setBirthday}
                             disabled={saving}
                         />
                     </div>
@@ -184,6 +210,30 @@ const EditTeacherForm = ({ teacher, onClose, onSave }) => {
                     </div>
 
                     <div className="edit-teacher-field">
+                        <label htmlFor="edit-teacher-parent-role">
+                            Giáo viên có con học tại trường?
+                        </label>
+
+                        <select
+                            id="edit-teacher-parent-role"
+                            value={hasChildAtSchool ? "yes" : "no"}
+                            onChange={(e) =>
+                                setHasChildAtSchool(
+                                    e.target.value === "yes"
+                                )
+                            }
+                            disabled={saving}
+                        >
+                            <option value="no">Không</option>
+                            <option value="yes">Có</option>
+                        </select>
+
+                        <small>
+                            Nếu chọn Có, tài khoản sẽ được gắn thêm quyền phụ huynh.
+                        </small>
+                    </div>
+
+                    <div className="edit-teacher-field">
                         <label>Trạng thái tài khoản</label>
 
                         <label className="edit-teacher-status">
@@ -209,7 +259,7 @@ const EditTeacherForm = ({ teacher, onClose, onSave }) => {
                     <div className="edit-teacher-actions">
                         <button
                             type="button"
-                            className="edit-teacher-cancel"
+                            className="edit-teacher-cancel btn btn-secondary"
                             onClick={onClose}
                             disabled={saving}
                         >
@@ -218,11 +268,14 @@ const EditTeacherForm = ({ teacher, onClose, onSave }) => {
 
                         <button
                             type="submit"
-                            className="edit-teacher-save"
+                            className="edit-teacher-save btn btn-primary"
                             disabled={saving}
                         >
                             {saving ? (
-                                "Đang lưu..."
+                                <>
+                                    <span className="spinner" aria-hidden="true" />
+                                    <span>Đang lưu...</span>
+                                </>
                             ) : (
                                 <>
                                     <Icon

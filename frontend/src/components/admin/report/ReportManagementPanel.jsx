@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { 
   FileText, Search, RefreshCw, Eye, Trash2, CheckCircle, AlertCircle, MessageSquare, HelpCircle, ChevronLeft, ChevronRight, Archive, X
 } from 'lucide-react';
+import ConfirmModal from '../../common/ConfirmModal';
 
 export default function ReportManagementPanel() {
   const [reports, setReports] = useState([]);
@@ -20,6 +21,7 @@ export default function ReportManagementPanel() {
   const [showDetailModal, setShowDetailModal] = useState(false);
   const [selectedStudentDetail, setSelectedStudentDetail] = useState(null);
   const [notification, setNotification] = useState(null);
+  const [confirmDelete, setConfirmDelete] = useState(null);
 
   useEffect(() => {
     const cachedData = sessionStorage.getItem('app_reports_cache_data');
@@ -91,9 +93,14 @@ export default function ReportManagementPanel() {
     setShowDetailModal(true);
   };
 
-  const handleDeleteReport = async (studentId, reportId) => {
+  const handleDeleteReport = (studentId, reportId) => {
     if (!reportId) return;
-    if (!window.confirm('Bạn có chắc chắn muốn xóa bản ghi này?')) return;
+    setConfirmDelete({ studentId, reportId });
+  };
+
+  const executeDeleteReport = async () => {
+    if (!confirmDelete) return;
+    const { studentId, reportId } = confirmDelete;
     try {
       const res = await fetch(`/api/v1/students/${studentId}/reports/${reportId}`, { method: 'DELETE' });
       const result = await res.json();
@@ -107,6 +114,8 @@ export default function ReportManagementPanel() {
       }
     } catch (err) {
       showNotify('Lỗi kết nối máy chủ', 'error');
+    } finally {
+      setConfirmDelete(null);
     }
   };
 
@@ -531,6 +540,17 @@ export default function ReportManagementPanel() {
             </div>
           </div>
         </div>
+      )}
+      {confirmDelete && (
+        <ConfirmModal
+          title="Xác nhận xóa báo cáo"
+          message="Bạn có chắc chắn muốn xóa bản ghi này không?"
+          confirmText="Xác nhận xóa"
+          cancelText="Hủy"
+          variant="danger"
+          onConfirm={executeDeleteReport}
+          onCancel={() => setConfirmDelete(null)}
+        />
       )}
     </div>
   );

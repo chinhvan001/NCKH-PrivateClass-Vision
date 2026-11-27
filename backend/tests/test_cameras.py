@@ -46,7 +46,7 @@ URL = "/api/admin/cameras/Camera%20201"
 
 
 def test_rtsp_url_of_an_added_camera_lives_only_in_camera_configs(client, db, admin):
-    db.document("classes2/c1").set({"class_name": "11B2"})
+    db.document("classes/c1").set({"class_name": "11B2"})
     db.document("cameras/p202").set({  # dữ liệu mẫu theo sơ đồ cũ, còn rtsp_url
         "camera_name": "Camera P202",
         "room_name": "P202",
@@ -69,7 +69,7 @@ def test_rtsp_url_of_an_added_camera_lives_only_in_camera_configs(client, db, ad
         "192.168.1.103",
         "554",
     )
-    assert "rtsp_url" not in camera and db.docs["classes2/c1"]["camera_id"] == "Camera 201"
+    assert "rtsp_url" not in camera and db.docs["classes/c1"]["camera_id"] == "Camera 201"
 
     listed = client.get("/api/admin/cameras", headers=admin)
     assert listed.status_code == 200
@@ -81,7 +81,7 @@ def test_rtsp_url_of_an_added_camera_lives_only_in_camera_configs(client, db, ad
 
     assert client.delete(URL, headers=admin).status_code == 200
     assert "camera_configs/Camera 201" not in db.docs and "cameras/Camera 201" not in db.docs
-    assert "camera_id" not in db.docs["classes2/c1"]  # camera AI về "chờ thêm camera trên web"
+    assert "camera_id" not in db.docs["classes/c1"]  # camera AI về "chờ thêm camera trên web"
     assert client.delete(URL, headers=admin).status_code == 404
 
     for url in ("/api/admin/cameras/test-connection", "/api/admin/cameras/p201/configure"):
@@ -90,8 +90,8 @@ def test_rtsp_url_of_an_added_camera_lives_only_in_camera_configs(client, db, ad
 
 
 def test_camera_form_rejects_injected_urls_and_a_second_camera_per_name_class_or_room(client, db, admin):
-    db.document("classes2/c1").set({"class_name": "11B2"})
-    db.document("classes2/c2").set({"class_name": "11B3"})
+    db.document("classes/c1").set({"class_name": "11B2"})
+    db.document("classes/c2").set({"class_name": "11B3"})
     for bad, status in (
         ({"ip_address": "evil@192.168.1.103"}, 400),  # chèn user:pass@ hay host khác vào URL
         ({"ip_address": "192.168.1.103/x"}, 400),
@@ -104,7 +104,7 @@ def test_camera_form_rejects_injected_urls_and_a_second_camera_per_name_class_or
     ):
         assert client.post("/api/admin/cameras", json={**CAMERA, **bad}, headers=admin).status_code == status, bad
     assert not any(path.startswith(("camera_configs/", "cameras/")) for path in db.docs)
-    assert "camera_id" not in db.docs["classes2/c1"]
+    assert "camera_id" not in db.docs["classes/c1"]
 
     assert client.post("/api/admin/cameras", json=CAMERA, headers=admin).status_code == 201
     for duplicate in (
@@ -117,7 +117,7 @@ def test_camera_form_rejects_injected_urls_and_a_second_camera_per_name_class_or
 
 def test_editing_a_camera_keeps_its_stream_path_and_account_unless_retyped_or_moved(client, db, admin):
     for class_id, name in (("c1", "11B2"), ("c2", "11B3"), ("c3", "12A1")):
-        db.document(f"classes2/{class_id}").set({"class_name": name})
+        db.document(f"classes/{class_id}").set({"class_name": name})
     assert client.post("/api/admin/cameras", json=CAMERA, headers=admin).status_code == 201
     other = {**CAMERA, "room_name": "P202", "camera_name": "Camera 202", "class_id": "c3"}
     assert client.post("/api/admin/cameras", json=other, headers=admin).status_code == 201
@@ -130,7 +130,7 @@ def test_editing_a_camera_keeps_its_stream_path_and_account_unless_retyped_or_mo
     kept = "rtsp://admin:m%40t%3Akhau%2F%231@192.168.1.103:554/Streaming/Channels/101"
     assert db.docs["camera_configs/Camera 201"]["source"] == kept
     # Lớp cũ bỏ camera, lớp mới nhận camera: mỗi camera theo dõi đúng một lớp
-    assert ("camera_id" not in db.docs["classes2/c1"], db.docs["classes2/c2"]["camera_id"]) == (True, "Camera 201")
+    assert ("camera_id" not in db.docs["classes/c1"], db.docs["classes/c2"]["camera_id"]) == (True, "Camera 201")
 
     # Đổi IP hoặc cổng mà để trống tài khoản: tài khoản đã lưu không được gửi tới máy khác
     for moved in ({"ip_address": "192.168.1.120"}, {"rtsp_port": "8554"}):
@@ -162,7 +162,7 @@ def test_editing_a_camera_keeps_its_stream_path_and_account_unless_retyped_or_mo
 
 def test_camera_snapshot_is_off_by_default_admin_only_and_never_during_a_session(client, db, admin, monkeypatch):
     monkeypatch.delenv("CAMERA_SNAPSHOT", raising=False)
-    db.document("classes2/c1").set({"class_name": "11B2"})
+    db.document("classes/c1").set({"class_name": "11B2"})
     assert client.post("/api/admin/cameras", json=CAMERA, headers=admin).status_code == 201
     url = f"{URL}/snapshot"
     opened = []
@@ -192,7 +192,7 @@ def test_camera_snapshot_is_off_by_default_admin_only_and_never_during_a_session
 
 
 def test_camera_status_comes_from_the_edge_heartbeat(client, db, admin):
-    db.document("classes2/c1").set({"class_name": "11B2", "seat_map": {"S01": {"student_id": "an"}}})
+    db.document("classes/c1").set({"class_name": "11B2", "seat_map": {"S01": {"student_id": "an"}}})
     for room in ("201", "202", "203"):
         db.document(f"cameras/Camera {room}").set({"room_name": f"P{room}", "camera_name": f"Camera {room}"})
     heartbeat(db, "Camera 201", age_sec=5)
@@ -224,7 +224,7 @@ def test_classroom_routes_drop_rtsp_urls(client, db, admin):
 
 
 def test_admin_draws_seat_regions_for_a_camera(client, db, admin):
-    db.document("classes2/c1").set({"class_name": "11B2", "row_count": 2, "column_count": 3})
+    db.document("classes/c1").set({"class_name": "11B2", "row_count": 2, "column_count": 3})
     body = {
         "class_id": "c1",
         "image_width": 1280,

@@ -54,8 +54,8 @@ def plan():
         if fix:
             change(f"cameras/{camera_id}: {', '.join(sorted(fix))}", lambda c=camera_id, f=fix: _update("cameras", c, f))
 
-    # Lớp của camera: camera_configs/{camera}.class_id -> classes2/{lớp}.camera_id
-    classes = documents("classes2")
+    # Lớp của camera: camera_configs/{camera}.class_id -> classes/{lớp}.camera_id
+    classes = documents("classes")
     for camera_id, config in documents("camera_configs").items():
         class_id = config.get("class_id")
         if class_id is None:
@@ -67,16 +67,16 @@ def plan():
         if linked != camera_id:
             classes[class_id]["camera_id"] = camera_id
             change(
-                f"classes2/{class_id}.camera_id = {camera_id}",
-                lambda c=class_id, v=camera_id: _update("classes2", c, {"camera_id": v}),
+                f"classes/{class_id}.camera_id = {camera_id}",
+                lambda c=class_id, v=camera_id: _update("classes", c, {"camera_id": v}),
             )
         change(f"camera_configs/{camera_id}: bỏ class_id", lambda c=camera_id: _update("camera_configs", c, {"class_id": DELETE}))
 
     for class_id, data in classes.items():
         if "seatmap" in data:  # field rác cạnh seat_map
-            change(f"classes2/{class_id}: bỏ seatmap", lambda c=class_id: _update("classes2", c, {"seatmap": DELETE}))
+            change(f"classes/{class_id}: bỏ seatmap", lambda c=class_id: _update("classes", c, {"seatmap": DELETE}))
         if not data.get("class_name") or not (data.get("row_count") and data.get("column_count")):
-            review.append(f"classes2/{class_id}: thiếu class_name hoặc row_count/column_count (sửa hoặc xóa lớp)")
+            review.append(f"classes/{class_id}: thiếu class_name hoặc row_count/column_count (sửa hoặc xóa lớp)")
 
     # Tiết: bỏ field cũ, ngày giờ dạng chuỗi như web ghi, monitored_students thành subcollection
     sessions = documents("sessions")
@@ -130,20 +130,20 @@ def plan():
         if "birthday" in parent:
             review.append(f"parents/{parent_id}: có birthday, không có trong sơ đồ (nhóm quyết định xóa)")
 
-    for student_id, student in documents("students2").items():
+    for student_id, student in documents("students").items():
         active = student.get("is_active")
         if isinstance(active, str):
             if active.strip().lower() in ("true", "false"):
                 value = active.strip().lower() == "true"
-                change(f"students2/{student_id}: is_active chuỗi -> bool",
-                       lambda s=student_id, v=value: _update("students2", s, {"is_active": v}))
+                change(f"students/{student_id}: is_active chuỗi -> bool",
+                       lambda s=student_id, v=value: _update("students", s, {"is_active": v}))
             else:
-                review.append(f"students2/{student_id}: is_active là chuỗi không rõ nghĩa")
+                review.append(f"students/{student_id}: is_active là chuỗi không rõ nghĩa")
         if isinstance(student.get("birthday"), str):
-            review.append(f"students2/{student_id}: birthday dạng chuỗi (chọn một kiểu cho cả web và app)")
-    with_gender = sum("gender" in student for student in documents("students2").values())
+            review.append(f"students/{student_id}: birthday dạng chuỗi (chọn một kiểu cho cả web và app)")
+    with_gender = sum("gender" in student for student in documents("students").values())
     if with_gender:
-        review.append(f"students2: {with_gender} học sinh có gender, sơ đồ không có (checklist §3.13)")
+        review.append(f"students: {with_gender} học sinh có gender, sơ đồ không có (checklist §3.13)")
 
     for name in LEGACY_COLLECTIONS:
         count = len(list(db.collection(name).select([]).stream()))

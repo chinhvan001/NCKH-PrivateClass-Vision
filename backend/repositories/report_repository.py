@@ -41,7 +41,7 @@ class ReportRepository:
             classes_map = {}
             student_to_class = {}
             try:
-                for col in ['classes2', 'classes', 'classrooms']:
+                for col in ['classes', 'classrooms']:
                     for c_doc in db.collection(col).stream():
                         c_data = c_doc.to_dict() or {}
                         c_name = c_data.get('name') or c_data.get('class_name') or c_data.get('room_name')
@@ -253,7 +253,7 @@ class ReportRepository:
 
         timestamp = admin_firestore.SERVER_TIMESTAMP
         report_data['created_at'] = timestamp
-        ref = db.collection('students2').document(student_id).collection('student_note').document()
+        ref = db.collection('students').document(student_id).collection('student_note').document()
         ref.set(report_data)
         return ref.id
 
@@ -283,7 +283,7 @@ class ReportRepository:
                 print(f"Error updating note in session {session_id}: {e}")
 
         try:
-            doc_ref = db.collection('students2').document(student_id).collection('student_note').document(report_id)
+            doc_ref = db.collection('students').document(student_id).collection('student_note').document(report_id)
             if doc_ref.get().exists:
                 report_data['updated_at'] = admin_firestore.SERVER_TIMESTAMP
                 doc_ref.update(report_data)
@@ -316,7 +316,7 @@ class ReportRepository:
                 print(f"Error clearing note in session {session_id}: {e}")
 
         try:
-            doc_ref = db.collection('students2').document(student_id).collection('student_note').document(report_id)
+            doc_ref = db.collection('students').document(student_id).collection('student_note').document(report_id)
             if doc_ref.get().exists:
                 doc_ref.delete()
                 deleted = True

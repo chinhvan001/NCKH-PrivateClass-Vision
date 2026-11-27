@@ -19,7 +19,7 @@ class DashboardRepository:
     def get_all_classes(cls):
         db = cls.get_db()
         try:
-            docs = db.collection("classes2").stream()
+            docs = db.collection("classes").stream()
             return [{"id": doc.id, **(doc.to_dict() or {})} for doc in docs]
         except Exception as e:
             print("Error fetching classes in dashboard:", e)

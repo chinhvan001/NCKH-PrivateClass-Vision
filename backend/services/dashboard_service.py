@@ -1,9 +1,17 @@
 from repositories.dashboard_repository import DashboardRepository
 from firebase_admin import firestore
+from utils.cache import app_cache
+
+DASHBOARD_SUMMARY_CACHE_KEY = "dashboard:summary"
+DASHBOARD_CACHE_TTL = 45.0
 
 class DashboardService:
     @staticmethod
     def get_dashboard_summary():
+        cached = app_cache.get(DASHBOARD_SUMMARY_CACHE_KEY)
+        if cached is not None:
+            return cached
+
         db = DashboardRepository.get_db()
         teachers = DashboardRepository.get_all_teachers()
         classes = DashboardRepository.get_all_classes()
@@ -55,7 +63,7 @@ class DashboardService:
             seat_snapshot = session.get("seat_snapshot", {})
             student_count = sum(1 for s_id in seat_snapshot.values() if s_id and str(s_id).strip() not in ["", "None", "null", "undefined"])
 
-            # 2. Nếu phiên học chưa có seat_snapshot, lấy sĩ số từ seat_map của lớp học (classes2)
+            # 2. Nếu phiên học chưa có seat_snapshot, lấy sĩ số từ seat_map của lớp học (classes)
             if student_count == 0 and class_doc:
                 seat_map = class_doc.get("seat_map", {})
                 if isinstance(seat_map, dict):
@@ -130,7 +138,7 @@ class DashboardService:
             {"title": "Kiểm tra hệ thống", "description": "Hệ thống hoạt động bình thường", "time": "Hiện tại"}
         ]
 
-        return {
+        result = {
             "success": True,
             "stats": {
                 "total_teachers": total_teachers,
@@ -147,3 +155,5 @@ class DashboardService:
             },
             "activities": activities
         }
+        app_cache.set(DASHBOARD_SUMMARY_CACHE_KEY, result, ttl=DASHBOARD_CACHE_TTL)
+        return result

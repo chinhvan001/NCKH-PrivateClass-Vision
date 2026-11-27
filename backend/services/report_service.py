@@ -100,7 +100,7 @@ def build_session_reports(session_id, force=False):
         return None
 
     class_id = session.get("class_id")
-    class_doc = db.collection("classes2").document(class_id).get() if class_id else None
+    class_doc = db.collection("classes").document(class_id).get() if class_id else None
     class_data = (class_doc.to_dict() or {}) if class_doc and class_doc.exists else {}
     seats = monitoring_service.roster_data(session_id)
     if seats is None:
@@ -151,7 +151,7 @@ def build_session_reports(session_id, force=False):
             "created_at": server_timestamp(),
         }
         report_ref = (
-            db.collection("students2").document(student_id).collection("reports").document(session_id)
+            db.collection("students").document(student_id).collection("reports").document(session_id)
         )
         writes.append((report_ref, report))
 

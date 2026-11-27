@@ -19,7 +19,7 @@ def clock(monkeypatch):
 
 def seed(db, *, edge_age_sec=5):
     """Lớp 2x2 có An ngồi S01, tiết s1 đã lên lịch, edge node của lớp gửi heartbeat edge_age_sec giây trước."""
-    db.document("classes2/c1").set({
+    db.document("classes/c1").set({
         "class_name": "11B2",
         "camera_id": "CAM-1",
         "row_count": 2,
@@ -29,7 +29,7 @@ def seed(db, *, edge_age_sec=5):
             "S02": {"seat_id": "S02", "row": 1, "column": 2, "student_id": None, "status": "empty"},
         },
     })
-    db.document("students2/st1").set({"full_name": "Nguyễn Văn An", "parent_phone": "0900000000"})
+    db.document("students/st1").set({"full_name": "Nguyễn Văn An", "parent_phone": "0900000000"})
     db.document("sessions/s1").set(
         {"class_id": "c1", "teacher_id": "t1", "subject": "Toán", "end_time": "07:45", "status": "scheduled"}
     )
@@ -60,11 +60,11 @@ def test_monitoring_and_report_endpoints_need_an_admin(client, db, method, url):
     assert getattr(client, method)(url).status_code == 401
     assert getattr(client, method)(url, headers={"Authorization": "Bearer teacher-token"}).status_code == 403
     assert client.options(url).status_code == 200  # preflight CORS không cần token
-    assert "is_active" not in db.docs["students2/st1"]
+    assert "is_active" not in db.docs["students/st1"]
 
 
 def test_a_new_class_gets_the_seat_ids_the_edge_node_uses_on_first_load(client, db, admin):
-    db.document("classes2/c9").set({"class_name": "10A1", "row_count": 2, "column_count": 3, "seat_map": {}})
+    db.document("classes/c9").set({"class_name": "10A1", "row_count": 2, "column_count": 3, "seat_map": {}})
     response = client.get("/api/admin/classes/c9/seats", headers=admin)
     assert response.status_code == 200
     seats = [(seat["seat_id"], seat["row"], seat["column"]) for seat in response.get_json()["data"]]
@@ -87,8 +87,8 @@ def test_start_freezes_the_seat_plan_and_completion_keeps_the_timetable(client, 
     assert "student" not in str(session)
 
     # Đổi chỗ sau khi tiết bắt đầu: sơ đồ của tiết vẫn theo bản chốt
-    seat_map = db.docs["classes2/c1"]["seat_map"]
-    db.document("classes2/c1").update({"seat_map": {**seat_map, "S01": {**seat_map["S01"], "student_id": None}}})
+    seat_map = db.docs["classes/c1"]["seat_map"]
+    db.document("classes/c1").update({"seat_map": {**seat_map, "S01": {**seat_map["S01"], "student_id": None}}})
     plan = client.get("/api/admin/schedules/s1/seats", headers=admin).get_json()["data"]
     assert (plan["row_count"], plan["column_count"]) == (2, 2)
     assert [(s["seat_id"], s["row"], s["column"], s["student_name"]) for s in plan["seats"]] == [
@@ -109,9 +109,9 @@ def test_start_freezes_the_seat_plan_and_completion_keeps_the_timetable(client, 
 
 
 @pytest.mark.parametrize("change, code", [
-    (lambda db: db.document("classes2/c1").update({"row_count": 0}), "no_seat_plan"),
-    (lambda db: db.document("classes2/c1").update({"column_count": 51}), "no_seat_plan"),
-    (lambda db: db.document("classes2/c1").delete(), "no_seat_plan"),
+    (lambda db: db.document("classes/c1").update({"row_count": 0}), "no_seat_plan"),
+    (lambda db: db.document("classes/c1").update({"column_count": 51}), "no_seat_plan"),
+    (lambda db: db.document("classes/c1").delete(), "no_seat_plan"),
     (lambda db: db.document("edge_nodes/CAM-1").update({"updated_at": NOW - timedelta(seconds=31)}), "edge_offline"),
     (lambda db: db.document("edge_nodes/CAM-1").update({"online": False}), "edge_offline"),
     (lambda db: db.document("edge_nodes/CAM-1").delete(), "edge_offline"),
@@ -184,7 +184,7 @@ def test_live_view_and_dashboard_show_the_edge_output_and_alerts_can_be_handled(
 
 def test_reports_weight_by_observed_time_and_follow_each_sessions_roster(client, db, admin):
     seed(db)
-    db.document("students2/st2").set({"full_name": "Trần Thị Bình"})
+    db.document("students/st2").set({"full_name": "Trần Thị Bình"})
     # s1: An ở S01. s2: chốt khi Bình ngồi S01 và An chuyển sang S02.
     db.document("sessions/s1").update({"status": "completed"})
     db.document("sessions/s1/monitored_students/S01").set({"student_id": "st1", "row": 1, "column": 1})

@@ -102,7 +102,7 @@ class SessionRepository:
         try:
             return [
                 {"id": doc.id, **(doc.to_dict() or {})}
-                for doc in db.collection("classes2").stream()
+                for doc in db.collection("classes").stream()
             ]
         except Exception as e:
             print(f"Error fetching classes: {e}")
@@ -127,14 +127,14 @@ class SessionRepository:
 
     @staticmethod
     def get_all_rooms():
-        """Tổng hợp danh sách phòng từ sessions và classes2."""
+        """Tổng hợp danh sách phòng từ sessions và classes."""
         rooms_set = set()
         try:
             for doc in db.collection("sessions").stream():
                 room = (doc.to_dict() or {}).get("room")
                 if room:
                     rooms_set.add(room)
-            for doc in db.collection("classes2").stream():
+            for doc in db.collection("classes").stream():
                 data = doc.to_dict() or {}
                 room = data.get("room") or data.get("name")
                 if room:
@@ -151,11 +151,11 @@ class SessionRepository:
 
     @staticmethod
     def get_class_name(class_id):
-        """Lấy tên hiển thị của lớp học từ classes2."""
+        """Lấy tên hiển thị của lớp học từ classes."""
         if not class_id:
             return ""
         try:
-            c_doc = db.collection("classes2").document(class_id).get()
+            c_doc = db.collection("classes").document(class_id).get()
             if c_doc.exists:
                 c_data = c_doc.to_dict() or {}
                 return c_data.get("class_name") or c_data.get("name") or class_id
@@ -278,7 +278,7 @@ class SessionRepository:
     def build_monitored_students_from_class(class_id):
         """
         Tra cứu thông tin lớp (`class_id`), danh sách học sinh thuộc lớp
-        (`class_members` / `students2`) và cấu hình sơ đồ ghế (`seat_map` / `seatmap`).
+        (`class_members` / `students`) và cấu hình sơ đồ ghế (`seat_map` / `seatmap`).
         Khởi tạo đầy đủ map `monitored_students` với các key ghế S01, S02, ...
         và các trường con:
           - student_id: ID học sinh hoặc "null" nếu ghế trống
@@ -293,7 +293,7 @@ class SessionRepository:
         monitored_students = {}
         class_info = {}
         try:
-            c_doc = db.collection("classes2").document(class_id).get()
+            c_doc = db.collection("classes").document(class_id).get()
             if c_doc.exists:
                 class_info = c_doc.to_dict() or {}
         except Exception as e:
@@ -677,7 +677,7 @@ class SessionRepository:
     @staticmethod
     def get_class_exists(class_id):
         try:
-            return db.collection("classes2").document(class_id).get().exists
+            return db.collection("classes").document(class_id).get().exists
         except Exception:
             return False
 

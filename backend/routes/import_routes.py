@@ -8,6 +8,11 @@ import pdfplumber
 import_bp = Blueprint('import_bp', __name__)
 from firebase_config import db
 from repositories.parent_repository import ParentRepository
+from utils.account_auth import (
+    grant_google_role_access,
+    send_account_granted_email,
+)
+from utils.cache import app_cache
 
 
 def parse_pdf_to_records(file_storage):
@@ -141,6 +146,8 @@ def import_file(data_type):
 
         success_count = 0
         duplicates = []
+        parents_created_count = 0
+        parents_skipped_count = 0
 
         # ==================== XỬ LÝ NHẬP GIÁO VIÊN ====================
         if data_type == 'teachers':
@@ -162,12 +169,22 @@ def import_file(data_type):
                 if not name or name == "nan" or name == "None":
                     continue
 
-                formatted_email = email if email and email != "nan" else "Chưa có email"
+                formatted_email = email.lower() if email and email != "nan" else "Chưa có email"
                 email_lower = formatted_email.lower()
 
                 if email_lower != "chưa có email" and email_lower in existing_emails:
                     duplicates.append(name)
                     continue
+
+                auth_uid = None
+                roles = ["teacher"]
+                if email_lower != "chưa có email":
+                    auth_uid, merged_roles, _ = grant_google_role_access(
+                        email=formatted_email,
+                        name=name,
+                        roles=["teacher"],
+                    )
+                    roles = merged_roles or ["teacher"]
 
                 teacher_data = {
                     "name": name,
@@ -175,15 +192,26 @@ def import_file(data_type):
                     "phone_number": phone if phone and phone != "nan" else "",
                     "subject": subject if subject and subject != "nan" else "Chưa cập nhật",
                     "is_active": False if "vô hiệu" in status.lower() else True,
-                    "create_date": datetime.now()
+                    "auth_provider": "google",
+                    "auth_status": "active",
+                    "create_date": datetime.now(),
                 }
 
-                db.collection("teachers").add(teacher_data)
+                if auth_uid:
+                    db.collection("teachers").document(auth_uid).set(teacher_data)
+                else:
+                    db.collection("teachers").add(teacher_data)
+
                 if email_lower != "chưa có email":
                     existing_emails.add(email_lower)
+                    send_account_granted_email(
+                        email=formatted_email,
+                        name=name,
+                        roles=roles,
+                    )
                 success_count += 1
 
-        # ==================== XỬ LÝ NHẬP HỌC SINH (SỬ DỤNG BẢNG students2) ====================
+        # ==================== XỬ LÝ NHẬP HỌC SINH (SỬ DỤNG BẢNG students) ====================
         elif data_type == 'students':
             def clean_str(val):
                 """Hàm chuẩn hóa chuỗi: xóa khoảng trắng thừa, đưa về chữ thường"""
@@ -193,16 +221,16 @@ def import_file(data_type):
 
             # 1. Tải danh sách lớp hiện có để map tên lớp
             classes_map = {}
-            for col in ['classes2', 'classes']:
+            for col in ['classes']:
                 for c_doc in db.collection(col).stream():
                     c_data = c_doc.to_dict() or {}
                     c_name = clean_str(c_data.get("name") or c_data.get("class_name", ""))
                     if c_name and c_name not in classes_map:
                         classes_map[c_name] = c_doc.id
 
-            # 2. Tải danh sách học sinh từ bảng "students2" để check trùng 4 yếu tố
+            # 2. Tải danh sách học sinh từ bảng "students" để check trùng 4 yếu tố
             existing_students = []
-            students_ref = db.collection("students2").stream()
+            students_ref = db.collection("students").stream()
             for doc in students_ref:
                 doc_data = doc.to_dict()
                 cls_val = clean_str(doc_data.get("current_class", doc_data.get("class_id", "")))
@@ -226,9 +254,9 @@ def import_file(data_type):
                 class_excel_raw = get_field_val(item, ["Lớp hiện tại", "Lớp", "class", "current_class"])
                 birthday_raw = get_field_val(item, ["Ngày sinh", "Birthday", "birthday", "dob"])
 
-                # Trích xuất email học sinh và email phụ huynh
-                student_email_raw = extract_student_email(item)
-                parent_email_raw = extract_parent_email(item)
+                # Gmail trong danh sách học sinh là Gmail của phụ huynh
+                parent_email_raw = extract_parent_email(item) or extract_student_email(item)
+                student_email_raw = parent_email_raw
 
                 name_clean = clean_str(name_raw)
                 parent_name_clean = clean_str(parent_name_raw)
@@ -253,15 +281,26 @@ def import_file(data_type):
                     continue  # Trùng cả 4 yếu tố -> Bỏ qua
 
                 # Xử lý tự động tài khoản phụ huynh và gán parent_id từ parent_email
+                # Quét qua collection parents: đã có -> bỏ qua tạo mới, lấy parent_id;
+                # chưa có -> cấp 1 tài khoản phụ huynh với pass "1", gửi mail yêu cầu đổi mật khẩu và gắn parent_id.
                 parent_id = ""
-                if parent_email_raw and clean_str(parent_email_raw) not in ["nan", "none", ""]:
-                    resolved_pid = ParentRepository.find_or_create_by_email(
-                        email=parent_email_raw,
+                clean_parent_email = clean_str(parent_email_raw)
+                if clean_parent_email and clean_parent_email not in ["nan", "none", "null", ""]:
+                    ensure_res = ParentRepository.ensure_parent_account_by_email(
+                        email=clean_parent_email,
                         name=parent_name_raw,
-                        phone_number=phone_raw
+                        phone_number=phone_raw,
+                        send_email=True,
                     )
+                    resolved_pid = ensure_res.get("parent_id")
                     if resolved_pid:
                         parent_id = resolved_pid
+                    if ensure_res.get("created"):
+                        parents_created_count += 1
+                    elif resolved_pid:
+                        parents_skipped_count += 1
+                else:
+                    clean_parent_email = ""
 
                 # Chuẩn hóa trạng thái và is_active
                 status_final = status_raw if status_raw in ["Đang học", "Tạm nghỉ", "Đã thôi học"] else "Đang học"
@@ -274,8 +313,8 @@ def import_file(data_type):
 
                 now_dt = datetime.now()
 
-                # Thêm mới học sinh vào bảng "students2" với ĐẦY ĐỦ các trường theo yêu cầu:
-                # full_name, gender, status, is_active, created_at, updated_at, parent_name, parent_phonenumber, e-mail, parent_id, student_note
+                # Thêm mới học sinh vào bảng "students" với ĐẦY ĐỦ các trường:
+                # full_name, gender, status, is_active, created_at, updated_at, parent_name, parent_phonenumber, parent_email, e-mail, parent_id, student_note
                 student_data = {
                     "full_name": name_raw,
                     "gender": "Nữ" if gender_raw in ["Nữ", "female", "Female"] else "Nam",
@@ -285,6 +324,7 @@ def import_file(data_type):
                     "updated_at": now_dt,
                     "parent_name": parent_name_raw,
                     "parent_phonenumber": phone_raw,
+                    "parent_email": clean_parent_email,
                     "e-mail": student_email_raw,
                     "parent_id": parent_id,
                     "student_note": {},
@@ -293,7 +333,7 @@ def import_file(data_type):
                     "current_class": class_excel_raw
                 }
 
-                _, doc_ref = db.collection("students2").add(student_data)
+                _, doc_ref = db.collection("students").add(student_data)
 
                 # Ghi nhận vào class_members nếu có mã lớp
                 if resolved_class_id:
@@ -318,12 +358,26 @@ def import_file(data_type):
         else:
             return jsonify({"success": False, "message": "Loại dữ liệu không hợp lệ"}), 400
 
+        # Vô hiệu hóa cache sau khi import dữ liệu mới
+        app_cache.invalidate("students:overview", "parents:overview", "dashboard:summary")
+        if data_type == 'teachers':
+            from services.admin_service import AdminService
+            AdminService._invalidate_teachers_cache()
+
         target_name = "giáo viên" if data_type == 'teachers' else "học sinh"
+        msg = f"Đã nhập thành công {success_count} {target_name}."
+        if data_type == 'students' and (parents_created_count > 0 or parents_skipped_count > 0):
+            msg += (
+                f" Tự động cấp mới {parents_created_count} tài khoản phụ huynh "
+                f"và liên kết {parents_skipped_count} phụ huynh đã có tài khoản."
+            )
         return jsonify({
             "success": True, 
             "success_count": success_count,
+            "parents_created_count": parents_created_count,
+            "parents_skipped_count": parents_skipped_count,
             "duplicates": duplicates,
-            "message": f"Đã nhập thành công {success_count} {target_name}."
+            "message": msg
         }), 200
 
     except Exception as e:

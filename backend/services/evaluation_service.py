@@ -182,7 +182,7 @@ class EvaluationService:
             class_name = "Lớp học"
             teacher_name = "Giáo viên"
             
-            for col_name in ["classes2", "classes", "classrooms"]:
+            for col_name in ["classes", "classrooms"]:
                 try:
                     class_doc = db.collection(col_name).document(class_id).get()
                     if class_doc.exists:
@@ -261,7 +261,7 @@ class EvaluationService:
         seat_map = {}
 
         # 1. Lấy thông tin từ collection lớp học
-        for col_name in ["classes2", "classes", "classrooms"]:
+        for col_name in ["classes", "classrooms"]:
             try:
                 class_doc = db.collection(col_name).document(class_id).get()
                 if class_doc.exists:
@@ -371,7 +371,7 @@ class EvaluationService:
                     continue
                 
                 student_display_name = f"Vị trí {seat_id}"
-                for st_col in ["students", "students2"]:
+                for st_col in ["students"]:
                     try:
                         st_doc = db.collection(st_col).document(student_id).get()
                         if st_doc.exists:

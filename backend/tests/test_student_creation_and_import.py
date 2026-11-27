@@ -38,8 +38,8 @@ def test_student_creation_with_new_parent_email(client, db):
     assert parent_info["is_active"] is True
     assert parent_info["status"] == "Hoạt động"
 
-    # 2. Kiểm tra thông tin học sinh trong 'students2'
-    student_doc = db.collection("students2").document(student_id).get()
+    # 2. Kiểm tra thông tin học sinh trong 'students'
+    student_doc = db.collection("students").document(student_id).get()
     assert student_doc.exists
     s_data = student_doc.to_dict()
 
@@ -52,7 +52,8 @@ def test_student_creation_with_new_parent_email(client, db):
     assert "updated_at" in s_data
     assert s_data["parent_name"] == "Nguyễn Văn Hùng"
     assert s_data["parent_phonenumber"] == "0987654321"
-    assert s_data["e-mail"] == "nam.nh@example.com"
+    assert s_data["parent_email"] == "hung.nguyen@example.com"
+    assert s_data["e-mail"] == "hung.nguyen@example.com"
     assert s_data["parent_id"] == parent_id
     assert s_data["student_note"] == {}
 
@@ -84,9 +85,10 @@ def test_student_creation_with_existing_parent_email(client, db):
     assert res.status_code == 201, res.get_json()
     student_id = res.get_json()["id"]
 
-    student_doc = db.collection("students2").document(student_id).get().to_dict()
+    student_doc = db.collection("students").document(student_id).get().to_dict()
     assert student_doc["parent_id"] == "p_vip_001"
-    assert student_doc["e-mail"] == "tuananh.tran@example.com"
+    assert student_doc["parent_email"] == "mai.tran@example.com"
+    assert student_doc["e-mail"] == "mai.tran@example.com"
 
     # Đảm bảo không tạo thêm tài khoản phụ huynh trùng email
     all_parents = [d.to_dict() for d in db.collection("parents").stream() if d.to_dict().get("email") == "mai.tran@example.com"]
@@ -136,13 +138,14 @@ def test_import_students_via_pdf(client, db, monkeypatch):
     assert res_json["success_count"] == 2
 
     # Kiểm tra học sinh được lưu với đầy đủ các trường
-    students = [doc.to_dict() for doc in db.collection("students2").stream()]
+    students = [doc.to_dict() for doc in db.collection("students").stream()]
     huong = next((s for s in students if s["full_name"] == "Lê Thị Hương"), None)
     assert huong is not None
     assert huong["gender"] == "Nữ"
     assert huong["status"] == "Đang học"
     assert huong["is_active"] is True
-    assert huong["e-mail"] == "huong.le@school.edu.vn"
+    assert huong["parent_email"] == "duc.le@gmail.com"
+    assert huong["e-mail"] == "duc.le@gmail.com"
     assert huong["parent_name"] == "Lê Văn Đức"
     assert huong["parent_phonenumber"] == "0901234567"
     assert huong["student_note"] == {}

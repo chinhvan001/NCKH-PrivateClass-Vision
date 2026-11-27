@@ -46,7 +46,7 @@ const navigationItems = [
 
   {
     label: "Quản lý phụ huynh",
-    icon: "users", 
+    icon: "parents", 
     path: "/parent-management",
     enabled: true,
   },
@@ -65,21 +65,7 @@ const navigationItems = [
     enabled: true,
   },
 
-  {
-    label: "Nhật ký hoạt động",
-    icon: "list",
-    path: "/activity-log",
-    group: "HỆ THỐNG",
-    enabled: false,
-  },
 
-  {
-    label: "Trung tâm trợ giúp",
-    icon: "help",
-    path: "/help",
-    group: "HỖ TRỢ",
-    enabled: false,
-  },
 ];
 
 const AdminSidebar = ({ onLogout }) => {

@@ -7,7 +7,7 @@ class EvaluationRepository:
     @staticmethod
     def get_classes_overview():
         try:
-            classes_ref = db.collection('classes2').stream()
+            classes_ref = db.collection('classes').stream()
             return {c.id: c.to_dict() for c in classes_ref}
         except Exception as e:
             print(f"Error fetching classes overview: {e}")
@@ -51,7 +51,7 @@ class EvaluationRepository:
     @staticmethod
     def get_class_detail_data(class_id):
         try:
-            class_doc = db.collection('classes2').document(class_id).get()
+            class_doc = db.collection('classes').document(class_id).get()
             if not class_doc.exists:
                 return None
             class_data = class_doc.to_dict() or {}
@@ -73,7 +73,7 @@ class EvaluationRepository:
             if student_ids:
                 for i in range(0, len(student_ids), chunk_size):
                     chunk = student_ids[i:i + chunk_size]
-                    s_docs = db.collection('students2').where(firestore.FieldPath.document_id(), 'in', chunk).stream()
+                    s_docs = db.collection('students').where(firestore.FieldPath.document_id(), 'in', chunk).stream()
                     for s_doc in s_docs:
                         students_info[s_doc.id] = s_doc.to_dict() or {}
 
@@ -182,7 +182,7 @@ class EvaluationRepository:
     @staticmethod
     def get_student_info(student_id):
         try:
-            doc = db.collection('students2').document(student_id).get()
+            doc = db.collection('students').document(student_id).get()
             if doc.exists:
                 return doc.to_dict() or {}
 

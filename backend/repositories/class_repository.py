@@ -66,7 +66,7 @@ class ClassRepository:
             if cached and current_time < cached[1]:
                 return cached[0]
 
-        student_doc = db.collection("students2").document(student_id).get()
+        student_doc = db.collection("students").document(student_id).get()
         if student_doc.exists:
             data = student_doc.to_dict() or {}
             data["id"] = student_doc.id
@@ -96,7 +96,7 @@ class ClassRepository:
 
     @staticmethod
     def get_classes(filters=None):
-        query = db.collection("classes2")
+        query = db.collection("classes")
         if filters:
             for field in ("status", "teacher_id", "school_year"):
                 val = filters.get(field)
@@ -114,7 +114,7 @@ class ClassRepository:
     def get_class_by_id(class_id):
         if not class_id:
             return None, None
-        ref = db.collection("classes2").document(class_id)
+        ref = db.collection("classes").document(class_id)
         doc = ref.get()
         if not doc.exists:
             return None, None
@@ -124,12 +124,12 @@ class ClassRepository:
 
     @staticmethod
     def find_by_name(class_name):
-        duplicate = db.collection("classes2").where("class_name", "==", class_name).limit(1).stream()
+        duplicate = db.collection("classes").where("class_name", "==", class_name).limit(1).stream()
         return next(duplicate, None)
 
     @staticmethod
     def create_class(class_data):
-        ref = db.collection("classes2").document()
+        ref = db.collection("classes").document()
         class_data["created_at"] = firestore.SERVER_TIMESTAMP
         class_data["updated_at"] = firestore.SERVER_TIMESTAMP
         ref.set(class_data)
@@ -140,7 +140,7 @@ class ClassRepository:
 
     @staticmethod
     def update_class(class_id, update_data):
-        ref = db.collection("classes2").document(class_id)
+        ref = db.collection("classes").document(class_id)
         update_data["updated_at"] = firestore.SERVER_TIMESTAMP
         ref.update(update_data)
         doc = ref.get()
@@ -150,7 +150,7 @@ class ClassRepository:
 
     @staticmethod
     def update_seat_map(class_id, seat_map):
-        ref = db.collection("classes2").document(class_id)
+        ref = db.collection("classes").document(class_id)
         ref.update({
             "seat_map": seat_map,
             "updated_at": firestore.SERVER_TIMESTAMP
@@ -158,7 +158,7 @@ class ClassRepository:
 
     @staticmethod
     def soft_delete_class(class_id):
-        ref = db.collection("classes2").document(class_id)
+        ref = db.collection("classes").document(class_id)
         ref.update({
             "status": "inactive",
             "updated_at": firestore.SERVER_TIMESTAMP

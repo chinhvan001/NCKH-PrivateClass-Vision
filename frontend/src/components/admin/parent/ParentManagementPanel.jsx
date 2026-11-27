@@ -3,6 +3,9 @@ import {
   Users, UserCheck, UserX, Search, RefreshCw, 
   Plus, Eye, Edit, Trash2, X, CheckCircle, AlertCircle, ChevronLeft, ChevronRight 
 } from 'lucide-react';
+import { SkeletonTable } from '../../common/SkeletonLoader';
+import ConfirmModal from '../../common/ConfirmModal';
+import VietnameseDateInput from '../../common/VietnameseDateInput';
 
 export default function ParentManagementPanel() {
   const [parents, setParents] = useState([]);
@@ -29,6 +32,25 @@ export default function ParentManagementPanel() {
   });
 
   const [notification, setNotification] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [confirmModal, setConfirmModal] = useState({
+    open: false,
+    title: '',
+    message: '',
+    confirmText: 'Xác nhận',
+    variant: 'danger',
+    onConfirm: null,
+  });
+
+  const closeConfirmModal = () =>
+    setConfirmModal({
+      open: false,
+      title: '',
+      message: '',
+      confirmText: 'Xác nhận',
+      variant: 'danger',
+      onConfirm: null,
+    });
 
   useEffect(() => {
     fetchParents();
@@ -99,6 +121,7 @@ export default function ParentManagementPanel() {
 
   const handleCreateParent = async (e) => {
     e.preventDefault();
+    setSubmitting(true);
     try {
       const res = await fetch('/api/v1/parents', {
         method: 'POST',
@@ -107,7 +130,7 @@ export default function ParentManagementPanel() {
       });
       const result = await res.json();
       if (result.success) {
-        showNotify('Thêm phụ huynh thành công!');
+        showNotify(result.message || 'Thêm phụ huynh thành công!');
         setShowAddModal(false);
         fetchParents();
         setFormData({ name: '', birthday: '', email: '', phone_number: '', status: 'Hoạt động' });
@@ -116,12 +139,15 @@ export default function ParentManagementPanel() {
       }
     } catch (err) {
       showNotify('Lỗi kết nối server', 'error');
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const handleUpdateParent = async (e) => {
     e.preventDefault();
     if (!selectedParent) return;
+    setSubmitting(true);
     try {
       const res = await fetch(`/api/v1/parents/${selectedParent.id}`, {
         method: 'PUT',
@@ -130,7 +156,7 @@ export default function ParentManagementPanel() {
       });
       const result = await res.json();
       if (result.success) {
-        showNotify('Cập nhật thông tin thành công!');
+        showNotify(result.message || 'Cập nhật thông tin thành công!');
         setShowEditModal(false);
         fetchParents();
       } else {
@@ -138,23 +164,37 @@ export default function ParentManagementPanel() {
       }
     } catch (err) {
       showNotify('Lỗi kết nối server', 'error');
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  const handleDelete = async (parentId) => {
-    if (!window.confirm('Bạn có chắc chắn muốn vô hiệu hóa tài khoản phụ huynh này?')) return;
-    try {
-      const res = await fetch(`/api/v1/parents/${parentId}`, { method: 'DELETE' });
-      const result = await res.json();
-      if (result.success) {
-        showNotify('Đã cập nhật trạng thái phụ huynh');
-        fetchParents();
-      } else {
-        showNotify(result.error, 'error');
-      }
-    } catch (err) {
-      showNotify('Lỗi thao tác', 'error');
-    }
+  const handleDelete = (parentId) => {
+    const targetParent = parents.find((p) => p.id === parentId);
+    const parentLabel = targetParent?.name ? `"${targetParent.name}"` : 'này';
+    setConfirmModal({
+      open: true,
+      title: 'Xác nhận xóa phụ huynh',
+      message: `Bạn có chắc chắn muốn xóa / vô hiệu hóa tài khoản phụ huynh ${parentLabel} không?`,
+      confirmText: 'Xác nhận xóa',
+      variant: 'danger',
+      onConfirm: async () => {
+        try {
+          const res = await fetch(`/api/v1/parents/${parentId}`, { method: 'DELETE' });
+          const result = await res.json();
+          if (result.success) {
+            showNotify('Đã cập nhật trạng thái phụ huynh');
+            fetchParents();
+          } else {
+            showNotify(result.error || 'Xóa phụ huynh thất bại', 'error');
+          }
+        } catch (err) {
+          showNotify('Lỗi thao tác', 'error');
+        } finally {
+          closeConfirmModal();
+        }
+      },
+    });
   };
 
   const handleOpenDetail = async (parent) => {
@@ -297,7 +337,11 @@ export default function ParentManagementPanel() {
             </thead>
             <tbody>
               {loading && parents.length === 0 ? (
-                <tr><td colSpan="7" style={{ textAlign: 'center', padding: '40px' }}>Đang tải dữ liệu...</td></tr>
+                <tr>
+                  <td colSpan="7" style={{ padding: "16px 20px" }}>
+                    <SkeletonTable rows={5} columns={7} />
+                  </td>
+                </tr>
               ) : paginatedParents.length === 0 ? (
                 <tr><td colSpan="7" style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>Không tìm thấy phụ huynh nào</td></tr>
               ) : (
@@ -387,18 +431,20 @@ export default function ParentManagementPanel() {
                 <label>Họ và tên *</label>
                 <input type="text" required value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} placeholder="Nhập họ và tên" />
               </div>
-              <div className="form-row">
-                <div className="form-group">
-                  <label>Ngày sinh</label>
-                  <input type="date" value={formData.birthday} onChange={(e) => setFormData({...formData, birthday: e.target.value})} />
-                </div>
-                <div className="form-group">
-                  <label>Trạng thái</label>
-                  <select value={formData.status} onChange={(e) => setFormData({...formData, status: e.target.value})}>
-                    <option value="Hoạt động">Hoạt động</option>
-                    <option value="Đã khóa">Đã khóa</option>
-                  </select>
-                </div>
+              <div className="form-group">
+                <label>Ngày tháng năm sinh</label>
+                <VietnameseDateInput
+                  value={formData.birthday}
+                  onChange={(val) => setFormData({ ...formData, birthday: val })}
+                  minYear={1940}
+                />
+              </div>
+              <div className="form-group">
+                <label>Trạng thái</label>
+                <select value={formData.status} onChange={(e) => setFormData({...formData, status: e.target.value})}>
+                  <option value="Hoạt động">Hoạt động</option>
+                  <option value="Đã khóa">Đã khóa</option>
+                </select>
               </div>
               <div className="form-group">
                 <label>Email</label>
@@ -409,8 +455,17 @@ export default function ParentManagementPanel() {
                 <input type="text" value={formData.phone_number} onChange={(e) => setFormData({...formData, phone_number: e.target.value})} placeholder="Nhập số điện thoại" />
               </div>
               <div className="parent-modal-actions">
-                <button type="button" onClick={() => setShowAddModal(false)} className="secondary-button">Hủy</button>
-                <button type="submit" className="primary-button">Thêm phụ huynh</button>
+                <button type="button" onClick={() => setShowAddModal(false)} className="secondary-button" disabled={submitting}>Hủy</button>
+                <button type="submit" className="primary-button" disabled={submitting}>
+                  {submitting ? (
+                    <>
+                      <span className="spinner" aria-hidden="true" />
+                      <span>Đang thêm...</span>
+                    </>
+                  ) : (
+                    "Thêm phụ huynh"
+                  )}
+                </button>
               </div>
             </form>
           </div>
@@ -433,18 +488,20 @@ export default function ParentManagementPanel() {
                 <label>Họ và tên *</label>
                 <input type="text" required value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} />
               </div>
-              <div className="form-row">
-                <div className="form-group">
-                  <label>Ngày sinh</label>
-                  <input type="date" value={formData.birthday} onChange={(e) => setFormData({...formData, birthday: e.target.value})} />
-                </div>
-                <div className="form-group">
-                  <label>Trạng thái</label>
-                  <select value={formData.status} onChange={(e) => setFormData({...formData, status: e.target.value})}>
-                    <option value="Hoạt động">Hoạt động</option>
-                    <option value="Đã khóa">Đã khóa</option>
-                  </select>
-                </div>
+              <div className="form-group">
+                <label>Ngày tháng năm sinh</label>
+                <VietnameseDateInput
+                  value={formData.birthday}
+                  onChange={(val) => setFormData({ ...formData, birthday: val })}
+                  minYear={1940}
+                />
+              </div>
+              <div className="form-group">
+                <label>Trạng thái</label>
+                <select value={formData.status} onChange={(e) => setFormData({...formData, status: e.target.value})}>
+                  <option value="Hoạt động">Hoạt động</option>
+                  <option value="Đã khóa">Đã khóa</option>
+                </select>
               </div>
               <div className="form-group">
                 <label>Email</label>
@@ -455,8 +512,17 @@ export default function ParentManagementPanel() {
                 <input type="text" value={formData.phone_number} onChange={(e) => setFormData({...formData, phone_number: e.target.value})} />
               </div>
               <div className="parent-modal-actions">
-                <button type="button" onClick={() => setShowEditModal(false)} className="secondary-button">Hủy</button>
-                <button type="submit" className="primary-button">Cập nhật</button>
+                <button type="button" onClick={() => setShowEditModal(false)} className="secondary-button" disabled={submitting}>Hủy</button>
+                <button type="submit" className="primary-button" disabled={submitting}>
+                  {submitting ? (
+                    <>
+                      <span className="spinner" aria-hidden="true" />
+                      <span>Đang lưu...</span>
+                    </>
+                  ) : (
+                    "Cập nhật"
+                  )}
+                </button>
               </div>
             </form>
           </div>
@@ -487,6 +553,17 @@ export default function ParentManagementPanel() {
             </div>
           </div>
         </div>
+      )}
+      {confirmModal.open && (
+        <ConfirmModal
+          title={confirmModal.title}
+          message={confirmModal.message}
+          confirmText={confirmModal.confirmText}
+          cancelText="Hủy"
+          variant={confirmModal.variant}
+          onConfirm={confirmModal.onConfirm}
+          onCancel={closeConfirmModal}
+        />
       )}
     </div>
   );

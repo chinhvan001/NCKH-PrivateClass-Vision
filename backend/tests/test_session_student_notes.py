@@ -19,20 +19,20 @@ def test_session_monitored_students_notes_and_detail(client, db):
     })
 
     # 2. Tạo lớp học
-    db.collection('classes2').document('class_12a').set({
+    db.collection('classes').document('class_12a').set({
         'name': '12A1',
         'grade': '12'
     })
 
     # 3. Tạo 2 học sinh
-    db.collection('students2').document('student_01').set({
+    db.collection('students').document('student_01').set({
         'full_name': 'Trần Văn Nam',
         'gender': 'Nam',
         'is_active': True,
         'parent_name': 'Trần Văn Ba',
         'parent_phonenumber': '0901234567'
     })
-    db.collection('students2').document('student_02').set({
+    db.collection('students').document('student_02').set({
         'full_name': 'Lê Thị Hoa',
         'gender': 'Nữ',
         'is_active': True,

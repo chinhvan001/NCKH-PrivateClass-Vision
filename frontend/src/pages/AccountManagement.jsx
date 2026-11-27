@@ -75,8 +75,10 @@ const AccountManagement = () => {
         },
         body: JSON.stringify({
           name: updatedUser.name,
+          birthday: updatedUser.birthday || "",
           phone_number: updatedUser.phone_number,
           subject: updatedUser.subject || [],
+          has_child_at_school: updatedUser.has_child_at_school,
           is_active: updatedUser.is_active,
         }),
       });
@@ -103,13 +105,9 @@ const AccountManagement = () => {
         ),
       );
 
-      alert("Cập nhật tài khoản thành công.");
-
       return data;
     } catch (error) {
       console.error("Update user error:", error);
-
-      alert(error.message || "Có lỗi xảy ra khi cập nhật tài khoản.");
 
       throw error;
     }
@@ -154,13 +152,9 @@ const AccountManagement = () => {
 
       await fetchUsers();
 
-      alert(data.message || "Xóa giáo viên thành công.");
-
       return data;
     } catch (error) {
       console.error("Delete teacher error:", error);
-
-      alert(error.message || "Có lỗi xảy ra khi xóa giáo viên.");
 
       throw error;
     }

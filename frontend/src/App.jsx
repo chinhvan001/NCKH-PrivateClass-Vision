@@ -1,6 +1,8 @@
-import { Navigate, Route, Routes } from "react-router-dom";
+import { useEffect } from "react";
+import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
 
 import Login from "./pages/Login";
+import ChangePassword from "./pages/ChangePassword";
 import Dashboard from "./pages/DashBoard";
 import AccountManagement from "./pages/AccountManagement";
 import SessionManagement from "./pages/SessionManagement";
@@ -11,10 +13,73 @@ import StudentManagement from "./pages/StudentManagement";
 import ReportManagement from "./pages/ReportManagement";
 import ParentManagement from "./pages/ParentManagement";
 
-import { getAdminSession, clearAdminSession } from "./utils/AuthSession";
+import {
+  getAdminSession,
+  clearAdminSession,
+  touchAdminSession,
+  getRemainingSessionMs,
+  logoutAdmin,
+} from "./utils/AuthSession";
+
+const ACTIVITY_EVENTS = [
+  "mousedown",
+  "keydown",
+  "scroll",
+  "touchstart",
+  "click",
+  "pointerdown",
+];
 
 function ProtectedRoute({ children }) {
+  const navigate = useNavigate();
   const session = getAdminSession();
+
+  useEffect(() => {
+    if (!session) return undefined;
+
+    let loggingOut = false;
+
+    const handleActivity = () => {
+      if (loggingOut) return;
+      const alive = touchAdminSession();
+      if (!alive) {
+        loggingOut = true;
+        logoutAdmin(navigate, { expired: true });
+      }
+    };
+
+    const checkExpiration = () => {
+      if (loggingOut) return;
+      if (getRemainingSessionMs() <= 0 || !getAdminSession()) {
+        loggingOut = true;
+        logoutAdmin(navigate, { expired: true });
+      }
+    };
+
+    const handleStorageChange = (event) => {
+      if (event.key === "idToken" && !event.newValue && !loggingOut) {
+        loggingOut = true;
+        navigate("/login", { replace: true });
+      }
+    };
+
+    ACTIVITY_EVENTS.forEach((evt) =>
+      window.addEventListener(evt, handleActivity, { passive: true })
+    );
+    window.addEventListener("storage", handleStorageChange);
+    document.addEventListener("visibilitychange", checkExpiration);
+
+    const intervalId = window.setInterval(checkExpiration, 10 * 1000);
+
+    return () => {
+      ACTIVITY_EVENTS.forEach((evt) =>
+        window.removeEventListener(evt, handleActivity)
+      );
+      window.removeEventListener("storage", handleStorageChange);
+      document.removeEventListener("visibilitychange", checkExpiration);
+      window.clearInterval(intervalId);
+    };
+  }, [navigate, Boolean(session)]);
 
   if (!session) {
     clearAdminSession();
@@ -28,6 +93,7 @@ function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/change-password" element={<ChangePassword />} />
 
       <Route
         path="/dashboard"
