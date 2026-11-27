@@ -49,7 +49,8 @@ class AlertManager:
 
     def pause(self) -> None:
         """Tam dung phien: khong phat alert, bo cac dot dang theo doi (khi resume
-        hanh vi con dien ra se tinh la dot moi). Cooldown van duoc nho."""
+        hanh vi con dien ra se tinh la dot moi, tru dot detector bao bat dau tu truoc
+        alert truoc: dot do da bao). Cooldown van duoc nho."""
         self._active = False
         self._last_seen.clear()
 
@@ -68,6 +69,8 @@ class AlertManager:
             if last_seen is not None and timestamp - last_seen <= self._episode_gap_sec:
                 continue  # van trong dot cu, da xu ly
             last_alert_at = self._last_alert_at.get(key)
+            if last_alert_at is not None and timestamp - candidate.duration_sec < last_alert_at:
+                continue  # detector van bao dot da dien ra luc alert truoc (vd sau resume) -> dot do da bao
             if last_alert_at is not None and timestamp - last_alert_at < self._cooldown_sec:
                 continue  # dot moi nhung trong cooldown -> gom vao alert truoc
             alerts.append(
