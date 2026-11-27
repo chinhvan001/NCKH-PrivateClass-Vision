@@ -53,7 +53,8 @@ def test_student_creation_with_new_parent_email(client, db, admin):
     assert "updated_at" in s_data
     assert s_data["parent_name"] == "Nguyễn Văn Hùng"
     assert s_data["parent_phonenumber"] == "0987654321"
-    assert s_data["e-mail"] == "nam.nh@example.com"
+    assert s_data["parent_email"] == "hung.nguyen@example.com"
+    assert s_data["e-mail"] == "hung.nguyen@example.com"
     assert s_data["parent_id"] == parent_id
     assert s_data["parent_email"] == "hung.nguyen@example.com"
     assert s_data["student_note"] == {}
@@ -89,7 +90,8 @@ def test_student_creation_with_existing_parent_email(client, db, admin):
     uid = conftest.AUTH_USERS["mai.tran@example.com"]
     student_doc = db.collection("students").document(student_id).get().to_dict()
     assert student_doc["parent_id"] == uid
-    assert student_doc["e-mail"] == "tuananh.tran@example.com"
+    assert student_doc["parent_email"] == "mai.tran@example.com"
+    assert student_doc["e-mail"] == "mai.tran@example.com"  # Gmail trong hồ sơ học sinh là Gmail phụ huynh
     assert db.collection("students").document("older_child").get().to_dict()["parent_id"] == uid
     assert not db.collection("parents").document("p_vip_001").get().exists
     assert db.collection("parents").document(uid).get().to_dict()["phone_number"] == "0912345678"
@@ -119,7 +121,8 @@ def test_import_students_with_student_and_parent_emails(client, db, admin):
     assert huong["gender"] == "Nữ"
     assert huong["status"] == "Đang học"
     assert huong["is_active"] is True
-    assert huong["e-mail"] == "huong.le@school.edu.vn"
+    assert huong["parent_email"] == "duc.le@gmail.com"
+    assert huong["e-mail"] == "duc.le@gmail.com"
     assert huong["parent_name"] == "Lê Văn Đức"
     assert huong["parent_phonenumber"] == "0901234567"
     assert huong["student_note"] == {}

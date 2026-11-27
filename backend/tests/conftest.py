@@ -43,26 +43,43 @@ _firebase_admin.firestore = _module(
 )
 _firebase_admin.credentials = _module("firebase_admin.credentials", Certificate=lambda path: None)
 AUTH_USERS = {}  # email -> uid của Firebase Auth giả
+AUTH_CLAIMS = {}  # uid -> custom claims (vai trò teacher/parent do utils.account_auth gán)
+AUTH_DISABLED = {}  # uid -> disabled theo lần update_user gần nhất
 
 
 class _UserNotFoundError(Exception):
     pass
 
 
+def _user(email):
+    uid = AUTH_USERS[email]
+    return types.SimpleNamespace(uid=uid, email=email, custom_claims=AUTH_CLAIMS.get(uid))
+
+
 def _get_user_by_email(email):
     if email not in AUTH_USERS:
         raise _UserNotFoundError(email)
-    return types.SimpleNamespace(uid=AUTH_USERS[email], email=email)
+    return _user(email)
 
 
 def _create_user(email, **attributes):
     AUTH_USERS[email] = "uid-" + email.split("@")[0]
-    return types.SimpleNamespace(uid=AUTH_USERS[email], email=email)
+    return _user(email)
+
+
+def _set_custom_user_claims(uid, claims):
+    AUTH_CLAIMS[uid] = claims
+
+
+def _update_user(uid, **attributes):
+    if "disabled" in attributes:
+        AUTH_DISABLED[uid] = attributes["disabled"]
 
 
 def _delete_user(uid):
     for email in [email for email, value in AUTH_USERS.items() if value == uid]:
         del AUTH_USERS[email]
+    AUTH_CLAIMS.pop(uid, None)
 
 
 _firebase_admin.auth = _module(
@@ -70,8 +87,9 @@ _firebase_admin.auth = _module(
     verify_id_token=_verify_id_token,
     get_user_by_email=_get_user_by_email,
     create_user=_create_user,
+    set_custom_user_claims=_set_custom_user_claims,
     delete_user=_delete_user,
-    update_user=lambda uid, **attributes: None,
+    update_user=_update_user,
     UserNotFoundError=_UserNotFoundError,
 )
 _module("dotenv", load_dotenv=lambda *args, **kwargs: None)
@@ -123,6 +141,11 @@ def db():
     DB.__init__()  # giữ nguyên object: các module backend đã giữ tham chiếu tới nó
     TOKENS.clear()
     AUTH_USERS.clear()
+    AUTH_CLAIMS.clear()
+    AUTH_DISABLED.clear()
+    from utils.cache import app_cache
+
+    app_cache.clear()  # danh sách cache 60 giây: test sau không thấy dữ liệu của test trước
     return DB
 
 

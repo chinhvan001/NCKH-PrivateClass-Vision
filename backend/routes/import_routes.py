@@ -17,6 +17,10 @@ from repositories.student_repository import StudentRepository
 from routes.test_helpers import admin_only, commit_writes, db
 from services.admin_service import AdminService, new_teacher
 from services.student_service import gender_label
+from utils.account_auth import grant_google_role_access, send_account_granted_email
+from utils.cache import app_cache
+
+LIST_CACHE_KEYS = ("students:overview", "parents:overview", "dashboard:summary")  # danh sách cache 60 giây
 
 import_bp = admin_only(Blueprint("import_bp", __name__))
 
@@ -177,7 +181,8 @@ def _imported(count, duplicates, label, updated=0):
 
 @import_bp.route("/api/import/teachers", methods=["POST"])
 def import_teachers():
-    """Như nút Thêm giáo viên; email đã có (trong hệ thống hoặc ở dòng trên) thì bỏ qua."""
+    """Như nút Thêm giáo viên (tài khoản Google vai trò teacher, email báo đã cấp quyền); email đã có (trong hệ thống
+    hoặc ở dòng trên) thì bỏ qua."""
     try:
         rows = read_rows(request.files.get("file"), TEACHER_COLUMNS, ("name", "email", "subject"))
     except ImportFileError as error:
@@ -205,15 +210,20 @@ def import_teachers():
         str((doc.to_dict() or {}).get("email", "")).lower()
         for doc in db.collection("teachers").select(["email"]).stream()
     }
-    writes, duplicates = [], []
+    writes, duplicates, granted = [], [], []
     for teacher in teachers:
         if teacher["email"] in existing:
             duplicates.append(f"{teacher['name']} ({teacher['email']})")
             continue
         existing.add(teacher["email"])
-        writes.append((db.collection("teachers").document(teacher.get("uid")), teacher))
+        uid, roles, _ = grant_google_role_access(email=teacher["email"], name=teacher["name"], roles=["teacher"])
+        writes.append((db.collection("teachers").document(uid), teacher))  # app tìm teachers/{uid}; ID tự sinh khi Auth lỗi
+        granted.append((teacher, roles))
     commit_writes(writes)
+    for teacher, roles in granted:
+        send_account_granted_email(email=teacher["email"], name=teacher["name"], roles=roles)
     AdminService._invalidate_teachers_cache()  # danh sách giáo viên cache 30 giây
+    app_cache.invalidate(*LIST_CACHE_KEYS)
     return _imported(len(writes), duplicates, "giáo viên")
 
 
@@ -289,5 +299,6 @@ def import_students():
     commit_writes(writes)
     for student_id, fields in parent_updates:
         StudentRepository.update_student(student_id, fields)
+    app_cache.invalidate(*LIST_CACHE_KEYS)
     added = len(students) - len(duplicates) - len(parent_updates)
     return _imported(added, duplicates, "học sinh", updated=len(parent_updates))

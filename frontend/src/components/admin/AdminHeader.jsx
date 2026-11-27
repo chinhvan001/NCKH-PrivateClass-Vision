@@ -42,15 +42,6 @@ const AdminHeader = () => {
         <div className="admin-profile-area" style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           <button
             type="button"
-            className="admin-icon-button"
-            aria-label="Thông báo"
-          >
-            <Icon name="bell" size={19} />
-            <i />
-          </button>
-
-          <button
-            type="button"
             className="admin-profile-button-area"
             onClick={handleProfileClick}
             aria-label="Xem hồ sơ cá nhân"

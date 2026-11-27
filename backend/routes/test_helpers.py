@@ -29,6 +29,19 @@ def account_uid(email, display_name=""):
         return None
 
 
+def set_login_disabled(uid, disabled, role):
+    """Khóa/mở đăng nhập Firebase Auth theo is_active của một vai trò (role: 'teachers' hoặc 'parents'). Bỏ qua khi uid
+    còn là admin hoặc vai trò kia (giáo viên có con học tại trường): khóa Auth thì vai trò kia cũng mất đăng nhập, còn
+    Rules đã chặn vai trò bị khóa theo is_active."""
+    if not uid or any(db.collection(other).document(uid).get().exists
+                      for other in ("admins", "teachers", "parents") if other != role):
+        return
+    try:
+        auth.update_user(uid, disabled=disabled)
+    except Exception as error:
+        print("Firebase Auth error:", type(error).__name__)
+
+
 def require_admin():
     decoded_token = verify_request_token()
     if not decoded_token:

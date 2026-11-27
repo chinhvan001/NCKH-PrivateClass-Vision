@@ -7,9 +7,9 @@ import {
   RefreshCw, 
   Eye, 
   ArrowLeft, 
-  AlertCircle, 
-  Loader2
+  AlertCircle 
 } from "lucide-react";
+import { SkeletonCard, SkeletonTable } from "../../common/SkeletonLoader";
 
 import { getAuthHeaders } from "../../../utils/AuthSession";
 
@@ -57,12 +57,13 @@ const EvaluationManagementPanel = () => {
       const result = await response.json();
       if (result.success) {
         setClassDetail(result.data);
+        setError(null);
       } else {
-        alert(result.error || "Không thể tải chi tiết lớp học.");
+        setError(result.error || "Không thể tải chi tiết lớp học.");
         setSelectedClassId(null);
       }
     } catch {
-      alert("Lỗi kết nối khi tải chi tiết lớp học.");
+      setError("Lỗi kết nối khi tải chi tiết lớp học.");
       setSelectedClassId(null);
     } finally {
       setLoadingDetail(false);
@@ -124,8 +125,17 @@ const EvaluationManagementPanel = () => {
 
   if (loading && classesData.length === 0 && !selectedClassId) {
     return (
-      <div className="evaluation-page flex items-center justify-center min-h-screen">
-        <Loader2 size={32} className="animate-spin text-gray-400" />
+      <div className="evaluation-page">
+        <div className="evaluation-page-header">
+          <h1>Phân tích & Đánh giá</h1>
+          <p>Đang tổng hợp dữ liệu mức độ tập trung của các lớp học...</p>
+        </div>
+        <div style={{ marginBottom: "24px" }}>
+          <SkeletonCard count={3} />
+        </div>
+        <div className="evaluation-main-container" style={{ padding: "20px" }}>
+          <SkeletonTable rows={5} columns={5} />
+        </div>
       </div>
     );
   }
@@ -158,8 +168,8 @@ const EvaluationManagementPanel = () => {
         </div>
 
         {loadingDetail ? (
-          <div className="flex items-center justify-center min-h-[400px]">
-            <Loader2 size={32} className="animate-spin text-gray-400" />
+          <div className="evaluation-main-container" style={{ padding: "24px" }}>
+            <SkeletonTable rows={6} columns={4} />
           </div>
         ) : classDetail ? (
           <>

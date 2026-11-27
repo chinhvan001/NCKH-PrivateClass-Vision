@@ -1,7 +1,9 @@
 import { useState } from "react";
+import VietnameseDateInput from "../common/VietnameseDateInput";
 
 const AddTeacherForm = ({ onClose, onSave }) => {
     const [name, setName] = useState("");
+    const [birthday, setBirthday] = useState("");
     const [email, setEmail] = useState("");
     const [phoneNumber, setPhoneNumber] = useState("");
     const [subject, setSubject] = useState("");
@@ -53,9 +55,11 @@ const AddTeacherForm = ({ onClose, onSave }) => {
 
             const newTeacher = {
                 name: name.trim(),
+                birthday: birthday,
                 email: email.trim().toLowerCase(),
                 phone_number: phoneNumber.trim(),
                 subject,
+                has_child_at_school: hasChildAtSchool,
                 role: hasChildAtSchool
                     ? ["teacher", "parent"]
                     : ["teacher"],
@@ -116,6 +120,18 @@ const AddTeacherForm = ({ onClose, onSave }) => {
                                 setName(e.target.value)
                             }
                             placeholder="Nhập họ và tên"
+                            disabled={saving}
+                        />
+                    </div>
+
+                    <div className="edit-teacher-field">
+                        <label>
+                            Ngày tháng năm sinh
+                        </label>
+
+                        <VietnameseDateInput
+                            value={birthday}
+                            onChange={setBirthday}
                             disabled={saving}
                         />
                     </div>
@@ -211,7 +227,7 @@ const AddTeacherForm = ({ onClose, onSave }) => {
                         </select>
 
                         <small>
-                            Nếu chọn Có, tài khoản sẽ được cấp thêm quyền phụ huynh.
+                            Nếu chọn Có, Gmail này sẽ được cấp thêm quyền truy cập và tài khoản Phụ huynh (đăng nhập bằng Google).
                         </small>
                     </div>
 
@@ -253,7 +269,7 @@ const AddTeacherForm = ({ onClose, onSave }) => {
                     <div className="edit-teacher-actions">
                         <button
                             type="button"
-                            className="edit-teacher-cancel"
+                            className="edit-teacher-cancel btn btn-secondary"
                             onClick={onClose}
                             disabled={saving}
                         >
@@ -262,12 +278,17 @@ const AddTeacherForm = ({ onClose, onSave }) => {
 
                         <button
                             type="submit"
-                            className="edit-teacher-save"
+                            className="edit-teacher-save btn btn-primary"
                             disabled={saving}
                         >
-                            {saving
-                                ? "Đang thêm..."
-                                : "Thêm giáo viên"}
+                            {saving ? (
+                                <>
+                                    <span className="spinner" aria-hidden="true" />
+                                    <span>Đang thêm...</span>
+                                </>
+                            ) : (
+                                "Thêm giáo viên"
+                            )}
                         </button>
                     </div>
 

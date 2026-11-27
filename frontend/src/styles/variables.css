@@ -1,30 +1,31 @@
 :root {
-  --primary: #2563eb;
-  --primary-dark: #1d4ed8;
-  --primary-soft: #edf4ff;
-  --primary-strong: #1f5ae0;
+  /* Pedagogical Academic Palette (5 core tokens) */
+  --primary: #1d4ed8;
+  --primary-dark: #1e40af;
+  --primary-soft: #eff6ff;
+  --primary-strong: #1e3a8a;
 
-  --text-primary: #172033;
-  --text-secondary: #64748b;
-  --text-muted: #94a3b8;
-  --text-soft: #7a89a6;
+  --text-primary: #14213d;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --text-soft: #64748b;
 
-  --border: #e6edf7;
-  --background: #f4f7fb;
-  --bg-soft: #eef4ff;
+  --border: #dce4f0;
+  --background: #f7f9fc;
+  --bg-soft: #eff6ff;
   --white: #ffffff;
   --panel: #ffffff;
 
-  --success: #22c55e;
-  --warning: #f59e0b;
-  --danger: #ef4444;
+  --success: #15803d;
+  --warning: #b45309;
+  --danger: #c81e1e;
 
-  --sidebar-width: 238px;
+  --sidebar-width: 244px;
 
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
 
-  --shadow-sm: 0 6px 18px rgba(15, 23, 42, 0.04);
-  --shadow-md: 0 12px 28px rgba(15, 23, 42, 0.08);
+  --shadow-sm: 0 2px 8px rgba(20, 33, 61, 0.04);
+  --shadow-md: 0 12px 28px rgba(20, 33, 61, 0.08);
 }

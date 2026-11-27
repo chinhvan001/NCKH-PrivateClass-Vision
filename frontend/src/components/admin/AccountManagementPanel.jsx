@@ -5,6 +5,8 @@ import EditTeacherForm from "./EditTeacherForm";
 import AddTeacherForm from "./AddTeacherForm";
 import ImportFileModal from "./ImportFileModal";
 import ConfirmModal from "../common/ConfirmModal";
+import { SkeletonTable } from "../common/SkeletonLoader";
+import { safeJsonFetch } from "../../utils/api";
 
 const AccountManagementPanel = ({
   users = [],
@@ -19,6 +21,7 @@ const AccountManagementPanel = ({
   const [selectedTeacher, setSelectedTeacher] = useState(null);
   const [detailTeacher, setDetailTeacher] = useState(null);
   const [showAddTeacher, setShowAddTeacher] = useState(false);
+  const [createdAccountInfo, setCreatedAccountInfo] = useState(null);
   
   const [showImportModal, setShowImportModal] = useState(false);
   const [notification, setNotification] = useState(null);
@@ -60,8 +63,11 @@ const teachers = useMemo(() => {
     uid: user.uid || null,
     email: user.email || "Chưa có email",
     name: user.name || "Chưa cập nhật",
+    birthday: user.birthday || "",
     phone_number: user.phone_number || "",
     subject: user.subject || "",
+    has_child_at_school: Boolean(user.has_child_at_school),
+    roles: user.roles || ["teacher"],
     create_date: user.create_date || null,
     is_active: user.is_active !== false,
     auth_provider: user.auth_provider || "google",
@@ -236,8 +242,8 @@ const teachers = useMemo(() => {
         throw new Error("Không tìm thấy ID Token.");
       }
 
-      const response = await fetch(
-        "http://127.0.0.1:5000/api/admin/teachers",
+      const { response, data } = await safeJsonFetch(
+        "/api/admin/teachers",
         {
           method: "POST",
           headers: {
@@ -248,18 +254,26 @@ const teachers = useMemo(() => {
         },
       );
 
-      const data = await response.json();
-
       if (!response.ok || !data.success) {
         throw new Error(data.message || "Không thể thêm giáo viên.");
       }
 
       setShowAddTeacher(false);
-      showNotify("Thêm giáo viên mới thành công!");
+      showNotify(data.message || "Cấp tài khoản giáo viên thành công!");
+      setCreatedAccountInfo({
+        email: data.user?.email || newTeacher.email,
+        name: data.user?.name || newTeacher.name,
+        roles: data.user?.roles || ["teacher"],
+        emailSent: Boolean(data.email_sent),
+        smtpConfigured: Boolean(data.smtp_configured),
+        emailError: data.email_error || "",
+        parentAccount: data.parent_account || null,
+      });
 
       if (onRefresh) {
         await onRefresh();
       }
+      return data;
     } catch (error) {
       console.error("Add teacher error:", error);
       showNotify(error.message || "Thêm giáo viên thất bại", "error");
@@ -470,29 +484,36 @@ const teachers = useMemo(() => {
               <tr>
                 <th style={{ width: "60px", textAlign: "center" }}>STT</th>
                 <th>Tên giáo viên</th>
+                <th>Ngày sinh</th>
                 <th>Gmail</th>
                 <th>Số điện thoại</th>
                 <th>Bộ môn</th>
                 <th>Trạng thái</th>
-                <th style={{ width: "130px", textAlign: "center" }}>THAO TÁC</th>
+                <th style={{ width: "130px", textAlign: "center" }}>Thao tác</th>
               </tr>
             </thead>
 
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan="7" className="table-empty">
-                    Đang tải danh sách giáo viên...
+                  <td colSpan="8" style={{ padding: "16px 20px" }}>
+                    <SkeletonTable rows={5} columns={8} />
                   </td>
                 </tr>
               ) : filteredTeachers.length === 0 ? (
                 <tr>
-                  <td colSpan="7" className="table-empty">
+                  <td colSpan="8" className="table-empty">
                     Không tìm thấy tài khoản giáo viên.
                   </td>
                 </tr>
               ) : (
                 currentTeachers.map((teacher) => {
+                  const formattedBirthday = (() => {
+                    if (!teacher.birthday) return "--";
+                    const parts = String(teacher.birthday).split("-");
+                    if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
+                    return teacher.birthday;
+                  })();
                   return (
                     <tr key={teacher.id}>
                       <td style={{ textAlign: "center", fontWeight: "500", color: "#64748b" }}>
@@ -510,12 +531,16 @@ const teachers = useMemo(() => {
                           </div>
 
                           <div>
-                            <strong style={{ color: "#2563eb", textDecoration: "none" }}>
+                            <strong style={{ color: "#1d4ed8", textDecoration: "none" }}>
                               {teacher.name}
                             </strong>
                             <span>Giáo viên</span>
                           </div>
                         </div>
+                      </td>
+
+                      <td>
+                        <span>{formattedBirthday}</span>
                       </td>
 
                       <td>
@@ -782,6 +807,18 @@ const teachers = useMemo(() => {
               </div>
 
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", backgroundColor: "#f8fafc", padding: "14px 18px", borderRadius: "10px", border: "1px solid #f1f5f9" }}>
+                <span style={{ color: "#64748b", fontSize: "14px", fontWeight: "500" }}>Ngày tháng năm sinh:</span>
+                <strong style={{ color: "#0f172a", fontSize: "15px", fontWeight: "600" }}>
+                  {detailTeacher.birthday
+                    ? (() => {
+                        const parts = String(detailTeacher.birthday).split("-");
+                        return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : detailTeacher.birthday;
+                      })()
+                    : "Chưa cập nhật"}
+                </strong>
+              </div>
+
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", backgroundColor: "#f8fafc", padding: "14px 18px", borderRadius: "10px", border: "1px solid #f1f5f9" }}>
                 <span style={{ color: "#64748b", fontSize: "14px", fontWeight: "500" }}>Bộ môn:</span>
                 <strong style={{ color: "#0f172a", fontSize: "15px", fontWeight: "600" }}>{detailTeacher.subject || "Chưa cập nhật"}</strong>
               </div>
@@ -814,6 +851,92 @@ const teachers = useMemo(() => {
               >
                 Đóng
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {createdAccountInfo && (
+        <div className="edit-teacher-overlay" onClick={() => setCreatedAccountInfo(null)}>
+          <div
+            className="edit-teacher-modal"
+            style={{ maxWidth: "560px" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="edit-teacher-header">
+              <div>
+                <h2>Cấp quyền tài khoản thành công</h2>
+                <p>Tài khoản Gmail đã được cấp quyền truy cập EduTrack Vision.</p>
+              </div>
+              <button
+                type="button"
+                className="edit-teacher-close"
+                onClick={() => setCreatedAccountInfo(null)}
+                aria-label="Đóng"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="edit-teacher-form" style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+              <div style={{ background: "#f8fafc", border: "1px solid #dce4f0", borderRadius: "12px", padding: "14px 16px", fontSize: "14.5px", lineHeight: 1.7 }}>
+                <div><strong>Giáo viên:</strong> {createdAccountInfo.name}</div>
+                <div><strong>Gmail được cấp quyền:</strong> <span style={{ color: "#1d4ed8" }}>{createdAccountInfo.email}</span></div>
+                <div>
+                  <strong>Vai trò truy cập:</strong>{" "}
+                  <strong style={{ color: "#1d4ed8" }}>
+                    {createdAccountInfo.roles?.includes("parent") ? "Giáo viên & Phụ huynh" : "Giáo viên"}
+                  </strong>
+                </div>
+                <div><strong>Phương thức đăng nhập:</strong> Đăng nhập trực tiếp bằng Google (Gmail)</div>
+              </div>
+
+              {createdAccountInfo.emailSent ? (
+                <div style={{ background: "#f0fdf4", border: "1px solid #bbf7d0", color: "#166534", borderRadius: "10px", padding: "12px 14px", fontSize: "14px" }}>
+                  Đã gửi email thông báo cấp tài khoản tới <strong>{createdAccountInfo.email}</strong>.
+                </div>
+              ) : (
+                <div style={{ background: "#eff6ff", border: "1px solid #bfdbfe", color: "#1e3a8a", borderRadius: "10px", padding: "14px 16px", fontSize: "14px", lineHeight: 1.6 }}>
+                  <div style={{ marginBottom: "10px" }}>
+                    Tài khoản đã được cấp quyền trên hệ thống. Bạn có thể bấm nút bên dưới để gửi email thông báo ngay qua Gmail:
+                  </div>
+                  <a
+                    href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(
+                      createdAccountInfo.email
+                    )}&su=${encodeURIComponent(
+                      `[EduTrack Vision] Thông báo cấp quyền truy cập tài khoản ${
+                        createdAccountInfo.roles?.includes("parent")
+                          ? "Giáo viên & Phụ huynh"
+                          : "Giáo viên"
+                      }`
+                    )}&body=${encodeURIComponent(
+                      `Xin chào ${createdAccountInfo.name},\n\nNhà trường thông báo tài khoản Gmail ${
+                        createdAccountInfo.email
+                      } đã được cấp quyền truy cập ứng dụng EduTrack Vision với vai trò: ${
+                        createdAccountInfo.roles?.includes("parent")
+                          ? "Giáo viên & Phụ huynh"
+                          : "Giáo viên"
+                      }.\n\nBạn chỉ cần mở ứng dụng EduTrack Vision và chọn "Đăng nhập bằng Google" với chính Gmail này để sử dụng ngay.\n\nTrân trọng,\nBan quản trị EduTrack Vision`
+                    )}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn btn-primary"
+                    style={{ display: "inline-flex", textDecoration: "none", fontSize: "14px", height: "40px" }}
+                  >
+                    Mở Gmail gửi thông báo ngay
+                  </a>
+                </div>
+              )}
+
+              <div className="edit-teacher-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => setCreatedAccountInfo(null)}
+                >
+                  Đóng
+                </button>
+              </div>
             </div>
           </div>
         </div>

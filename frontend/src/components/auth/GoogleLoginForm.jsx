@@ -3,6 +3,7 @@ import { signInWithPopup } from "firebase/auth";
 import { auth, googleProvider } from "../../firebase";
 import { saveAdminSession } from "../../utils/AuthSession";
 import Input from "../common/Input";
+import ConfirmModal from "../common/ConfirmModal";
 
 const GoogleLoginForm = ({ onLogin }) => {
   const [email, setEmail] = useState("");
@@ -10,6 +11,17 @@ const GoogleLoginForm = ({ onLogin }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  // ?expired=1: App tự đăng xuất sau 30 phút không thao tác
+  const [noticeModal, setNoticeModal] = useState(() =>
+    new URLSearchParams(window.location.search).get("expired") === "1"
+      ? {
+          open: true,
+          title: "Phiên đăng nhập đã hết hạn",
+          message: "Bạn không có hoạt động trong 30 phút nên hệ thống đã tự động đăng xuất để bảo mật. Vui lòng đăng nhập lại.",
+          variant: "warning",
+        }
+      : { open: false, title: "", message: "", variant: "danger" }
+  );
 
   const handleEmailPasswordLogin = async (e) => {
     e.preventDefault();
@@ -83,10 +95,20 @@ const GoogleLoginForm = ({ onLogin }) => {
         return;
       }
 
-      alert(data.message);
+      setNoticeModal({
+        open: true,
+        title: "Đăng nhập Google thất bại",
+        message: data.message || "Tài khoản Gmail này chưa được cấp quyền truy cập Admin.",
+        variant: "danger",
+      });
     } catch (error) {
       console.error("Google Login Error: ", error);
-      alert("Đăng nhập google thất bại");
+      setNoticeModal({
+        open: true,
+        title: "Đăng nhập Google thất bại",
+        message: "Không thể hoàn tất đăng nhập bằng Google. Vui lòng kiểm tra kết nối hoặc thử lại.",
+        variant: "danger",
+      });
     }
   };
 
@@ -245,6 +267,18 @@ const GoogleLoginForm = ({ onLogin }) => {
         </svg>
         <span>Google</span>
       </button>
+
+      {noticeModal.open && (
+        <ConfirmModal
+          title={noticeModal.title}
+          message={noticeModal.message}
+          confirmText="Đã hiểu"
+          variant={noticeModal.variant}
+          hideCancel={true}
+          onConfirm={() => setNoticeModal({ open: false, title: "", message: "", variant: "danger" })}
+          onCancel={() => setNoticeModal({ open: false, title: "", message: "", variant: "danger" })}
+        />
+      )}
     </div>
   );
 };

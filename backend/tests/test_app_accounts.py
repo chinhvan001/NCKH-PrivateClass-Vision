@@ -16,7 +16,8 @@ def test_web_created_teacher_gets_the_firebase_uid_as_document_id(client, db, ad
     assert created.status_code == 201, created.get_json()
     uid = conftest.AUTH_USERS["ha@example.com"]
     teacher = db.document(f"teachers/{uid}").get().to_dict()
-    assert teacher["uid"] == uid and teacher["name"] == "Lê Thu Hà"  # app: teachers/{uid}.name
+    assert "uid" not in teacher and teacher["name"] == "Lê Thu Hà"  # app: teachers/{uid}.name, uid là ID document
+    assert conftest.AUTH_CLAIMS[uid]["roles"] == ["teacher"]  # vai trò trong custom claims
 
 
 def test_parent_email_links_a_parent_account_to_the_student(client, db, admin):
@@ -62,7 +63,7 @@ def test_link_accounts_job_moves_old_teachers_and_links_parents(db):
     assert conftest.AUTH_USERS == {}  # chạy thử không tạo tài khoản Firebase Auth
     link_accounts.main(["--apply"])
     uid = conftest.AUTH_USERS["lan@example.com"]
-    assert db.document(f"teachers/{uid}").get().to_dict()["uid"] == uid
+    assert db.document(f"teachers/{uid}").get().to_dict()["name"] == "Cô Lan"  # uid là ID document, không lưu field uid
     assert not db.document("teachers/old-id").get().exists
     assert db.document("classes/c1").get().to_dict()["teacher_id"] == uid
     assert db.document("sessions/s1").get().to_dict()["teacher_id"] == uid
@@ -181,3 +182,31 @@ def test_deleting_a_teacher_keeps_an_account_that_is_also_a_parent(client, db, a
     only_teacher = client.post("/api/admin/teachers", headers=admin, json={"name": "Hà", "email": "ha@example.com", "subject": "Toán"})
     assert client.delete(f"/api/admin/teachers/{only_teacher.get_json()['user']['uid']}", headers=admin).status_code == 200
     assert "ha@example.com" not in conftest.AUTH_USERS  # chi la giao vien: tai khoan Auth bi xoa nhu truoc
+
+
+def test_locking_a_parent_keeps_the_teacher_login_and_phone_numbers_never_link_children(client, db, admin):
+    """Giáo viên có con học tại trường dùng một tài khoản Google cho cả hai vai trò: khóa hồ sơ phụ huynh không được
+    khóa đăng nhập giáo viên. Con chỉ được gắn theo email phụ huynh, không theo số điện thoại (số trùng, số giả)."""
+    db.document("students/by-email").set({"full_name": "Con", "parent_email": "dual@gmail.com"})
+    db.document("students/by-phone").set({"full_name": "Con nhà khác", "parent_phonenumber": "0123123123"})
+    created = client.post("/api/admin/teachers", headers=admin, json={
+        "name": "Giáo Viên", "email": "dual@gmail.com", "phone_number": "0123123123", "subject": "Toán",
+        "has_child_at_school": True,
+    })
+    assert created.status_code == 201, created.get_json()
+    uid = conftest.AUTH_USERS["dual@gmail.com"]
+    assert sorted(conftest.AUTH_CLAIMS[uid]["roles"]) == ["parent", "teacher"]
+    assert db.document("students/by-email").get().to_dict()["parent_id"] == uid
+    assert "parent_id" not in db.document("students/by-phone").get().to_dict()
+
+    assert client.delete(f"/api/v1/parents/{uid}", headers=admin).status_code == 200
+    assert db.document(f"parents/{uid}").get().to_dict()["is_active"] is False
+    assert uid not in conftest.AUTH_DISABLED and "dual@gmail.com" in conftest.AUTH_USERS  # vẫn là giáo viên
+
+    created = client.post("/api/v1/parents", headers=admin, json={"name": "Phụ Huynh", "email": "ph@gmail.com"})
+    assert created.status_code == 201, created.get_json()
+    parent_uid = conftest.AUTH_USERS["ph@gmail.com"]
+    assert client.delete(f"/api/v1/parents/{parent_uid}", headers=admin).status_code == 200
+    assert conftest.AUTH_DISABLED[parent_uid] is True  # chỉ là phụ huynh: khóa luôn đăng nhập
+    assert client.put(f"/api/v1/parents/{parent_uid}", headers=admin, json={"status": "Hoạt động"}).status_code == 200
+    assert conftest.AUTH_DISABLED[parent_uid] is False

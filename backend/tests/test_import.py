@@ -4,6 +4,7 @@ không thêm ai."""
 from datetime import datetime
 from io import BytesIO
 
+import conftest
 import pytest
 from openpyxl import Workbook
 
@@ -40,16 +41,19 @@ def test_teachers_are_added_like_the_add_button_and_known_emails_skipped(client,
     assert response.status_code == 200, body
     assert body["success_count"] == 2
     assert body["duplicates"] == ["Lê Thu Hà (ha@school.edu.vn)", "Trần Văn Nam (nam.tran@school.edu.vn)"]
-    added = {teacher["email"]: teacher for key, teacher in documents(db, "teachers").items() if key != "t1"}
-    assert added["nam.tran@school.edu.vn"] == {
-        "uid": "uid-nam.tran",  # tài khoản Firebase Auth tạo theo email: app giáo viên tìm teachers/{uid}
+    teachers = documents(db, "teachers")
+    added = {teacher["email"]: teacher for key, teacher in teachers.items() if key != "t1"}
+    assert "uid-nam.tran" in teachers  # tài khoản Firebase Auth tạo theo email: app giáo viên tìm teachers/{uid}
+    assert conftest.AUTH_CLAIMS["uid-nam.tran"]["roles"] == ["teacher"]
+    nam = added["nam.tran@school.edu.vn"]
+    assert {key: value for key, value in nam.items() if key not in ("create_date", "created_at", "updated_at")} == {
         "email": "nam.tran@school.edu.vn",
         "name": "Trần Văn Nam",
         "phone_number": "0912345678",
         "subject": "Toán",
         "is_active": True,
         "auth_provider": "google",
-        "auth_status": "pending",
+        "auth_status": "active",
     }
     assert added["hoa@school.edu.vn"]["subject"] == "Hóa học"
 

@@ -1,11 +1,12 @@
 from firebase_admin import firestore
 
-from repositories.parent_repository import ParentRepository
+from repositories.parent_repository import ParentRepository, clean_email
 from routes.test_helpers import commit_writes
 
 db = firestore.client()
 # Trạng thái trên form -> is_active (web lưu 'paused' cho Tạm nghỉ; StudentService._parse_status đọc ngược lại)
 STATUS_ACTIVE = {'Đang học': True, 'Tạm nghỉ': 'paused', 'Đã thôi học': False}
+PARENT_EMAIL_KEYS = ('parent_email', 'parentEmail', 'parent_mail')  # tên cột của form và các file nhập
 
 
 def clean_text(value):
@@ -84,27 +85,35 @@ class StudentRepository:
 
     @staticmethod
     def link_parent(student_data):
-        """parent_email -> hồ sơ parents/{uid} và students.parent_id (app phụ huynh tìm con theo parent_id == uid).
-        parent_email vẫn lưu trên học sinh để jobs/link_accounts.py liên kết lại khi Firebase Auth lỗi."""
-        email = str(student_data.pop('parent_email', '') or '').strip().lower()
+        """parent_email -> hồ sơ parents/{uid}, tài khoản Google vai trò parent (email báo đã cấp quyền khi tài khoản
+        mới) và students.parent_id (app phụ huynh tìm con theo parent_id == uid). parent_email vẫn lưu trên học sinh để
+        jobs/link_accounts.py liên kết lại khi Firebase Auth lỗi; ô để trống thì lưu '' và giữ parent_id."""
+        values = [clean_email(student_data.pop(key)) for key in PARENT_EMAIL_KEYS if key in student_data]
+        if not values:
+            return
+        email = next((value for value in values if value), '')
+        student_data['parent_email'] = email
         if not email:
             return
-        student_data['parent_email'] = email
-        parent_id = ParentRepository.find_or_create_by_email(
+        account = ParentRepository.ensure_parent_account_by_email(
             email, student_data.get('parent_name', ''), student_data.get('parent_phonenumber', '')
         )
-        if parent_id:
-            student_data['parent_id'] = parent_id
+        if account['parent_id']:
+            student_data['parent_id'] = account['parent_id']
 
     @staticmethod
     def new_student_writes(student_data):
         """[(ref, data)] thêm 1 học sinh, kèm class_members nếu có class_id (form Thêm học sinh và nhập từ file)."""
         timestamp = firestore.SERVER_TIMESTAMP
         class_id = student_data.pop('class_id', None)
-        StudentRepository.link_parent(student_data)
-
+        # Gmail trong hồ sơ học sinh là Gmail phụ huynh: e-mail cũ của form và file nhập dùng làm parent_email
         emails = [clean_text(student_data.pop(key, None)) for key in ('e-mail', 'email', 'student_email')]
-        student_data['e-mail'] = next((email for email in emails if email), '')
+        legacy_email = next((email for email in emails if email), '')
+        if legacy_email and not any(clean_email(student_data.get(key)) for key in PARENT_EMAIL_KEYS):
+            student_data['parent_email'] = legacy_email
+        StudentRepository.link_parent(student_data)
+        student_data.setdefault('parent_email', '')
+        student_data['e-mail'] = student_data['parent_email']
         student_data.setdefault('parent_id', '')
         student_data['full_name'] = clean_text(student_data.get('full_name'))
         student_data['parent_name'] = clean_text(student_data.get('parent_name'))
@@ -190,30 +199,35 @@ class StudentRepository:
         return True
 
     @staticmethod
-    def get_class_map():
-        """{student_id: (class_id, tên lớp)} cho mọi học sinh, như get_current_class_id_and_name (seat_map trước,
-        rồi class_members đang học) nhưng đọc mỗi collection một lần: danh sách học sinh từng đọc lại mọi lớp cho
+    def get_student_class_map():
+        """({student_id: (class_id, tên lớp)}, [{id, name}] các lớp cho ô chọn lớp), đọc mỗi collection một lần:
+        seat_map trước, rồi class_members đang học của lớp còn tồn tại. Danh sách học sinh từng đọc lại mọi lớp cho
         từng học sinh (400 học sinh, 12 lớp: hơn 5.000 lượt đọc mỗi lần tải trang, hạn mức Firestore)."""
-        found, names = {}, {}
-        for col in ['classes', 'classrooms']:
-            for d in db.collection(col).stream():
-                c_data = d.to_dict() or {}
-                c_name = c_data.get('name') or c_data.get('class_name', 'Chưa rõ')
-                if col == 'classes':
-                    names[d.id] = c_name
-                seat_map = c_data.get('seat_map', {})
-                for seat_val in (seat_map.values() if isinstance(seat_map, dict) else ()):
-                    if isinstance(seat_val, dict) and seat_val.get('student_id'):
-                        found.setdefault(seat_val['student_id'], (d.id, c_name))
-        for m in db.collection('class_members').where('status', '==', 'active').stream():
-            m_data = m.to_dict() or {}
-            if m_data.get('student_id') and m_data.get('class_id') in names:
-                found.setdefault(m_data['student_id'], (m_data['class_id'], names[m_data['class_id']]))
-        return found
+        student_map, class_names = {}, {}
+        try:
+            for col in ['classes', 'classrooms']:
+                docs = list(db.collection(col).stream())
+                for d in docs:
+                    c_data = d.to_dict() or {}
+                    c_name = c_data.get('name') or c_data.get('class_name') or 'Chưa rõ'
+                    class_names[d.id] = c_name
+                    seat_map = c_data.get('seat_map') or c_data.get('seatmap') or {}
+                    for seat_val in (seat_map.values() if isinstance(seat_map, dict) else ()):
+                        if isinstance(seat_val, dict) and seat_val.get('student_id'):
+                            student_map.setdefault(seat_val['student_id'], (d.id, c_name))
+                if docs:
+                    break
+            for m in db.collection('class_members').where('status', '==', 'active').stream():
+                m_data = m.to_dict() or {}
+                if m_data.get('student_id') and m_data.get('class_id') in class_names:
+                    student_map.setdefault(m_data['student_id'], (m_data['class_id'], class_names[m_data['class_id']]))
+        except Exception as e:
+            print(f"Error building student class map: {e}")
+        return student_map, [{"id": cid, "name": name} for cid, name in class_names.items()]
 
     @staticmethod
     def get_current_class_id_and_name(student_id):
-        """Lớp hiện tại của một học sinh (hồ sơ chi tiết); danh sách dùng get_class_map."""
+        """Lớp hiện tại của một học sinh (hồ sơ chi tiết); danh sách dùng get_student_class_map."""
         try:
             for col in ['classes', 'classrooms']:
                 docs = db.collection(col).stream()
