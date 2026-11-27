@@ -552,7 +552,7 @@ body {
 .evaluation-table th,
 .report-table th {
   text-transform: none !important;
-  font-size: 13.5px !important;
+  font-size: 12.5px !important;
   font-weight: 700 !important;
   color: #14213d !important;
   background: #f1f5f9 !important;
@@ -664,19 +664,20 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
+  flex-wrap: nowrap;
 }
 
 .row-actions button {
-  width: 38px !important;
-  height: 38px !important;
-  min-width: 38px !important;
-  min-height: 38px !important;
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  min-height: 32px !important;
   padding: 0 !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  border-radius: 9px !important;
+  border-radius: 8px !important;
   background: #ffffff !important;
   border: 1.5px solid #dce4f0 !important;
   color: #1d4ed8 !important;

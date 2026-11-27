@@ -83,10 +83,10 @@ const AdminSidebar = ({ onLogout }) => {
   return (
     <aside className="admin-sidebar">
       <div className="admin-brand">
-        <img src={logo} alt="PrivateClass Vision" />
+        <img src={logo} alt="EduTrack Vision" />
 
         <div>
-          <strong>PrivateClass Vision</strong>
+          <strong>EduTrack Vision</strong>
           <span>CỔNG QUẢN TRỊ</span>
         </div>
       </div>
@@ -125,11 +125,6 @@ const AdminSidebar = ({ onLogout }) => {
       </nav>
 
       <div className="admin-sidebar-actions">
-        <button type="button" disabled>
-          <Icon name="settings" size={18} />
-          <span>Cài đặt</span>
-        </button>
-
         <button
           type="button"
           onClick={onLogout}
@@ -140,7 +135,7 @@ const AdminSidebar = ({ onLogout }) => {
       </div>
 
       <p className="admin-sidebar-footer">
-        © 2026 PrivateClass Vision.
+        © 2026 EduTrack Vision.
         <br />
         Bảo lưu mọi quyền.
       </p>

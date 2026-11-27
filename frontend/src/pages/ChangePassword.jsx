@@ -143,7 +143,7 @@ export default function ChangePassword() {
             Đổi Mật Khẩu Tài Khoản
           </h1>
           <p style={{ margin: 0, fontSize: "16px", color: "#475569", lineHeight: 1.5 }}>
-            Dành cho tài khoản <strong>{roleLabel}</strong> — PrivateClass Vision
+            Dành cho tài khoản <strong>{roleLabel}</strong> — EduTrack Vision
           </p>
         </div>
 

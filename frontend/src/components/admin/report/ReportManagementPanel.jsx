@@ -1,64 +1,119 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { 
-  FileText, Search, RefreshCw, Eye, Trash2, CheckCircle, AlertCircle, MessageSquare, HelpCircle, ChevronLeft, ChevronRight, Archive, X
+import {
+  FileText,
+  Search,
+  RefreshCw,
+  Eye,
+  Trash2,
+  CheckCircle,
+  AlertCircle,
+  AlertTriangle,
+  ArrowLeft,
+  Users,
+  School,
+  BookOpen,
+  Clock,
+  UserCheck,
+  X,
+  ChevronRight,
 } from 'lucide-react';
 import ConfirmModal from '../../common/ConfirmModal';
 
+const formatDateVN = (dateStr) => {
+  if (!dateStr) return '';
+  const parts = String(dateStr).split('-');
+  if (parts.length === 3) {
+    return `${parts[2]}/${parts[1]}/${parts[0]}`;
+  }
+  return dateStr;
+};
+
 export default function ReportManagementPanel() {
-  const [reports, setReports] = useState([]);
-  const [classList, setClassList] = useState([]);
+  const [classesData, setClassesData] = useState([]);
+  const [stats, setStats] = useState({
+    total_reports: 0,
+    total_classes: 0,
+    classes_with_reports: 0,
+    students_with_reports: 0,
+    most_reported_classes: [],
+  });
   const [loading, setLoading] = useState(false);
-  const [searchTerm, setSearchTerm] = useState('');
-  
-  const [activeTab, setActiveTab] = useState('student_note');
-  const [selectedGradeFilter, setSelectedGradeFilter] = useState('');
-  const [selectedClassFilter, setSelectedClassFilter] = useState('');
 
-  const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 20;
-  const tableTopRef = useRef(null);
+  // Điều hướng 2 cấp: Danh sách lớp -> Danh sách học sinh trong lớp
+  const [selectedClassId, setSelectedClassId] = useState(null);
+  const [selectedStudent, setSelectedStudent] = useState(null);
 
-  const [showDetailModal, setShowDetailModal] = useState(false);
-  const [selectedStudentDetail, setSelectedStudentDetail] = useState(null);
+  // Bộ lọc cấp lớp
+  const [classSearch, setClassSearch] = useState('');
+  const [gradeFilter, setGradeFilter] = useState('');
+
+  // Bộ lọc cấp học sinh
+  const [studentSearch, setStudentSearch] = useState('');
+  const [onlyWithReports, setOnlyWithReports] = useState(false);
+
   const [notification, setNotification] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null);
+  const tableTopRef = useRef(null);
 
   useEffect(() => {
-    const cachedData = sessionStorage.getItem('app_reports_cache_data');
+    const cachedData = sessionStorage.getItem('app_reports_v2_cache');
     if (cachedData) {
       try {
         const parsed = JSON.parse(cachedData);
-        setReports(parsed.data || []);
-        if (parsed.classes) setClassList(parsed.classes);
-      } catch (e) {}
+        if (Array.isArray(parsed.classes)) {
+          setClassesData(parsed.classes);
+        }
+        if (parsed.stats) {
+          setStats((prev) => ({ ...prev, ...parsed.stats }));
+        }
+      } catch (e) {
+        // Bỏ qua cache lỗi
+      }
     }
-
-    fetchReportsInBackground(true);
+    fetchReports(true, false);
   }, []);
 
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [activeTab, selectedGradeFilter, selectedClassFilter, searchTerm]);
-
-  const fetchReportsInBackground = async (isBackground = false) => {
-    if (!isBackground || reports.length === 0) {
+  const fetchReports = async (isBackground = false, forceRefresh = false) => {
+    if (!isBackground || classesData.length === 0) {
       setLoading(true);
     }
     try {
-      const response = await fetch('/api/v1/reports');
+      const url = forceRefresh ? '/api/v1/reports?refresh=1' : '/api/v1/reports';
+      const response = await fetch(url);
       const result = await response.json();
       if (result.success) {
-        setReports(result.data || []);
-        sessionStorage.setItem('app_reports_cache_data', JSON.stringify(result));
-      }
+        const nextClasses = Array.isArray(result.classes) ? result.classes : [];
+        const nextStats = result.stats || {};
+        setClassesData(nextClasses);
+        setStats({
+          total_reports: nextStats.total_reports ?? nextStats.total ?? 0,
+          total_classes: nextStats.total_classes ?? nextClasses.length,
+          classes_with_reports: nextStats.classes_with_reports ?? 0,
+          students_with_reports: nextStats.students_with_reports ?? 0,
+          most_reported_classes: Array.isArray(nextStats.most_reported_classes)
+            ? nextStats.most_reported_classes
+            : [],
+        });
+        sessionStorage.setItem(
+          'app_reports_v2_cache',
+          JSON.stringify({ classes: nextClasses, stats: nextStats })
+        );
 
-      const studentRes = await fetch('/api/v1/students');
-      const studentData = await studentRes.json();
-      if (studentData.success && studentData.classes) {
-        setClassList(studentData.classes);
+        // Nếu đang mở modal học sinh, đồng bộ lại dữ liệu mới nhất
+        if (selectedStudent) {
+          for (const cls of nextClasses) {
+            const found = (cls.students || []).find(
+              (st) => st.student_id === selectedStudent.student_id
+            );
+            if (found) {
+              setSelectedStudent({ ...found, class_name: cls.class_name });
+              break;
+            }
+          }
+        }
       }
     } catch (error) {
-      console.error('Lỗi tải ngầm dữ liệu báo cáo:', error);
+      console.error('Lỗi tải dữ liệu báo cáo:', error);
     } finally {
       setLoading(false);
     }
@@ -69,48 +124,20 @@ export default function ReportManagementPanel() {
     setTimeout(() => setNotification(null), 3000);
   };
 
-  // Hàm mở Modal chi tiết và lấy toàn bộ thông tin học sinh kèm danh sách ghi chú
-  const handleOpenDetail = async (report) => {
-    try {
-      const res = await fetch(`/api/v1/students/${report.student_id}`);
-      const result = await res.json();
-      if (result.success) {
-        setSelectedStudentDetail(result.data);
-      } else {
-        setSelectedStudentDetail({
-          full_name: report.student_name,
-          current_class: report.current_class,
-          notes: [{ teacher_name: report.teacher_name, subject: report.subject, content: report.content, created_at: report.created_at }]
-        });
-      }
-    } catch (e) {
-      setSelectedStudentDetail({
-        full_name: report.student_name,
-        current_class: report.current_class,
-        notes: [{ teacher_name: report.teacher_name, subject: report.subject, content: report.content }]
-      });
-    }
-    setShowDetailModal(true);
-  };
-
-  const handleDeleteReport = (studentId, reportId) => {
-    if (!reportId) return;
-    setConfirmDelete({ studentId, reportId });
-  };
-
   const executeDeleteReport = async () => {
     if (!confirmDelete) return;
     const { studentId, reportId } = confirmDelete;
     try {
-      const res = await fetch(`/api/v1/students/${studentId}/reports/${reportId}`, { method: 'DELETE' });
+      const res = await fetch(`/api/v1/students/${studentId}/reports/${reportId}`, {
+        method: 'DELETE',
+      });
       const result = await res.json();
       if (result.success) {
-        showNotify('Đã xóa thành công!');
-        sessionStorage.removeItem('app_reports_cache_data');
-        fetchReportsInBackground(false);
-        setShowDetailModal(false);
+        showNotify('Đã xóa nhận xét học sinh thành công!');
+        sessionStorage.removeItem('app_reports_v2_cache');
+        await fetchReports(false, true);
       } else {
-        showNotify(result.error || 'Xóa thất bại', 'error');
+        showNotify(result.error || 'Xóa nhận xét thất bại', 'error');
       }
     } catch (err) {
       showNotify('Lỗi kết nối máy chủ', 'error');
@@ -119,433 +146,640 @@ export default function ReportManagementPanel() {
     }
   };
 
-  // Sắp xếp A-Z theo tên chính (từ cuối cùng) và gắn STT cố định toàn trường
-  const sortedAndIndexedReports = useMemo(() => {
-    const parseFullName = (name) => {
-      const trimmed = (name || "").trim();
-      if (!trimmed) return { firstName: "zzz", fullName: "" };
-      const parts = trimmed.split(/\s+/);
-      return { firstName: parts[parts.length - 1], fullName: trimmed };
-    };
+  const selectedClass = useMemo(() => {
+    if (selectedClassId === null) return null;
+    return (
+      classesData.find((c) => (c.class_id || '__unassigned__') === selectedClassId) || null
+    );
+  }, [classesData, selectedClassId]);
 
-    const sorted = [...reports].sort((a, b) => {
-      const pA = parseFullName(a.student_name);
-      const pB = parseFullName(b.student_name);
-      const cmp = pA.firstName.localeCompare(pB.firstName, 'vi', { sensitivity: 'accent', numeric: true });
-      if (cmp !== 0) return cmp;
-      return pA.fullName.localeCompare(pB.fullName, 'vi', { sensitivity: 'accent', numeric: true });
+  const filteredClasses = useMemo(() => {
+    const kw = classSearch.trim().toLowerCase();
+    return classesData.filter((cls) => {
+      const matchesSearch =
+        !kw ||
+        (cls.class_name && cls.class_name.toLowerCase().includes(kw)) ||
+        (cls.teacher_name && cls.teacher_name.toLowerCase().includes(kw));
+      const matchesGrade =
+        !gradeFilter ||
+        (cls.class_name && String(cls.class_name).startsWith(gradeFilter));
+      return matchesSearch && matchesGrade;
     });
+  }, [classesData, classSearch, gradeFilter]);
 
-    return sorted.map((item, index) => ({
-      ...item,
-      originalIndex: index + 1 // STT cố định theo danh sách gốc A-Z
-    }));
-  }, [reports]);
-
-  // Thống kê 3 thẻ
-  const stats = useMemo(() => {
-    const teacherNotes = reports.filter(r => (r.type || 'student_note') === 'student_note' && r.has_note).length;
-    const systemIssues = reports.filter(r => (r.type || 'student_note') === 'system_issue').length;
-    const userFeedbacks = reports.filter(r => (r.type || 'student_note') === 'user_feedback').length;
-    return { teacherNotes, systemIssues, userFeedbacks };
-  }, [reports]);
-
-  // Lọc dữ liệu theo Tab, Từ khóa và Lớp
-  const filteredReports = useMemo(() => {
-    const keyword = searchTerm.trim().toLowerCase();
-    return sortedAndIndexedReports.filter(r => {
-      const reportType = r.type || 'student_note';
-      const matchesTab = reportType === activeTab;
-      
-      const matchesSearch = 
-        !keyword ||
-        (r.student_name && r.student_name.toLowerCase().includes(keyword)) ||
-        (r.teacher_name && r.teacher_name.toLowerCase().includes(keyword)) ||
-        (r.content && r.content.toLowerCase().includes(keyword));
-      
-      const matchesClass = 
-        !selectedClassFilter || 
-        r.class_id === selectedClassFilter || 
-        r.current_class === selectedClassFilter;
-
-      const matchesGrade = 
-        !selectedGradeFilter || 
-        (r.current_class && r.current_class.startsWith(selectedGradeFilter));
-
-      return matchesTab && matchesSearch && matchesClass && matchesGrade;
+  const filteredStudents = useMemo(() => {
+    if (!selectedClass) return [];
+    const kw = studentSearch.trim().toLowerCase();
+    return (selectedClass.students || []).filter((st) => {
+      const matchesSearch = !kw || (st.full_name && st.full_name.toLowerCase().includes(kw));
+      const matchesHasReports = !onlyWithReports || st.report_count > 0;
+      return matchesSearch && matchesHasReports;
     });
-  }, [sortedAndIndexedReports, searchTerm, selectedClassFilter, selectedGradeFilter, activeTab]);
+  }, [selectedClass, studentSearch, onlyWithReports]);
 
-  const totalPages = Math.ceil(filteredReports.length / pageSize) || 1;
-  const safeCurrentPage = totalPages === 0 ? 1 : Math.min(currentPage, totalPages);
-  const startIndex = (safeCurrentPage - 1) * pageSize;
-  const paginatedReports = filteredReports.slice(startIndex, startIndex + pageSize);
-
-  const displayStart = filteredReports.length === 0 ? 0 : startIndex + 1;
-  const displayEnd = Math.min(startIndex + pageSize, filteredReports.length);
-
-  const handlePageChange = (newPage) => {
-    setCurrentPage(newPage);
+  const handleOpenClass = (cls) => {
+    setSelectedClassId(cls.class_id || '__unassigned__');
+    setStudentSearch('');
+    setOnlyWithReports(false);
     if (tableTopRef.current) {
       tableTopRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   };
 
+  const handleBackToClasses = () => {
+    setSelectedClassId(null);
+    setStudentSearch('');
+    setOnlyWithReports(false);
+  };
+
+  const topWarningClasses = stats.most_reported_classes || [];
+
   return (
     <div className="report-management-page">
       {notification && (
-        <div className={`fixed top-5 right-5 z-50 px-4 py-3 rounded-lg shadow-lg flex items-center gap-2 text-white ${notification.type === 'error' ? 'bg-red-600' : 'bg-green-600'}`} style={{ zIndex: 9999 }}>
+        <div
+          className={`fixed top-5 right-5 z-50 px-4 py-3 rounded-lg shadow-lg flex items-center gap-2 text-white ${
+            notification.type === 'error' ? 'bg-red-600' : 'bg-green-600'
+          }`}
+          style={{ zIndex: 9999 }}
+        >
           {notification.type === 'error' ? <AlertCircle size={20} /> : <CheckCircle size={20} />}
           <span>{notification.message}</span>
         </div>
       )}
 
-      {/* 3 Thẻ thống kê tổng quan */}
+      {/* Tổng quan Nhận xét học sinh */}
       <div className="student-stats-section">
-        <h2>Tổng quan Báo cáo & Đóng góp</h2>
+        <h2>Tổng quan Nhận xét học sinh</h2>
         <div className="student-stats-grid">
           <div className="student-stat-card blue">
-            <div className="student-stat-icon"><FileText size={22} /></div>
+            <div className="student-stat-icon">
+              <FileText size={22} />
+            </div>
             <div className="student-stat-info">
-              <span>Nhận xét học sinh</span>
-              <strong>{stats.teacherNotes}</strong>
+              <span>Tổng nhận xét học sinh</span>
+              <strong>{stats.total_reports}</strong>
             </div>
           </div>
+
           <div className="student-stat-card orange">
-            <div className="student-stat-icon"><MessageSquare size={22} /></div>
+            <div className="student-stat-icon">
+              <School size={22} />
+            </div>
             <div className="student-stat-info">
-              <span>Báo cáo hệ thống</span>
-              <strong>{stats.systemIssues}</strong>
+              <span>Lớp có báo cáo</span>
+              <strong>
+                {stats.classes_with_reports} / {stats.total_classes}
+              </strong>
             </div>
           </div>
-          <div className="student-stat-card purple">
-            <div className="student-stat-icon"><HelpCircle size={22} /></div>
+
+          <div className="student-stat-card green">
+            <div className="student-stat-icon">
+              <Users size={22} />
+            </div>
             <div className="student-stat-info">
-              <span>Ý kiến đóng góp</span>
-              <strong>{stats.userFeedbacks}</strong>
+              <span>Học sinh có báo cáo</span>
+              <strong>{stats.students_with_reports}</strong>
             </div>
           </div>
         </div>
-      </div>
 
-      {/* Panel chính */}
-      <div className="student-panel" ref={tableTopRef}>
-        <div className="student-panel-heading">
-          <div>
-            <h2>Quản lý Báo cáo & Ý kiến</h2>
-            <p>Theo dõi chi tiết nhận xét học tập, sự cố hệ thống và ý kiến đóng góp</p>
-          </div>
-        </div>
-
-        {/* Thanh 3 Tabs điều hướng */}
-        <div style={{ display: 'flex', gap: '8px', padding: '16px 24px 0 24px', borderBottom: '1px solid #e2e8f0', backgroundColor: '#fff', flexWrap: 'wrap' }}>
-          <button
-            onClick={() => setActiveTab('student_note')}
-            style={{
-              padding: '10px 18px',
-              borderRadius: '10px 10px 0 0',
-              border: 'none',
-              borderBottom: activeTab === 'student_note' ? '3px solid #2563eb' : '3px solid transparent',
-              backgroundColor: activeTab === 'student_note' ? '#eff6ff' : 'transparent',
-              color: activeTab === 'student_note' ? '#2563eb' : '#64748b',
-              fontWeight: '700',
-              fontSize: '13px',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px'
-            }}
-          >
-            <FileText size={16} /> Nhận xét học sinh
-          </button>
-
-          <button
-            onClick={() => setActiveTab('system_issue')}
-            style={{
-              padding: '10px 18px',
-              borderRadius: '10px 10px 0 0',
-              border: 'none',
-              borderBottom: activeTab === 'system_issue' ? '3px solid #2563eb' : '3px solid transparent',
-              backgroundColor: activeTab === 'system_issue' ? '#eff6ff' : 'transparent',
-              color: activeTab === 'system_issue' ? '#2563eb' : '#64748b',
-              fontWeight: '700',
-              fontSize: '13px',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px'
-            }}
-          >
-            <MessageSquare size={16} /> Báo cáo hệ thống
-          </button>
-
-          <button
-            onClick={() => setActiveTab('user_feedback')}
-            style={{
-              padding: '10px 18px',
-              borderRadius: '10px 10px 0 0',
-              border: 'none',
-              borderBottom: activeTab === 'user_feedback' ? '3px solid #2563eb' : '3px solid transparent',
-              backgroundColor: activeTab === 'user_feedback' ? '#eff6ff' : 'transparent',
-              color: activeTab === 'user_feedback' ? '#2563eb' : '#64748b',
-              fontWeight: '700',
-              fontSize: '13px',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px'
-            }}
-          >
-            <HelpCircle size={16} /> Ý kiến đóng góp
-          </button>
-        </div>
-
-        {/* Thanh tìm kiếm và bộ lọc */}
-        <div className="student-filters" style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
-          <div className="student-search-right" style={{ flex: 1, minWidth: '260px', position: 'relative' }}>
-            <input 
-              type="text" 
-              placeholder="Tìm theo tên học sinh, người gửi, nội dung..." 
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              style={{ width: '100%', height: '40px', padding: '0 40px 0 16px', borderRadius: '10px', border: '1px solid #dfe7f2', backgroundColor: '#fff', fontSize: '13px', outline: 'none' }}
-            />
-            <span style={{ position: 'absolute', right: '14px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8', display: 'flex', pointerEvents: 'none' }}>
-              <Search size={16} />
-            </span>
-          </div>
-
-          <div style={{ minWidth: '150px' }}>
-            <select 
-              value={selectedGradeFilter} 
-              onChange={(e) => { setSelectedGradeFilter(e.target.value); setSelectedClassFilter(''); }}
-              style={{ width: '100%', height: '40px', padding: '0 12px', borderRadius: '10px', border: '1px solid #dfe7f2', backgroundColor: '#fff', fontSize: '13px', color: '#172033', outline: 'none', cursor: 'pointer' }}
-            >
-              <option value="">Tất cả Khối</option>
-              <option value="10">Khối 10</option>
-              <option value="11">Khối 11</option>
-              <option value="12">Khối 12</option>
-            </select>
-          </div>
-
-          <div style={{ minWidth: '160px' }}>
-            <select 
-              value={selectedClassFilter} 
-              onChange={(e) => setSelectedClassFilter(e.target.value)}
-              style={{ width: '100%', height: '40px', padding: '0 12px', borderRadius: '10px', border: '1px solid #dfe7f2', backgroundColor: '#fff', fontSize: '13px', color: '#172033', outline: 'none', cursor: 'pointer' }}
-            >
-              <option value="">Tất cả các lớp</option>
-              {classList
-                .filter(c => !selectedGradeFilter || (c.name && c.name.startsWith(selectedGradeFilter)))
-                .map(c => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
-                ))}
-            </select>
-          </div>
-
-          <button onClick={() => fetchReportsInBackground(false)} className="refresh-button" title="Làm mới">
-            <RefreshCw size={15} /> Làm mới
-          </button>
-        </div>
-
-        {/* Bảng dữ liệu với STT cố định không thay đổi khi tìm kiếm */}
-        <div className="student-table-wrap">
-          <table className="student-table">
-            <thead>
-              <tr>
-                <th style={{ width: '60px', textAlign: 'center' }}>STT</th>
-                <th style={{ width: '18%' }}>Học sinh / Người gửi</th>
-                <th style={{ width: '12%' }}>Lớp</th>
-                <th style={{ width: '15%' }}>Người ghi nhận</th>
-                <th style={{ width: '13%' }}>Môn học / Chủ đề</th>
-                <th style={{ width: '30%' }}>Nội dung</th>
-                <th style={{ textAlign: 'center', width: '110px' }}>THAO TÁC</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading && reports.length === 0 ? (
-                <tr><td colSpan="7" style={{ textAlign: 'center', padding: '40px' }}>Đang tải dữ liệu ngầm...</td></tr>
-              ) : paginatedReports.length === 0 ? (
-                <tr><td colSpan="7" style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>Chưa có dữ liệu nào trong mục này</td></tr>
-              ) : (
-                paginatedReports.map((report) => (
-                  <tr key={report.id || report.student_id}>
-                    {/* STT cố định theo thứ tự A-Z toàn trường */}
-                    <td style={{ textAlign: 'center', fontWeight: 600, color: '#64748b' }}>{report.originalIndex}</td>
-                    <td>
-                      {/* Bấm vào tên học sinh mở Modal chi tiết y hệt nút Xem */}
-                      <span 
-                        onClick={() => handleOpenDetail(report)}
-                        style={{ fontWeight: 600, color: '#2563eb', cursor: 'pointer' }}
-                        title="Bấm để xem chi tiết học sinh"
-                      >
-                        {report.student_name}
-                      </span>
-                    </td>
-                    <td><span className="px-2.5 py-1 bg-blue-50 text-blue-700 rounded-md text-xs font-semibold">{report.current_class}</span></td>
-                    <td>{report.teacher_name}</td>
-                    <td><span className="px-2.5 py-1 bg-indigo-50 text-indigo-700 rounded-md text-xs font-semibold">{report.subject}</span></td>
-                    <td style={{ color: report.has_note === false ? '#94a3b8' : '#334155', fontStyle: report.has_note === false ? 'italic' : 'normal' }}>
-                      {report.content}
-                    </td>
-                    <td>
-                      <div className="row-actions" style={{ justifyContent: 'center', display: 'flex', gap: '6px' }}>
-                        <button 
-                          className="action-btn-view"
-                          onClick={() => handleOpenDetail(report)}
-                          title="Xem chi tiết"
-                        >
-                          <Eye size={15} />
-                        </button>
-                        <button 
-                          className="action-btn-delete"
-                          onClick={() => handleDeleteReport(report.student_id, report.id)}
-                          title="Xóa"
-                          disabled={!report.has_note}
-                          style={{ opacity: report.has_note ? 1 : 0.4, cursor: report.has_note ? 'pointer' : 'not-allowed' }}
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Thanh phân trang */}
-        <div className="class-pagination" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 28px' }}>
-          <span>Hiển thị {displayStart}-{displayEnd} trên {filteredReports.length} kết quả</span>
-          <div style={{ display: 'flex', gap: '6px' }}>
-            <button 
-              disabled={safeCurrentPage === 1} 
-              onClick={() => handlePageChange(1)}
-              style={{ padding: '6px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#fff', cursor: safeCurrentPage === 1 ? 'not-allowed' : 'pointer' }}
-            >
-              <ChevronLeft size={16} />
-            </button>
-            <button 
-              disabled={safeCurrentPage === 1} 
-              onClick={() => handlePageChange(Math.max(1, safeCurrentPage - 1))}
-              style={{ padding: '6px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#fff', cursor: safeCurrentPage === 1 ? 'not-allowed' : 'pointer' }}
-            >
-              <ChevronLeft size={16} />
-            </button>
-            {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => (
-              <button 
-                key={page} 
-                onClick={() => handlePageChange(page)}
-                style={{ 
-                  padding: '6px 12px', 
-                  borderRadius: '6px', 
-                  border: '1px solid #cbd5e1', 
-                  background: safeCurrentPage === page ? '#2563eb' : '#fff', 
-                  color: safeCurrentPage === page ? '#fff' : '#334155',
-                  fontWeight: '600',
-                  cursor: 'pointer' 
+        {/* Ghi chú cảnh báo lớp nhận nhiều báo cáo nhất */}
+        {topWarningClasses.length > 0 ? (
+          <div className="report-warning-banner">
+            <div className="report-warning-left">
+              <div className="report-warning-icon">
+                <AlertTriangle size={20} />
+              </div>
+              <div>
+                <strong>Cảnh báo lớp nhận nhiều báo cáo nhất:</strong>{' '}
+                <span>
+                  {topWarningClasses.map((item, idx) => (
+                    <React.Fragment key={item.class_id || item.class_name}>
+                      {idx > 0 && ', '}
+                      <b>Lớp {item.class_name}</b> ({item.report_count} báo cáo /{' '}
+                      {item.students_with_reports} học sinh)
+                    </React.Fragment>
+                  ))}
+                  . Ban quản trị nên kiểm tra chi tiết để kịp thời theo dõi.
+                </span>
+              </div>
+            </div>
+            {topWarningClasses.length === 1 && (
+              <button
+                type="button"
+                className="report-warning-action"
+                onClick={() => {
+                  const target = classesData.find(
+                    (c) => c.class_id === topWarningClasses[0].class_id
+                  );
+                  if (target) handleOpenClass(target);
                 }}
               >
-                {page}
+                Xem lớp {topWarningClasses[0].class_name}
+                <ChevronRight size={15} />
               </button>
-            ))}
-            <button 
-              disabled={totalPages === 0 || safeCurrentPage === totalPages} 
-              onClick={() => handlePageChange(Math.min(totalPages, safeCurrentPage + 1))}
-              style={{ padding: '6px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#fff', cursor: (totalPages === 0 || safeCurrentPage === totalPages) ? 'not-allowed' : 'pointer' }}
-            >
-              <ChevronRight size={16} />
-            </button>
-            <button 
-              disabled={totalPages === 0 || safeCurrentPage === totalPages} 
-              onClick={() => handlePageChange(totalPages)}
-              style={{ padding: '6px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#fff', cursor: (totalPages === 0 || safeCurrentPage === totalPages) ? 'not-allowed' : 'pointer' }}
-            >
-              <ChevronRight size={16} />
-            </button>
+            )}
           </div>
-        </div>
+        ) : (
+          <div className="report-calm-banner">
+            <CheckCircle size={18} />
+            <span>
+              Hiện chưa có lớp nào có cảnh báo về số lượng báo cáo học sinh.
+            </span>
+          </div>
+        )}
       </div>
 
-      {/* Modal Chi tiết học sinh theo mẫu ảnh 2 */}
-      {showDetailModal && selectedStudentDetail && (
-        <div className="student-modal-overlay" style={{ zIndex: 9999 }}>
-          <div className="student-modal-container" style={{ maxWidth: '750px', width: '90%', borderRadius: '16px' }} onClick={(e) => e.stopPropagation()}>
-            <div className="student-modal-header" style={{ borderBottom: '1px solid #f1f5f9', padding: '20px 24px' }}>
-              <div className="student-modal-title-wrap">
-                <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: '#0f172a' }}>
-                  Hồ sơ chi tiết: {selectedStudentDetail.full_name}
-                </h3>
-                <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: '#64748b' }}>Xem toàn bộ hồ sơ, lớp học và lịch sử ghi chú của học sinh.</p>
+      {/* Panel chính: Cấp 1 (Theo lớp) hoặc Cấp 2 (Theo học sinh trong lớp) */}
+      <div className="student-panel" ref={tableTopRef}>
+        {!selectedClass ? (
+          <>
+            <div className="student-panel-heading">
+              <div>
+                <h2>Nhận xét học sinh theo lớp</h2>
+                <p>Nhấn vào từng lớp để xem danh sách học sinh và chi tiết báo cáo</p>
               </div>
-              <button onClick={() => setShowDetailModal(false)} className="student-modal-close" title="Đóng"><X size={18} /></button>
+              <button
+                type="button"
+                className="refresh-button"
+                onClick={() => {
+                  sessionStorage.removeItem('app_reports_v2_cache');
+                  fetchReports(false, true);
+                }}
+              >
+                <RefreshCw size={15} /> Làm mới
+              </button>
             </div>
 
-            <div className="student-modal-form" style={{ padding: '24px', maxHeight: '75vh', overflowY: 'auto' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '16px', marginBottom: '20px' }}>
-                <div className="detail-item" style={{ background: '#f8fafc', padding: '12px 16px', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
-                  <span style={{ fontSize: '12px', color: '#64748b', display: 'block', marginBottom: '2px' }}>Ngày sinh:</span>
-                  <strong style={{ fontSize: '14px', color: '#0f172a' }}>{selectedStudentDetail.birthday ? new Date(selectedStudentDetail.birthday).toLocaleDateString('vi-VN') : '---'}</strong>
-                </div>
-                <div className="detail-item" style={{ background: '#f8fafc', padding: '12px 16px', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
-                  <span style={{ fontSize: '12px', color: '#64748b', display: 'block', marginBottom: '2px' }}>Giới tính:</span>
-                  <strong style={{ fontSize: '14px', color: '#0f172a' }}>{selectedStudentDetail.gender || '---'}</strong>
-                </div>
-                <div className="detail-item" style={{ background: '#f8fafc', padding: '12px 16px', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
-                  <span style={{ fontSize: '12px', color: '#64748b', display: 'block', marginBottom: '2px' }}>Lớp hiện tại:</span>
-                  <strong style={{ fontSize: '14px', color: '#2563eb' }}>{selectedStudentDetail.current_class || 'Chưa phân lớp'}</strong>
-                </div>
-                <div className="detail-item" style={{ background: '#f8fafc', padding: '12px 16px', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
-                  <span style={{ fontSize: '12px', color: '#64748b', display: 'block', marginBottom: '2px' }}>SĐT Phụ huynh:</span>
-                  <strong style={{ fontSize: '14px', color: '#0f172a' }}>{selectedStudentDetail.phone_number || selectedStudentDetail.parent_phonenumber || '---'}</strong>
-                </div>
+            <div
+              className="student-filters"
+              style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}
+            >
+              <div style={{ flex: 1, minWidth: '240px', position: 'relative' }}>
+                <input
+                  type="text"
+                  placeholder="Tìm kiếm theo tên lớp hoặc giáo viên chủ nhiệm..."
+                  value={classSearch}
+                  onChange={(e) => setClassSearch(e.target.value)}
+                  style={{
+                    width: '100%',
+                    height: '40px',
+                    padding: '0 40px 0 14px',
+                    borderRadius: '10px',
+                    border: '1px solid #dfe7f2',
+                    backgroundColor: '#fff',
+                    fontSize: '13px',
+                    outline: 'none',
+                    boxSizing: 'border-box',
+                  }}
+                />
+                <span
+                  style={{
+                    position: 'absolute',
+                    right: '14px',
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    color: '#94a3b8',
+                    display: 'flex',
+                    pointerEvents: 'none',
+                  }}
+                >
+                  <Search size={16} />
+                </span>
               </div>
 
-              <div className="form-group" style={{ marginTop: '20px' }}>
-                <label style={{ fontWeight: '700', color: '#1e293b', marginBottom: '10px', display: 'block', fontSize: '15px' }}>
-                  Lịch sử báo cáo & Ghi chú tiết học:
-                </label>
-                <div className="detail-notes-box" style={{ maxHeight: '300px', overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '14px', background: '#f8fafc' }}>
-                  {selectedStudentDetail.notes && selectedStudentDetail.notes.length > 0 ? (
-                    selectedStudentDetail.notes.map((n, idx) => (
-                      <div key={idx} className="report-item" style={{ marginBottom: '12px', paddingBottom: '12px', borderBottom: '1px solid #e2e8f0' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', color: '#64748b', marginBottom: '6px' }}>
-                          <div>
-                            <span style={{ fontWeight: '600', color: '#2563eb', marginRight: '12px' }}>Giáo viên: {n.teacher_name || 'Chưa rõ'}</span>
-                            <span style={{ fontWeight: '500', color: '#475569', marginRight: '12px' }}>Môn: {n.subject || '---'}</span>
-                            <span>{n.created_at ? new Date(n.created_at).toLocaleString('vi-VN') : ''}</span>
-                          </div>
-                          <div style={{ display: 'flex', gap: '6px' }}>
-                            <button type="button" onClick={() => showNotify('Đã lưu trữ')} title="Lưu trữ" style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '4px 8px', cursor: 'pointer', color: '#475569', fontSize: '11px', fontWeight: '500', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                              <Archive size={12} /> Lưu trữ
-                            </button>
-                            <button type="button" onClick={() => handleDeleteReport(selectedStudentDetail.id, n.id)} title="Xóa" style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '6px', padding: '4px 8px', cursor: 'pointer', color: '#dc2626', fontSize: '11px', fontWeight: '500', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                              <Trash2 size={12} /> Xóa
-                            </button>
-                          </div>
-                        </div>
-                        <p style={{ margin: 0, fontSize: '13px', color: '#334155', lineHeight: '1.5' }}>{n.content || 'Không có nội dung'}</p>
-                      </div>
-                    ))
+              <div style={{ minWidth: '150px' }}>
+                <select
+                  value={gradeFilter}
+                  onChange={(e) => setGradeFilter(e.target.value)}
+                  style={{
+                    width: '100%',
+                    height: '40px',
+                    padding: '0 12px',
+                    borderRadius: '10px',
+                    border: '1px solid #dfe7f2',
+                    backgroundColor: '#fff',
+                    fontSize: '13px',
+                    color: '#172033',
+                    outline: 'none',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <option value="">Tất cả khối</option>
+                  <option value="10">Khối 10</option>
+                  <option value="11">Khối 11</option>
+                  <option value="12">Khối 12</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="student-table-wrap">
+              <table className="student-table">
+                <thead>
+                  <tr>
+                    <th style={{ width: '60px', textAlign: 'center' }}>STT</th>
+                    <th>Lớp học</th>
+                    <th>Giáo viên chủ nhiệm</th>
+                    <th style={{ textAlign: 'center' }}>Sĩ số</th>
+                    <th style={{ textAlign: 'center' }}>HS có báo cáo</th>
+                    <th style={{ textAlign: 'center' }}>Tổng báo cáo</th>
+                    <th style={{ textAlign: 'center' }}>Mức độ</th>
+                    <th style={{ textAlign: 'center', width: '165px', whiteSpace: 'nowrap' }}>Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {loading && classesData.length === 0 ? (
+                    <tr>
+                      <td colSpan="8" style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>
+                        Đang tải dữ liệu báo cáo theo lớp...
+                      </td>
+                    </tr>
+                  ) : filteredClasses.length === 0 ? (
+                    <tr>
+                      <td colSpan="8" style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>
+                        Không tìm thấy lớp học nào phù hợp.
+                      </td>
+                    </tr>
                   ) : (
-                    <p style={{ textAlign: 'center', color: '#64748b', fontSize: '13px', margin: '15px 0' }}>Chưa có ghi chú hoặc báo cáo nào cho học sinh này.</p>
+                    filteredClasses.map((cls, idx) => (
+                      <tr
+                        key={cls.class_id || cls.class_name || idx}
+                        className="report-clickable-row"
+                        onClick={() => handleOpenClass(cls)}
+                      >
+                        <td style={{ textAlign: 'center', fontWeight: 600, color: '#64748b' }}>
+                          {idx + 1}
+                        </td>
+                        <td>
+                          <strong style={{ color: '#1d4ed8', fontSize: '14px' }}>
+                            {cls.class_name}
+                          </strong>
+                        </td>
+                        <td style={{ color: '#334155', fontWeight: 500 }}>{cls.teacher_name}</td>
+                        <td style={{ textAlign: 'center', fontWeight: 600, color: '#475569' }}>
+                          {cls.student_count}
+                        </td>
+                        <td style={{ textAlign: 'center', fontWeight: 600, color: '#0f172a' }}>
+                          {cls.students_with_reports}
+                        </td>
+                        <td style={{ textAlign: 'center' }}>
+                          <span
+                            className={`report-count-pill ${
+                              cls.is_warning
+                                ? 'danger'
+                                : cls.report_count > 0
+                                ? 'active'
+                                : 'neutral'
+                            }`}
+                          >
+                            {cls.report_count} báo cáo
+                          </span>
+                        </td>
+                        <td style={{ textAlign: 'center' }}>
+                          {cls.is_warning ? (
+                            <span className="report-level-badge warning">
+                              <AlertTriangle size={13} /> Nhiều báo cáo nhất
+                            </span>
+                          ) : cls.report_count > 0 ? (
+                            <span className="report-level-badge normal">Có báo cáo</span>
+                          ) : (
+                            <span className="report-level-badge clean">Ổn định</span>
+                          )}
+                        </td>
+                        <td
+                          style={{ textAlign: 'center' }}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            className="report-drill-button"
+                            onClick={() => handleOpenClass(cls)}
+                          >
+                            <Eye size={14} /> Xem học sinh
+                          </button>
+                        </td>
+                      </tr>
+                    ))
                   )}
+                </tbody>
+              </table>
+            </div>
+          </>
+        ) : (
+          <>
+            {/* Cấp 2: Danh sách học sinh của lớp đã chọn */}
+            <div className="student-panel-heading">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  style={{ height: '36px', padding: '0 14px' }}
+                  onClick={handleBackToClasses}
+                >
+                  <ArrowLeft size={15} /> Quay lại danh sách lớp
+                </button>
+                <div>
+                  <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    Lớp {selectedClass.class_name}
+                    {selectedClass.is_warning && (
+                      <span className="report-level-badge warning">
+                        <AlertTriangle size={13} /> Nhiều báo cáo nhất
+                      </span>
+                    )}
+                  </h2>
+                  <p>
+                    GVCN: <b>{selectedClass.teacher_name}</b> • Sĩ số:{' '}
+                    <b>{selectedClass.student_count}</b> • Có báo cáo:{' '}
+                    <b>{selectedClass.students_with_reports}</b> học sinh ({selectedClass.report_count}{' '}
+                    báo cáo). Nhấn vào từng học sinh để xem chi tiết.
+                  </p>
                 </div>
               </div>
 
-              <div className="student-modal-actions" style={{ marginTop: '24px', display: 'flex', justifyContent: 'flex-end' }}>
-                <button onClick={() => setShowDetailModal(false)} className="primary-button" style={{ height: '38px', padding: '0 20px', borderRadius: '8px' }}>Đóng</button>
+              <button
+                type="button"
+                className="refresh-button"
+                onClick={() => {
+                  sessionStorage.removeItem('app_reports_v2_cache');
+                  fetchReports(false, true);
+                }}
+              >
+                <RefreshCw size={15} /> Làm mới
+              </button>
+            </div>
+
+            <div
+              className="student-filters"
+              style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}
+            >
+              <div style={{ flex: 1, minWidth: '240px', position: 'relative' }}>
+                <input
+                  type="text"
+                  placeholder="Tìm kiếm học sinh theo họ và tên..."
+                  value={studentSearch}
+                  onChange={(e) => setStudentSearch(e.target.value)}
+                  style={{
+                    width: '100%',
+                    height: '40px',
+                    padding: '0 40px 0 14px',
+                    borderRadius: '10px',
+                    border: '1px solid #dfe7f2',
+                    backgroundColor: '#fff',
+                    fontSize: '13px',
+                    outline: 'none',
+                    boxSizing: 'border-box',
+                  }}
+                />
+                <span
+                  style={{
+                    position: 'absolute',
+                    right: '14px',
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    color: '#94a3b8',
+                    display: 'flex',
+                    pointerEvents: 'none',
+                  }}
+                >
+                  <Search size={16} />
+                </span>
               </div>
+
+              <label
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  fontSize: '13px',
+                  color: '#334155',
+                  fontWeight: 500,
+                  cursor: 'pointer',
+                  padding: '0 12px',
+                  height: '40px',
+                  borderRadius: '10px',
+                  border: '1px solid #dfe7f2',
+                  background: '#ffffff',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={onlyWithReports}
+                  onChange={(e) => setOnlyWithReports(e.target.checked)}
+                />
+                Chỉ hiện học sinh có báo cáo
+              </label>
+            </div>
+
+            <div className="student-table-wrap">
+              <table className="student-table">
+                <thead>
+                  <tr>
+                    <th style={{ width: '60px', textAlign: 'center' }}>STT</th>
+                    <th>Học sinh</th>
+                    <th style={{ width: '110px' }}>Giới tính</th>
+                    <th style={{ width: '140px' }}>Ngày sinh</th>
+                    <th style={{ width: '160px', textAlign: 'center' }}>Số báo cáo</th>
+                    <th style={{ width: '180px', textAlign: 'center' }}>Trạng thái</th>
+                    <th style={{ width: '150px', textAlign: 'center' }}>Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredStudents.length === 0 ? (
+                    <tr>
+                      <td colSpan="7" style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>
+                        Không có học sinh nào phù hợp trong lớp này.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredStudents.map((st, idx) => (
+                      <tr
+                        key={st.student_id || idx}
+                        className="report-clickable-row"
+                        onClick={() =>
+                          setSelectedStudent({
+                            ...st,
+                            class_name: selectedClass.class_name,
+                          })
+                        }
+                      >
+                        <td style={{ textAlign: 'center', fontWeight: 600, color: '#64748b' }}>
+                          {idx + 1}
+                        </td>
+                        <td>
+                          <strong style={{ color: '#1d4ed8', fontSize: '13.5px' }}>
+                            {st.full_name}
+                          </strong>
+                        </td>
+                        <td style={{ color: '#475569' }}>{st.gender || '—'}</td>
+                        <td style={{ color: '#475569' }}>
+                          {st.birthday ? formatDateVN(st.birthday) : '—'}
+                        </td>
+                        <td style={{ textAlign: 'center' }}>
+                          <span
+                            className={`report-count-pill ${
+                              st.report_count > 0 ? 'active' : 'neutral'
+                            }`}
+                          >
+                            {st.report_count} báo cáo
+                          </span>
+                        </td>
+                        <td style={{ textAlign: 'center' }}>
+                          {st.report_count > 0 ? (
+                            <span className="report-level-badge warning">Có báo cáo</span>
+                          ) : (
+                            <span className="report-level-badge clean">Chưa có báo cáo</span>
+                          )}
+                        </td>
+                        <td
+                          style={{ textAlign: 'center' }}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            className="report-drill-button"
+                            onClick={() =>
+                              setSelectedStudent({
+                                ...st,
+                                class_name: selectedClass.class_name,
+                              })
+                            }
+                          >
+                            <Eye size={14} /> Xem báo cáo
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Cấp 3: Modal Chi tiết báo cáo của từng học sinh */}
+      {selectedStudent && (
+        <div
+          className="student-modal-overlay"
+          style={{ zIndex: 9998 }}
+          onClick={() => setSelectedStudent(null)}
+        >
+          <div
+            className="student-modal-container"
+            style={{ maxWidth: '640px', width: '95%' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="student-modal-header">
+              <div className="student-modal-title-wrap">
+                <h3 style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                  <span>Báo cáo học sinh: {selectedStudent.full_name}</span>
+                  <span
+                    className={`report-count-pill ${
+                      selectedStudent.report_count > 0 ? 'active' : 'neutral'
+                    }`}
+                  >
+                    {selectedStudent.report_count} báo cáo
+                  </span>
+                </h3>
+                <p>Lớp {selectedStudent.class_name || 'Chưa phân lớp'}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedStudent(null)}
+                className="student-modal-close"
+                title="Đóng"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="report-detail-body">
+              {selectedStudent.reports && selectedStudent.reports.length > 0 ? (
+                <div className="report-detail-list">
+                  {selectedStudent.reports.map((rep, idx) => (
+                    <div key={rep.id || idx} className="report-detail-card">
+                      <div className="report-detail-card-top">
+                        <div className="report-detail-meta">
+                          <span className="report-meta-chip teacher">
+                            <UserCheck size={14} />
+                            <span>
+                              Giáo viên: <strong>{rep.teacher_name || 'Giáo viên'}</strong>
+                            </span>
+                          </span>
+                          <span className="report-meta-chip subject">
+                            <BookOpen size={14} />
+                            <span>
+                              Môn: <strong>{rep.subject || '---'}</strong>
+                            </span>
+                          </span>
+                          <span className="report-meta-chip period">
+                            <Clock size={14} />
+                            <span>
+                              <strong>{rep.period || '—'}</strong>
+                              {rep.session_date ? ` • ${formatDateVN(rep.session_date)}` : ''}
+                              {rep.start_time && rep.end_time
+                                ? ` (${rep.start_time} - ${rep.end_time})`
+                                : ''}
+                            </span>
+                          </span>
+                        </div>
+
+                        {rep.id && (
+                          <button
+                            type="button"
+                            className="report-delete-btn"
+                            title="Xóa báo cáo này"
+                            onClick={() =>
+                              setConfirmDelete({
+                                studentId: selectedStudent.student_id,
+                                reportId: rep.id,
+                              })
+                            }
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="report-detail-content">
+                        <span className="report-detail-content-label">Nội dung báo cáo:</span>
+                        <p>{rep.content}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="report-detail-empty">
+                  <FileText size={32} color="#94a3b8" />
+                  <p>Học sinh này hiện chưa có báo cáo / nhận xét nào từ giáo viên.</p>
+                </div>
+              )}
+            </div>
+
+            <div
+              className="student-modal-actions"
+              style={{ padding: '14px 24px', margin: 0, borderTop: '1px solid #edf2f7' }}
+            >
+              <button
+                type="button"
+                onClick={() => setSelectedStudent(null)}
+                className="secondary-button"
+              >
+                Đóng
+              </button>
             </div>
           </div>
         </div>
       )}
+
+      {/* ConfirmModal xóa báo cáo */}
       {confirmDelete && (
         <ConfirmModal
           title="Xác nhận xóa báo cáo"
-          message="Bạn có chắc chắn muốn xóa bản ghi này không?"
-          confirmText="Xác nhận xóa"
+          message="Bạn có chắc chắn muốn xóa nội dung báo cáo / nhận xét này không?"
+          confirmText="Xóa báo cáo"
           cancelText="Hủy"
           variant="danger"
           onConfirm={executeDeleteReport}
