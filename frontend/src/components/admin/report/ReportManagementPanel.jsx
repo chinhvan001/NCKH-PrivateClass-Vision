@@ -1,14 +1,27 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { 
+import { useState, useEffect, useRef, useMemo } from 'react';
+import {
   FileText, Search, RefreshCw, Eye, Trash2, CheckCircle, AlertCircle, MessageSquare, HelpCircle, ChevronLeft, ChevronRight, Archive, X
 } from 'lucide-react';
 
 import { getAuthHeaders } from '../../../utils/AuthSession';
 
+const CACHE_KEY = 'app_reports_cache_data';
+
+// Bản lần tải trước trong phiên trình duyệt: hiện ngay, rồi tải ngầm bản mới
+const readCache = () => {
+  try {
+    return JSON.parse(sessionStorage.getItem(CACHE_KEY));
+  } catch {
+    return null;
+  }
+};
+
 export default function ReportManagementPanel() {
-  const [reports, setReports] = useState([]);
-  const [classList, setClassList] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [cached] = useState(readCache);
+  const [reports, setReports] = useState(cached?.data || []);
+  const [classList, setClassList] = useState(cached?.classes || []);
+  const [loading, setLoading] = useState(!cached); // có bản cũ thì không che bảng khi tải ngầm
+  const [reloadKey, setReloadKey] = useState(0);
   const [searchTerm, setSearchTerm] = useState('');
   
   const [activeTab, setActiveTab] = useState('student_note');
@@ -23,46 +36,39 @@ export default function ReportManagementPanel() {
   const [selectedStudentDetail, setSelectedStudentDetail] = useState(null);
   const [notification, setNotification] = useState(null);
 
-  useEffect(() => {
-    const cachedData = sessionStorage.getItem('app_reports_cache_data');
-    if (cachedData) {
-      try {
-        const parsed = JSON.parse(cachedData);
-        setReports(parsed.data || []);
-        if (parsed.classes) setClassList(parsed.classes);
-      } catch (e) {}
-    }
-
-    fetchReportsInBackground(true);
-  }, []);
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [activeTab, selectedGradeFilter, selectedClassFilter, searchTerm]);
-
-  const fetchReportsInBackground = async (isBackground = false) => {
-    if (!isBackground || reports.length === 0) {
-      setLoading(true);
-    }
-    try {
-      const response = await fetch('/api/v1/reports', { headers: await getAuthHeaders() });
-      const result = await response.json();
-      if (result.success) {
-        setReports(result.data || []);
-        sessionStorage.setItem('app_reports_cache_data', JSON.stringify(result));
-      }
-
-      const studentRes = await fetch('/api/v1/students', { headers: await getAuthHeaders() });
-      const studentData = await studentRes.json();
-      if (studentData.success && studentData.classes) {
-        setClassList(studentData.classes);
-      }
-    } catch (error) {
-      console.error('Lỗi tải ngầm dữ liệu báo cáo:', error);
-    } finally {
-      setLoading(false);
-    }
+  // Làm mới, sau khi xóa: effect bên dưới tải lại
+  const reloadReports = () => {
+    setLoading(true);
+    setReloadKey((key) => key + 1);
   };
+
+  useEffect(() => {
+    let ignore = false; // phản hồi của lần tải cũ không ghi đè lần mới
+    (async () => {
+      try {
+        const response = await fetch('/api/v1/reports', { headers: await getAuthHeaders() });
+        const result = await response.json();
+        if (ignore) return;
+        if (result.success) {
+          setReports(result.data || []);
+          sessionStorage.setItem(CACHE_KEY, JSON.stringify(result));
+        }
+
+        const studentRes = await fetch('/api/v1/students', { headers: await getAuthHeaders() });
+        const studentData = await studentRes.json();
+        if (!ignore && studentData.success && studentData.classes) {
+          setClassList(studentData.classes);
+        }
+      } catch (error) {
+        console.error('Lỗi tải ngầm dữ liệu báo cáo:', error);
+      } finally {
+        if (!ignore) setLoading(false);
+      }
+    })();
+    return () => {
+      ignore = true;
+    };
+  }, [reloadKey]);
 
   const showNotify = (message, type = 'success') => {
     setNotification({ message, type });
@@ -83,7 +89,7 @@ export default function ReportManagementPanel() {
           notes: [{ teacher_name: report.teacher_name, subject: report.subject, content: report.content, created_at: report.created_at }]
         });
       }
-    } catch (e) {
+    } catch {
       setSelectedStudentDetail({
         full_name: report.student_name,
         current_class: report.current_class,
@@ -101,13 +107,13 @@ export default function ReportManagementPanel() {
       const result = await res.json();
       if (result.success) {
         showNotify('Đã xóa thành công!');
-        sessionStorage.removeItem('app_reports_cache_data');
-        fetchReportsInBackground(false);
+        sessionStorage.removeItem(CACHE_KEY);
+        reloadReports();
         setShowDetailModal(false);
       } else {
         showNotify(result.error || 'Xóa thất bại', 'error');
       }
-    } catch (err) {
+    } catch {
       showNotify('Lỗi kết nối máy chủ', 'error');
     }
   };
@@ -233,7 +239,7 @@ export default function ReportManagementPanel() {
         {/* Thanh 3 Tabs điều hướng */}
         <div style={{ display: 'flex', gap: '8px', padding: '16px 24px 0 24px', borderBottom: '1px solid #e2e8f0', backgroundColor: '#fff', flexWrap: 'wrap' }}>
           <button
-            onClick={() => setActiveTab('student_note')}
+            onClick={() => { setActiveTab('student_note'); setCurrentPage(1); }}
             style={{
               padding: '10px 18px',
               borderRadius: '10px 10px 0 0',
@@ -253,7 +259,7 @@ export default function ReportManagementPanel() {
           </button>
 
           <button
-            onClick={() => setActiveTab('system_issue')}
+            onClick={() => { setActiveTab('system_issue'); setCurrentPage(1); }}
             style={{
               padding: '10px 18px',
               borderRadius: '10px 10px 0 0',
@@ -273,7 +279,7 @@ export default function ReportManagementPanel() {
           </button>
 
           <button
-            onClick={() => setActiveTab('user_feedback')}
+            onClick={() => { setActiveTab('user_feedback'); setCurrentPage(1); }}
             style={{
               padding: '10px 18px',
               borderRadius: '10px 10px 0 0',
@@ -300,7 +306,7 @@ export default function ReportManagementPanel() {
               type="text" 
               placeholder="Tìm theo tên học sinh, người gửi, nội dung..." 
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
               style={{ width: '100%', height: '40px', padding: '0 40px 0 16px', borderRadius: '10px', border: '1px solid #dfe7f2', backgroundColor: '#fff', fontSize: '13px', outline: 'none' }}
             />
             <span style={{ position: 'absolute', right: '14px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8', display: 'flex', pointerEvents: 'none' }}>
@@ -311,7 +317,7 @@ export default function ReportManagementPanel() {
           <div style={{ minWidth: '150px' }}>
             <select 
               value={selectedGradeFilter} 
-              onChange={(e) => { setSelectedGradeFilter(e.target.value); setSelectedClassFilter(''); }}
+              onChange={(e) => { setSelectedGradeFilter(e.target.value); setSelectedClassFilter(''); setCurrentPage(1); }}
               style={{ width: '100%', height: '40px', padding: '0 12px', borderRadius: '10px', border: '1px solid #dfe7f2', backgroundColor: '#fff', fontSize: '13px', color: '#172033', outline: 'none', cursor: 'pointer' }}
             >
               <option value="">Tất cả Khối</option>
@@ -324,7 +330,7 @@ export default function ReportManagementPanel() {
           <div style={{ minWidth: '160px' }}>
             <select 
               value={selectedClassFilter} 
-              onChange={(e) => setSelectedClassFilter(e.target.value)}
+              onChange={(e) => { setSelectedClassFilter(e.target.value); setCurrentPage(1); }}
               style={{ width: '100%', height: '40px', padding: '0 12px', borderRadius: '10px', border: '1px solid #dfe7f2', backgroundColor: '#fff', fontSize: '13px', color: '#172033', outline: 'none', cursor: 'pointer' }}
             >
               <option value="">Tất cả các lớp</option>
@@ -336,7 +342,7 @@ export default function ReportManagementPanel() {
             </select>
           </div>
 
-          <button onClick={() => fetchReportsInBackground(false)} className="refresh-button" title="Làm mới">
+          <button onClick={reloadReports} className="refresh-button" title="Làm mới">
             <RefreshCw size={15} /> Làm mới
           </button>
         </div>

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom"; // Import useNavigate
 import { 
     Users, CheckCircle, XCircle, BookOpen, Plus, 
@@ -19,26 +19,35 @@ const DashboardPanel = () => {
         activities: []
     });
 
-    const fetchDashboardData = async () => {
+    const [reloadKey, setReloadKey] = useState(0);
+
+    // Nút Làm mới: effect bên dưới tải lại
+    const fetchDashboardData = () => {
         setLoading(true);
-        try {
-            const response = await fetch("/api/admin/dashboard-stats", {
-                headers: await getAuthHeaders()
-            });
-            const result = await response.json();
-            if (result.success) {
-                setDashboardData(result);
-            }
-        } catch (error) {
-            console.error("Lỗi khi tải dữ liệu Dashboard:", error);
-        } finally {
-            setLoading(false);
-        }
+        setReloadKey((key) => key + 1);
     };
 
     useEffect(() => {
-        fetchDashboardData();
-    }, []);
+        let ignore = false; // phản hồi của lần tải cũ (đã bấm Làm mới, đã rời trang) không ghi đè
+        (async () => {
+            try {
+                const response = await fetch("/api/admin/dashboard-stats", {
+                    headers: await getAuthHeaders()
+                });
+                const result = await response.json();
+                if (!ignore && result.success) {
+                    setDashboardData(result);
+                }
+            } catch (error) {
+                console.error("Lỗi khi tải dữ liệu Dashboard:", error);
+            } finally {
+                if (!ignore) setLoading(false);
+            }
+        })();
+        return () => {
+            ignore = true;
+        };
+    }, [reloadKey]);
 
     const { stats, active_sessions, concentration, system_status, alerts, activities } = dashboardData;
 

@@ -708,6 +708,7 @@ const teachers = useMemo(() => {
 
       {selectedTeacher && (
         <EditTeacherForm
+          key={selectedTeacher.id || selectedTeacher.uid}
           teacher={selectedTeacher}
           onClose={() => setSelectedTeacher(null)}
           onSave={handleSaveTeacher}

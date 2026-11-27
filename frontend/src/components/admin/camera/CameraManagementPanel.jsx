@@ -55,26 +55,34 @@ const CameraManagementPanel = () => {
     onConfirm: null,
   });
 
-  const loadCameras = async () => {
-    try {
-      setLoading(true);
-      setError("");
+  const [reloadKey, setReloadKey] = useState(0);
 
-      const data = await getCameras();
-
-      setCameras(data);
-    } catch (error) {
-      console.error("Get cameras error:", error);
-
-      setError(error.message || "Không thể tải danh sách camera.");
-    } finally {
-      setLoading(false);
-    }
+  // Làm mới, sau khi thêm/sửa/xóa camera: effect bên dưới tải lại
+  const loadCameras = () => {
+    setLoading(true);
+    setError("");
+    setReloadKey((key) => key + 1);
   };
 
   useEffect(() => {
-    loadCameras();
-  }, []);
+    let ignore = false; // phản hồi của lần tải cũ không ghi đè lần mới
+    (async () => {
+      try {
+        const data = await getCameras();
+
+        if (!ignore) setCameras(data);
+      } catch (error) {
+        console.error("Get cameras error:", error);
+
+        if (!ignore) setError(error.message || "Không thể tải danh sách camera.");
+      } finally {
+        if (!ignore) setLoading(false);
+      }
+    })();
+    return () => {
+      ignore = true;
+    };
+  }, [reloadKey]);
 
   // Đóng menu khi bấm ra ngoài, cuộn, Esc. contextmenu bắt ở pha capture: chuột phải sang dòng khác
   // thì đóng menu cũ trước, rồi dòng đó mở menu mới.
@@ -155,7 +163,7 @@ const CameraManagementPanel = () => {
           setError("");
 
           await deleteCamera(camera.camera_id);
-          await loadCameras();
+          loadCameras();
 
           setConfirmModal({
             open: false,
@@ -350,7 +358,13 @@ const CameraManagementPanel = () => {
             </thead>
 
             <tbody>
-              {error ? (
+              {loading && cameras.length === 0 ? (
+                <tr>
+                  <td colSpan="8" className="camera-table-empty">
+                    Đang tải danh sách camera...
+                  </td>
+                </tr>
+              ) : error ? (
                 <tr>
                   <td colSpan="8" className="camera-table-empty">
                     <div className="camera-error-state">
@@ -534,7 +548,7 @@ const CameraManagementPanel = () => {
 
             setAdding(false);
 
-            await loadCameras();
+            loadCameras();
           }}
         />
       )}
@@ -548,7 +562,7 @@ const CameraManagementPanel = () => {
 
             setEditCamera(null);
 
-            await loadCameras();
+            loadCameras();
           }}
         />
       )}

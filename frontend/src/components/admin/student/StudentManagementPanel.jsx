@@ -1,17 +1,32 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { 
-  Users, UserCheck, UserX, Clock, Search, RefreshCw, 
+import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import {
+  Users, UserCheck, UserX, Clock, Search, RefreshCw,
   Plus, Eye, Edit, Trash2, X, CheckCircle, AlertCircle, ChevronLeft, ChevronRight, Upload
 } from 'lucide-react';
 
 import { getAuthHeaders } from '../../../utils/AuthSession';
 import ImportFileModal from '../ImportFileModal';
 
+const CACHE_KEY = 'app_students_cache_data';
+const EMPTY_STATS = { total: 0, active: 0, paused: 0, dropped: 0 };
+
+// Bản lần tải trước trong phiên trình duyệt: hiện ngay, rồi tải ngầm bản mới
+const readCache = () => {
+  try {
+    return JSON.parse(sessionStorage.getItem(CACHE_KEY));
+  } catch {
+    return null;
+  }
+};
+
 export default function StudentManagementPanel() {
-  const [students, setStudents] = useState([]);
-  const [classList, setClassList] = useState([]);
-  const [stats, setStats] = useState({ total: 0, active: 0, paused: 0, dropped: 0 });
-  const [loading, setLoading] = useState(false);
+  const [cached] = useState(readCache);
+  const [students, setStudents] = useState(cached?.data || []);
+  const [classList, setClassList] = useState(cached?.classes || []);
+  const [stats, setStats] = useState(cached?.stats || EMPTY_STATS);
+  const [loading, setLoading] = useState(!cached); // có bản cũ thì không che bảng khi tải ngầm
+  // Mỗi lần đổi là một lần tải; background: tải ngầm, lỗi không báo (như lúc mở trang)
+  const [reload, setReload] = useState({ key: 0, background: true });
   const [searchTerm, setSearchTerm] = useState('');
   
   // Bộ lọc Khối, Lớp và Trạng thái
@@ -45,61 +60,44 @@ export default function StudentManagementPanel() {
 
   const [notification, setNotification] = useState(null);
 
-  // Tải ngầm dữ liệu (Background Fetching & Caching) ngay khi mount
-  useEffect(() => {
-    const cacheKey = 'app_students_cache_data';
-    const cachedData = sessionStorage.getItem(cacheKey);
-    
-    if (cachedData) {
-      try {
-        const parsed = JSON.parse(cachedData);
-        setStudents(parsed.data || []);
-        setStats(parsed.stats || { total: 0, active: 0, paused: 0, dropped: 0 });
-        setClassList(parsed.classes || []);
-      } catch (e) {}
-    }
-
-    // Luôn gọi ngầm để cập nhật dữ liệu mới nhất
-    fetchStudents(true);
+  const showNotify = useCallback((message, type = 'success') => {
+    setNotification({ message, type });
+    setTimeout(() => setNotification(null), 3000);
   }, []);
 
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [selectedGradeFilter, selectedClassFilter, selectedStatusFilter, searchTerm]);
-
-  const fetchStudents = async (isBackground = false) => {
-    const cacheKey = 'app_students_cache_data';
-    const cacheTimeKey = 'app_students_cache_time';
-    const now = new Date().getTime();
-    
+  // Làm mới, sau khi thêm/sửa/nhập file: effect bên dưới tải lại (lúc mở trang: tải ngầm)
+  const fetchStudents = (isBackground = false) => {
     if (!isBackground || students.length === 0) {
       setLoading(true);
     }
-
-    try {
-      const response = await fetch('/api/v1/students', { headers: await getAuthHeaders() });
-      const result = await response.json();
-      if (result.success) {
-        setStudents(result.data);
-        setStats(result.stats);
-        setClassList(result.classes || []);
-
-        sessionStorage.setItem(cacheKey, JSON.stringify(result));
-        sessionStorage.setItem(cacheTimeKey, now.toString());
-      }
-    } catch (error) {
-      if (!isBackground) {
-        showNotify('Lỗi khi tải danh sách học sinh', 'error');
-      }
-    } finally {
-      setLoading(false);
-    }
+    setReload((previous) => ({ key: previous.key + 1, background: isBackground }));
   };
 
-  const showNotify = (message, type = 'success') => {
-    setNotification({ message, type });
-    setTimeout(() => setNotification(null), 3000);
-  };
+  useEffect(() => {
+    let ignore = false; // phản hồi của lần tải cũ không ghi đè lần mới
+    (async () => {
+      try {
+        const response = await fetch('/api/v1/students', { headers: await getAuthHeaders() });
+        const result = await response.json();
+        if (!ignore && result.success) {
+          setStudents(result.data);
+          setStats(result.stats);
+          setClassList(result.classes || []);
+
+          sessionStorage.setItem(CACHE_KEY, JSON.stringify(result));
+        }
+      } catch {
+        if (!ignore && !reload.background) {
+          showNotify('Lỗi khi tải danh sách học sinh', 'error');
+        }
+      } finally {
+        if (!ignore) setLoading(false);
+      }
+    })();
+    return () => {
+      ignore = true;
+    };
+  }, [reload, showNotify]);
 
   const formatDate = (birthdayField) => {
     if (!birthdayField) return '---';
@@ -115,7 +113,7 @@ export default function StudentManagementPanel() {
       const month = String(date.getMonth() + 1).padStart(2, '0');
       const year = date.getFullYear();
       return `${day}/${month}/${year}`;
-    } catch (error) {
+    } catch {
       return birthdayField;
     }
   };
@@ -134,7 +132,7 @@ export default function StudentManagementPanel() {
       const month = String(date.getMonth() + 1).padStart(2, '0');
       const day = String(date.getDate()).padStart(2, '0');
       return `${year}-${month}-${day}`;
-    } catch (error) {
+    } catch {
       return '';
     }
   };
@@ -151,13 +149,13 @@ export default function StudentManagementPanel() {
       if (result.success) {
         showNotify('Thêm học sinh thành công!');
         setShowAddModal(false);
-        sessionStorage.removeItem('app_students_cache_data');
+        sessionStorage.removeItem(CACHE_KEY);
         fetchStudents(false);
         setFormData({ full_name: '', birthday: '', gender: 'Nam', parent_phonenumber: '', parent_name: '', parent_email: '', 'e-mail': '', class_id: '', status: 'Đang học' });
       } else {
         showNotify(result.error || 'Thêm thất bại', 'error');
       }
-    } catch (err) {
+    } catch {
       showNotify('Lỗi kết nối server', 'error');
     }
   };
@@ -175,12 +173,12 @@ export default function StudentManagementPanel() {
       if (result.success) {
         showNotify('Cập nhật thông tin học sinh thành công!');
         setShowEditModal(false);
-        sessionStorage.removeItem('app_students_cache_data');
+        sessionStorage.removeItem(CACHE_KEY);
         fetchStudents(false);
       } else {
         showNotify(result.error || 'Cập nhật thất bại', 'error');
       }
-    } catch (err) {
+    } catch {
       showNotify('Lỗi kết nối server', 'error');
     }
   };
@@ -192,12 +190,12 @@ export default function StudentManagementPanel() {
       const result = await res.json();
       if (result.success) {
         showNotify('Đã cập nhật trạng thái học sinh');
-        sessionStorage.removeItem('app_students_cache_data');
+        sessionStorage.removeItem(CACHE_KEY);
         fetchStudents(false);
       } else {
         showNotify(result.error, 'error');
       }
-    } catch (err) {
+    } catch {
       showNotify('Lỗi xóa học sinh', 'error');
     }
   };
@@ -211,7 +209,7 @@ export default function StudentManagementPanel() {
       else if (detailData.gender === 'male' || detailData.gender === 'Male') detailData.gender = 'Nam';
       setSelectedStudent(detailData);
       setShowDetailModal(true);
-    } catch (error) {
+    } catch {
       setSelectedStudent(student);
       setShowDetailModal(true);
     }
@@ -417,7 +415,7 @@ export default function StudentManagementPanel() {
               type="text" 
               placeholder="Tìm kiếm theo tên, số điện thoại..." 
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
               style={{ width: '100%', height: '40px', padding: '0 40px 0 16px', borderRadius: '10px', border: '1px solid #dfe7f2', backgroundColor: '#fff', fontSize: '13px', outline: 'none' }}
             />
             <span style={{ position: 'absolute', right: '14px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8', display: 'flex', pointerEvents: 'none' }}>
@@ -431,7 +429,8 @@ export default function StudentManagementPanel() {
               value={selectedGradeFilter} 
               onChange={(e) => {
                 setSelectedGradeFilter(e.target.value);
-                setSelectedClassFilter(''); 
+                setSelectedClassFilter('');
+                setCurrentPage(1);
               }}
               style={{ width: '100%', height: '40px', padding: '0 12px', borderRadius: '10px', border: '1px solid #dfe7f2', backgroundColor: '#fff', fontSize: '13px', color: '#172033', outline: 'none', cursor: 'pointer' }}
             >
@@ -446,7 +445,7 @@ export default function StudentManagementPanel() {
           <div style={{ minWidth: '150px' }}>
             <select 
               value={selectedClassFilter} 
-              onChange={(e) => setSelectedClassFilter(e.target.value)}
+              onChange={(e) => { setSelectedClassFilter(e.target.value); setCurrentPage(1); }}
               style={{ width: '100%', height: '40px', padding: '0 12px', borderRadius: '10px', border: '1px solid #dfe7f2', backgroundColor: '#fff', fontSize: '13px', color: '#172033', outline: 'none', cursor: 'pointer' }}
             >
               <option value="">Tất cả các lớp</option>
@@ -462,7 +461,7 @@ export default function StudentManagementPanel() {
           <div style={{ minWidth: '160px' }}>
             <select 
               value={selectedStatusFilter} 
-              onChange={(e) => setSelectedStatusFilter(e.target.value)}
+              onChange={(e) => { setSelectedStatusFilter(e.target.value); setCurrentPage(1); }}
               style={{ width: '100%', height: '40px', padding: '0 12px', borderRadius: '10px', border: '1px solid #dfe7f2', backgroundColor: '#fff', fontSize: '13px', color: '#172033', outline: 'none', cursor: 'pointer' }}
             >
               <option value="">Tất cả trạng thái</option>
@@ -473,7 +472,7 @@ export default function StudentManagementPanel() {
           </div>
 
           <button onClick={() => {
-            sessionStorage.removeItem('app_students_cache_data');
+            sessionStorage.removeItem(CACHE_KEY);
             fetchStudents(false);
           }} className="refresh-button" title="Làm mới">
             <RefreshCw size={15} /> Làm mới
@@ -638,7 +637,7 @@ export default function StudentManagementPanel() {
           onImported={(message) => {
             setShowImportModal(false);
             showNotify(message);
-            sessionStorage.removeItem('app_students_cache_data');
+            sessionStorage.removeItem(CACHE_KEY);
             fetchStudents(true);
           }}
         />

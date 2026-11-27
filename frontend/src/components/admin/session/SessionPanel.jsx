@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  Users, Calendar, Clock, Search, RefreshCw, 
-  Plus, Eye, Edit, Trash2, X, CheckCircle, AlertCircle 
+import { useState, useEffect, useEffectEvent } from 'react';
+import {
+  Users, Calendar, Clock, RefreshCw,
+  Plus, X, CheckCircle, AlertCircle
 } from 'lucide-react';
 import { getAuth, onAuthStateChanged } from 'firebase/auth';
 
@@ -65,13 +65,10 @@ export default function SessionDetailPanel() {
   const [formData, setFormData] = useState(initialFormState);
   const [notification, setNotification] = useState(null);
 
-  useEffect(() => {
-    const auth = getAuth();
-    const unsubscribe = onAuthStateChanged(auth, () => {
-      fetchDataReal();
-    });
-    return () => unsubscribe();
-  }, []);
+  const showNotify = (message, type = 'success') => {
+    setNotification({ message, type });
+    setTimeout(() => setNotification(null), 3000);
+  };
 
   const fetchDataReal = async () => {
     setLoading(true);
@@ -94,17 +91,18 @@ export default function SessionDetailPanel() {
       if (classResult.success) setClassList(classResult.data || []);
       if (teacherResult.success) setTeacherList(teacherResult.data || []);
       if (roomResult.success) setRoomList(roomResult.data || []);
-    } catch (error) {
+    } catch {
       showNotify('Lỗi kết nối khi tải dữ liệu từ database', 'error');
     } finally {
       setLoading(false);
     }
   };
 
-  const showNotify = (message, type = 'success') => {
-    setNotification({ message, type });
-    setTimeout(() => setNotification(null), 3000);
-  };
+  // Tải khi Firebase Auth sẵn sàng (token mới cho API) và mỗi lần đăng nhập/đăng xuất
+  const onAuthChange = useEffectEvent(() => {
+    fetchDataReal();
+  });
+  useEffect(() => onAuthStateChanged(getAuth(), () => onAuthChange()), []);
 
   const resetForm = () => {
     setFormData({
@@ -220,7 +218,7 @@ export default function SessionDetailPanel() {
       } else {
         showNotify(result.message || 'Thêm thất bại', 'error');
       }
-    } catch (err) {
+    } catch {
       showNotify('Lỗi kết nối máy chủ', 'error');
     }
   };
@@ -252,7 +250,7 @@ export default function SessionDetailPanel() {
       } else {
         return date.toLocaleDateString("vi-VN", { month: "long", year: "numeric" });
       }
-    } catch (e) {
+    } catch {
       return selectedDate;
     }
   };

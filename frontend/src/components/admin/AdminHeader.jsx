@@ -1,34 +1,22 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Icon from "../common/Icon";
 import AdminProfileModal from "./AdminProfileModal";
 
+// Admin đã đăng nhập (localStorage), đọc một lần khi mở trang
+const readStoredAdmin = () => {
+  try {
+    const user = JSON.parse(localStorage.getItem("adminUser"));
+    return user?.name ? user : null;
+  } catch (error) {
+    console.error("Không thể đọc thông tin Admin:", error);
+    return null;
+  }
+};
+
 const AdminHeader = () => {
-  const [adminName, setAdminName] = useState("Admin");
-  const [adminUser, setAdminUser] = useState(null);
-  const [idToken, setIdToken] = useState(null);
+  const [adminUser, setAdminUser] = useState(readStoredAdmin);
   const [showProfileModal, setShowProfileModal] = useState(false);
-
-  useEffect(() => {
-    const storedUser = localStorage.getItem("adminUser");
-    const storedToken = localStorage.getItem("idToken");
-
-    if (!storedUser) return;
-
-    try {
-      const user = JSON.parse(storedUser);
-
-      if (user?.name) {
-        setAdminName(user.name);
-        setAdminUser(user);
-      }
-
-      if (storedToken) {
-        setIdToken(storedToken);
-      }
-    } catch (error) {
-      console.error("Không thể đọc thông tin Admin:", error);
-    }
-  }, []);
+  const adminName = adminUser?.name || "Admin";
 
   const handleProfileClick = () => {
     setShowProfileModal(true);
@@ -36,7 +24,6 @@ const AdminHeader = () => {
 
   const handleProfileSave = (updatedUser) => {
     setAdminUser(updatedUser);
-    setAdminName(updatedUser.name);
   };
 
   return (
@@ -89,7 +76,7 @@ const AdminHeader = () => {
       {showProfileModal && adminUser && (
         <AdminProfileModal
           admin={adminUser}
-          idToken={idToken}
+          idToken={localStorage.getItem("idToken")}
           onClose={() => setShowProfileModal(false)}
           onSave={handleProfileSave}
         />

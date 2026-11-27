@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { 
   Users, UserCheck, UserX, Search, RefreshCw, 
   Plus, Eye, Edit, Trash2, X, CheckCircle, AlertCircle, ChevronLeft, ChevronRight 
@@ -8,7 +8,7 @@ import { getAuthHeaders } from '../../../utils/AuthSession';
 export default function ParentManagementPanel() {
   const [parents, setParents] = useState([]);
   const [stats, setStats] = useState({ total: 0, active: 0, inactive: 0 });
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedStatusFilter, setSelectedStatusFilter] = useState('');
 
@@ -30,35 +30,39 @@ export default function ParentManagementPanel() {
   });
 
   const [notification, setNotification] = useState(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
-  useEffect(() => {
-    fetchParents();
-  }, []);
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [selectedStatusFilter, searchTerm]);
-
-  const fetchParents = async () => {
-    setLoading(true);
-    try {
-      const response = await fetch('/api/v1/parents', { headers: await getAuthHeaders() });
-      const result = await response.json();
-      if (result.success) {
-        setParents(result.data);
-        setStats(result.stats);
-      }
-    } catch (error) {
-      showNotify('Lỗi khi tải danh sách phụ huynh', 'error');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const showNotify = (message, type = 'success') => {
+  const showNotify = useCallback((message, type = 'success') => {
     setNotification({ message, type });
     setTimeout(() => setNotification(null), 3000);
+  }, []);
+
+  // Làm mới, sau khi thêm/sửa/vô hiệu hóa: effect bên dưới tải lại
+  const fetchParents = () => {
+    setLoading(true);
+    setReloadKey((key) => key + 1);
   };
+
+  useEffect(() => {
+    let ignore = false; // phản hồi của lần tải cũ không ghi đè lần mới
+    (async () => {
+      try {
+        const response = await fetch('/api/v1/parents', { headers: await getAuthHeaders() });
+        const result = await response.json();
+        if (!ignore && result.success) {
+          setParents(result.data);
+          setStats(result.stats);
+        }
+      } catch {
+        if (!ignore) showNotify('Lỗi khi tải danh sách phụ huynh', 'error');
+      } finally {
+        if (!ignore) setLoading(false);
+      }
+    })();
+    return () => {
+      ignore = true;
+    };
+  }, [reloadKey, showNotify]);
 
   const formatDate = (birthdayField) => {
     if (!birthdayField) return '---';
@@ -74,7 +78,7 @@ export default function ParentManagementPanel() {
       const month = String(date.getMonth() + 1).padStart(2, '0');
       const year = date.getFullYear();
       return `${day}/${month}/${year}`;
-    } catch (error) {
+    } catch {
       return birthdayField;
     }
   };
@@ -93,7 +97,7 @@ export default function ParentManagementPanel() {
       const month = String(date.getMonth() + 1).padStart(2, '0');
       const day = String(date.getDate()).padStart(2, '0');
       return `${year}-${month}-${day}`;
-    } catch (error) {
+    } catch {
       return '';
     }
   };
@@ -115,7 +119,7 @@ export default function ParentManagementPanel() {
       } else {
         showNotify(result.error || 'Thêm thất bại', 'error');
       }
-    } catch (err) {
+    } catch {
       showNotify('Lỗi kết nối server', 'error');
     }
   };
@@ -137,7 +141,7 @@ export default function ParentManagementPanel() {
       } else {
         showNotify(result.error || 'Cập nhật thất bại', 'error');
       }
-    } catch (err) {
+    } catch {
       showNotify('Lỗi kết nối server', 'error');
     }
   };
@@ -153,7 +157,7 @@ export default function ParentManagementPanel() {
       } else {
         showNotify(result.error, 'error');
       }
-    } catch (err) {
+    } catch {
       showNotify('Lỗi thao tác', 'error');
     }
   };
@@ -164,7 +168,7 @@ export default function ParentManagementPanel() {
       const result = await res.json();
       setSelectedParent(result.success ? result.data : parent);
       setShowDetailModal(true);
-    } catch (error) {
+    } catch {
       setSelectedParent(parent);
       setShowDetailModal(true);
     }
@@ -257,7 +261,7 @@ export default function ParentManagementPanel() {
               type="text" 
               placeholder="Tìm kiếm theo tên, email, số điện thoại..." 
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
               style={{ width: '100%', height: '40px', padding: '0 40px 0 16px', borderRadius: '10px', border: '1px solid #dfe7f2', backgroundColor: '#fff', fontSize: '13px', outline: 'none' }}
             />
             <span style={{ position: 'absolute', right: '14px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8', display: 'flex', pointerEvents: 'none' }}>
@@ -268,7 +272,7 @@ export default function ParentManagementPanel() {
           <div style={{ minWidth: '160px' }}>
             <select 
               value={selectedStatusFilter} 
-              onChange={(e) => setSelectedStatusFilter(e.target.value)}
+              onChange={(e) => { setSelectedStatusFilter(e.target.value); setCurrentPage(1); }}
               style={{ width: '100%', height: '40px', padding: '0 12px', borderRadius: '10px', border: '1px solid #dfe7f2', backgroundColor: '#fff', fontSize: '13px', color: '#172033', outline: 'none', cursor: 'pointer' }}
             >
               <option value="">Tất cả trạng thái</option>
