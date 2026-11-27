@@ -1,6 +1,6 @@
 # Proposal: Scoring on the Web Backend, and Aligning Firestore with the Agreed Diagram
 
-Written 2026-10-29 for the team and the mentor. The document has three parts:
+Written 2026-10-29 for the team and the mentor. On 2026-11-27 the team renamed `students2` and `classes2` to `students` and `classes`. This proposal keeps the names of its date, when `students` and `classes` were older collections that have since been deleted. The document has three parts:
 
 - Part 1 designs the move of the concentration scoring from camera-ai to the web backend.
 - Part 2 compares the agreed Firestore diagram with the live database and the code, and proposes changes.

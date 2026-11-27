@@ -1,6 +1,6 @@
 """So do ghe cua tiet tu file tiet hien tai cua camera (``camera_sessions/{camera_id}.json``, ``src/sync``).
 
-Web admin ghi file nay luc bat dau tiet: ``row_count``/``column_count`` cua lop (``classes2/{class_id}``)
+Web admin ghi file nay luc bat dau tiet: ``row_count``/``column_count`` cua lop (``classes/{class_id}``)
 va o chu nhat admin ve tren trang Quan ly camera cho dung lop do (``seat_regions``), khong bao gio
 ``seat_map`` (ghe -> hoc sinh). Ma ghe co dinh theo vi tri: ``S{n:02d}`` voi n dem theo hang tu 1
 (``S01``, ``S02``, ...; ``backend/routes/class_routes.py``), nen edge tu sinh ma ghe tu so hang/cot.

@@ -1,5 +1,8 @@
 # Database ERD
 
+On 2026-11-27 the team renamed `students2` and `classes2` to `students` and `classes` and started the live data
+over. This document uses the new names; the counts are still those of 2026-11-24.
+
 The data model of PrivateClass Vision (EduTrack) as the code reads and writes it on 2026-11-24: the Firestore
 database of project `private-class-vision`, and the JSON files the camera AI and the web admin exchange in
 `edge-data/` on the school machine. Counts and findings come from read-only checks of the live database on
@@ -44,7 +47,7 @@ erDiagram
         bool is_active
         timestamp created_at
     }
-    students2 {
+    students {
         string id PK "auto id"
         string full_name
         string birthday "YYYY-MM-DD"
@@ -59,7 +62,7 @@ erDiagram
         timestamp created_at
     }
     student_reports {
-        string id PK "session id, students2/{id}/reports"
+        string id PK "session id, students/{id}/reports"
         string session_id FK
         string class_id FK
         bool is_present
@@ -75,13 +78,13 @@ erDiagram
         timestamp updated_at
     }
     student_notes {
-        string id PK "older notes, students2/{id}/student_note"
+        string id PK "older notes, students/{id}/student_note"
         string content
         string session_id FK
         string created_by FK "teachers"
         timestamp created_at
     }
-    classes2 {
+    classes {
         string id PK "auto id"
         string class_name
         string school_year
@@ -160,25 +163,25 @@ erDiagram
         timestamp captured_at
     }
 
-    teachers ||--o{ classes2 : "homeroom"
+    teachers ||--o{ classes : "homeroom"
     teachers ||--o{ sessions : "teaches"
-    classes2 ||--o{ sessions : "lessons"
-    classes2 ||--o{ class_members : "roster"
-    students2 ||--o{ class_members : "member of"
-    classes2 }o--o{ students2 : "seat_map"
-    cameras |o--o{ classes2 : "films"
+    classes ||--o{ sessions : "lessons"
+    classes ||--o{ class_members : "roster"
+    students ||--o{ class_members : "member of"
+    classes }o--o{ students : "seat_map"
+    cameras |o--o{ classes : "films"
     cameras ||--o| seat_regions : "seat boxes"
-    classes2 ||--o| seat_regions : "drawn for"
+    classes ||--o| seat_regions : "drawn for"
     cameras |o--o{ sessions : "monitors"
     sessions ||--o{ frozen_seats : "roster frozen at start"
-    students2 ||--o{ frozen_seats : "seated"
+    students ||--o{ frozen_seats : "seated"
     sessions ||--o| session_seats : "seat map"
-    session_seats }o--o{ students2 : "monitored_students map"
+    session_seats }o--o{ students : "monitored_students map"
     sessions ||--o| session_results : "attendance for the app"
-    parents |o--o{ students2 : "parent_id"
-    students2 ||--o{ student_reports : "one per lesson"
+    parents |o--o{ students : "parent_id"
+    students ||--o{ student_reports : "one per lesson"
     sessions ||--o{ student_reports : "reported in"
-    students2 ||--o{ student_notes : "older notes"
+    students ||--o{ student_notes : "older notes"
 ```
 
 Who writes what:
@@ -188,10 +191,10 @@ Who writes what:
 | `admins` | 2 | Firebase console | web admin (sign-in) |
 | `teachers` | 30 | web admin | web admin, teacher app |
 | `parents` | 4 | web admin (parent page, student form, import) | parent app |
-| `students2` | 100 | web admin | web admin, both apps |
-| `students2/*/reports` | 154 | report job (`jobs/parent_reports.py`), teacher app (attendance, notes), web admin (notes) | parent app (own children only), teacher app |
-| `students2/*/student_note` | 1 | web admin (older notes) | web admin |
-| `classes2` | 5 | web admin, teacher app (seat map) | web admin, both apps |
+| `students` | 100 | web admin | web admin, both apps |
+| `students/*/reports` | 154 | report job (`jobs/parent_reports.py`), teacher app (attendance, notes), web admin (notes) | parent app (own children only), teacher app |
+| `students/*/student_note` | 1 | web admin (older notes) | web admin |
+| `classes` | 5 | web admin, teacher app (seat map) | web admin, both apps |
 | `class_members` | 4 | web admin | web admin |
 | `cameras` | 2 | web admin | web admin, camera AI (through the web) |
 | `seat_regions` | 1 | web admin | web admin (copied to the camera AI at start) |
@@ -217,7 +220,7 @@ erDiagram
         string id PK "camera_sessions/{camera}.json"
         string session_id FK "sessions"
         string status
-        string class_id FK "classes2"
+        string class_id FK "classes"
         int row_count
         int column_count
         map seat_regions "copied at start"
@@ -261,7 +264,7 @@ erDiagram
 - **Classmates' data in the session document.** Parents read every session document for the timetable, and its
   `monitored_students` map held each seat's student ID, attendance, score and teacher note. The map moved to
   `session_seats/{session}` (teachers only), and each seated student's attendance and note to
-  `students2/{id}/reports/{session}`, where a parent reads only their own child's (camera scores join it when the
+  `students/{id}/reports/{session}`, where a parent reads only their own child's (camera scores join it when the
   report job runs). The teacher app saves attendance to both, the parent app reads only the second. A teacher may
   write only `is_present`, `is_attention` and `note`, and only for the students in `session_seats.student_ids`
   (written by the backend). Live check: a parent gets HTTP 403 on `session_seats` and on a classmate's record, a
@@ -283,15 +286,15 @@ erDiagram
 ### Gaps in the schema
 
 5. **Parents read every class's seat map.** The parent app finds its child's classes by reading all of
-   `classes2`, so a parent can see each class's `seat_map` (seat to pseudonymous student ID; no names, attendance or
-   notes). A class list on the student (`students2.class_ids`) would let the Rules drop that read.
+   `classes`, so a parent can see each class's `seat_map` (seat to pseudonymous student ID; no names, attendance or
+   notes). A class list on the student (`students.class_ids`) would let the Rules drop that read.
 6. **One parent per student.** `parent_id` holds a single account, so a second guardian cannot be linked, and the
    parent page cannot show or change a parent's children (UC05). Use a `parent_ids` array.
 7. **Attendance has two states.** No excused absence, lateness or reason; the parent app shows 0 for both. Add
    `attendance_status` (present, absent, excused, late) and `absence_reason` per seat.
 8. **No reference data.** Subjects are hard-coded in the frontend and backend, the room list is rebuilt by reading
    every lesson and class on each page load, and terms are date ranges computed in the app.
-9. **Two sources of truth.** Class membership lives in both `classes2.seat_map` and `class_members`, and each
+9. **Two sources of truth.** Class membership lives in both `classes.seat_map` and `class_members`, and each
    lesson's roster in both the `session_seats` map and the frozen subcollection.
 10. **Notes.** The teacher's note sits in the lesson's seat map and the student's record, so the report page reads
    every lesson and seat map on each load. A `notes` collection keyed by student and lesson would avoid it.
@@ -301,4 +304,5 @@ erDiagram
 12. **No audit log or exports.** "Nhật ký hoạt động" is disabled for lack of a log collection, and report export
     (UC11, PDF or Excel) is not built.
 13. **Naming.** `created_at` and `create_date`, `parent_phonenumber` and `phone_number`, `is_active` true, false or
-    `paused` beside `status`, and the `2` suffix of `students2` and `classes2`.
+    `paused` beside `status`. (The `2` suffix of `students2` and `classes2` is gone: the team renamed them to
+    `students` and `classes` on 2026-11-27.)

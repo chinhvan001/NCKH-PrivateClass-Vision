@@ -15,7 +15,7 @@ camera 192.168.1.219 (RTSP, 1280x720)
      (frames in RAM only, wiped after inference)
   -> edge-data/ on the laptop: heartbeat, results, windows, alerts, evaluations (never in Firestore)
   -> web admin (backend on the laptop): live view every 30 s, alerts, results
-  -> Firestore: lessons, the frozen seating, parent reports students2/{student}/reports/{lesson}
+  -> Firestore: lessons, the frozen seating, parent reports students/{student}/reports/{lesson}
 ```
 
 ## Where things stand on 1 November
@@ -34,7 +34,7 @@ Adding the camera again writes the new layout for this one camera:
 
 - `cameras/Camera 201`;
 - `edge-data/Camera 201` files on the laptop: `cameras/Camera 201.json` holds the address and password, and the old `camera_configs/Camera 201` is deleted from Firestore;
-- `classes2/{11B2}.camera_id`.
+- `classes/{11B2}.camera_id`.
 
 Nothing else changes, so the full migration (`backend/jobs/migrate_schema.py --apply`) is not needed for the demo. It stays in week 1 of `docs/plan_to_2026-12-13.md`, to run with the team.
 
@@ -112,7 +112,7 @@ Once the seats are drawn, the camera must not move.
 | 20–22 | Pause | "Tạm dừng", then "Tiếp tục". | The edge log shows "Da giai phong camera" on pause, and the camera opens again on resume. The camera only runs during a running lesson. |
 | 22–24 | End | "Kết thúc". | Final seat results. Each volunteer's seat gets an evaluation. |
 | 24–29 | Data | Firebase console and `edge-data/`, [what to show](#what-to-show). | Seat IDs, scores and counts only. |
-| 29–32 | Reports | The operator runs the report job once: `cd backend; ..\camera-ai\venv\Scripts\python -m jobs.parent_reports`. | The monitor window shows "Báo cáo phụ huynh: đã tạo cho N học sinh". In Firestore: `students2/{student}/reports/{lesson}`. |
+| 29–32 | Reports | The operator runs the report job once: `cd backend; ..\camera-ai\venv\Scripts\python -m jobs.parent_reports`. | The monitor window shows "Báo cáo phụ huynh: đã tạo cho N học sinh". In Firestore: `students/{student}/reports/{lesson}`. |
 | 32– | Questions | | |
 
 ### Volunteer script
@@ -136,7 +136,7 @@ Repeating a behaviour on the same seat within 60 s merges into the same alert.
 |---|---|---|---|
 | Firestore | `sessions/{lesson}` | Status, `camera_id`, start and end times. | |
 | Firestore | `sessions/{lesson}/monitored_students/{seat}` | Seat to student, frozen by the web backend when the lesson starts. | The edge node never receives it: names stay on the web side. |
-| Firestore | `students2/{student}/reports/{lesson}` | One report per student, after the report job. | The only lesson data that goes to the cloud. |
+| Firestore | `students/{student}/reports/{lesson}` | One report per student, after the report job. | The only lesson data that goes to the cloud. |
 | `edge-data/` | `camera_sessions/Camera 201.json` | The lesson the web gave the camera: status, seat counts and drawn rectangles. | No student IDs. |
 | `edge-data/` | `edge_nodes/Camera 201.json` | Heartbeat: status, fps, camera state. | No address and no image. |
 | `edge-data/` | `sessions/{lesson}/result.json` | Each seat's state and concentration, overwritten every 30 s. | Seat IDs and numbers only. |
@@ -154,7 +154,7 @@ On the laptop, `camera-ai/logs/camera-ai.log` shows the camera as `rtsp://***@19
 - **Hips are hidden behind the desks.** Slumping is not detected, and the edge log warns that it has no torso baseline. Head drop, turning away, side conversation and absence all work.
 - **The numbers are not validated yet.** The scoring constants are starting values until package D validates them.
 - **Scoring still runs on the edge node.** The backend scoring from the windows (package A) is in progress.
-- **Parents cannot open their reports yet.** Nobody writes `students2.parent_id`, so the reports exist only in Firestore and in the web admin's counter.
+- **Parents cannot open their reports yet.** Nobody writes `students.parent_id`, so the reports exist only in Firestore and in the web admin's counter.
 
 ## Pass criteria
 
