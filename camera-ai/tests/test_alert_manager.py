@@ -83,6 +83,19 @@ def test_no_alerts_while_paused_and_resume_starts_fresh_episode():
     assert len(alerts) == 1
 
 
+def test_resume_does_not_realert_the_episode_detector_still_reports():
+    """Detector khong reset khi pause: dot cui dau tu giay 0 con keo dai sau resume la dot da bao, khong phat
+    alert thu 2 trung start_sec (bao cao phu huynh dem 2 lan)."""
+    manager = AlertManager("sess", cooldown_sec=60.0)
+    assert len(manager.update(5.0, [drop(duration=5.0)])) == 1
+    manager.pause()
+    manager.resume()
+    assert manager.update(224.0, [drop(duration=224.0)]) == []
+    # Dot moi bat dau sau resume van duoc bao
+    alerts = manager.update(300.0, [drop(duration=5.0)])
+    assert [(alert.start_sec, alert.duration_sec) for alert in alerts] == [(295.0, 5.0)]
+
+
 def test_pause_keeps_cooldown_to_avoid_alert_burst_on_resume():
     manager = AlertManager("sess", cooldown_sec=60.0)
     assert len(manager.update(10.0, [drop()])) == 1

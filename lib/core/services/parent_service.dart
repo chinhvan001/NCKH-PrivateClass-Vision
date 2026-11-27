@@ -1,7 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
+import '../constants/firestore_constants.dart';
 import '../models/parent_model.dart';
+import '../utils/firestore_parsers.dart';
 
 class ParentService {
   ParentService({FirebaseFirestore? db}) : _injectedDb = db;
@@ -28,8 +30,23 @@ class ParentService {
         .where('parent_id', isEqualTo: uid)
         .snapshots()
         .asyncMap((snap) async {
+      final docs = {for (final doc in snap.docs) doc.id: doc};
+      // Con chỉ có parent_email (web chưa gắn được parent_id, vd. Firebase Auth lỗi lúc tạo học sinh)
+      if (email != null && email.isNotEmpty) {
+        try {
+          final byEmail = await _db
+              .collection('students2')
+              .where('parent_email', isEqualTo: email.toLowerCase())
+              .get();
+          for (final doc in byEmail.docs) {
+            docs.putIfAbsent(doc.id, () => doc);
+          }
+        } catch (e) {
+          debugPrint('Không tìm được con theo email: $e'); // Rules chỉ cho đọc theo parent_id
+        }
+      }
       final List<LinkedChild> children = [];
-      for (final doc in snap.docs) {
+      for (final doc in docs.values) {
         final child = await _buildChild(doc);
         children.add(child);
       }
@@ -55,7 +72,7 @@ class ParentService {
       classes: classList,
       parentName: (sData['parent_name'] ?? '').toString(),
       parentPhone: (sData['parent_phonenumber'] ?? '').toString(),
-      isActive: sData['is_active'] as bool? ?? true,
+      isActive: sData['is_active'] != false, // web lưu 'paused' cho Tạm nghỉ
     );
   }
 
@@ -161,6 +178,7 @@ class ParentService {
     try {
       final classIds = (classId != null && classId.isNotEmpty) ? [classId] : <String>[];
       final docs = await _fetchSessionDocs(classIds);
+      final records = await _childRecords(studentId);
       final now = DateTime.now();
 
       DateTime? startDate;
@@ -185,12 +203,10 @@ class ParentService {
 
       for (final doc in docs) {
         final data = doc.data() as Map<String, dynamic>? ?? {};
-        final seat = _findSeat(data, studentId);
+        final seat = records[doc.id];
         if (seat == null) continue;
 
-        final start = _parseDateTime(data['start_time']) ??
-            _parseDateTime(data['session_date']);
-        final end = _parseDateTime(data['end_time']);
+        final (start, end) = _times(data);
 
         if (!_hasEnded(data, start, end, now)) continue;
 
@@ -242,17 +258,17 @@ class ParentService {
 
     try {
       final docs = await _fetchSessionDocs(ids);
+      final records = await _childRecords(studentId);
       final now = DateTime.now();
       final teacherCache = <String, String>{};
       final result = <ParentNotification>[];
 
       for (final doc in docs) {
         final data = doc.data() as Map<String, dynamic>? ?? {};
-        final seat = _findSeat(data, studentId);
+        final seat = records[doc.id];
         if (seat == null) continue;
 
-        final startTime = _toDate(data['start_time']) ?? _toDate(data['session_date']);
-        final endTime = _toDate(data['end_time']);
+        final (startTime, endTime) = _times(data);
 
         final isPresent = seat['is_present'] == true;
         final note = (seat['note'] ?? '').toString().trim();
@@ -311,6 +327,7 @@ class ParentService {
 
     try {
       final docs = await _fetchSessionDocs(ids);
+      final records = await _childRecords(studentId);
       final now = DateTime.now();
 
       int totalEnded = 0;
@@ -321,12 +338,10 @@ class ParentService {
 
       for (final doc in docs) {
         final data = doc.data() as Map<String, dynamic>? ?? {};
-        final seat = _findSeat(data, studentId);
+        final seat = records[doc.id];
         if (seat == null) continue;
 
-        final start = _parseDateTime(data['start_time']) ??
-            _parseDateTime(data['session_date']);
-        final end = _parseDateTime(data['end_time']);
+        final (start, end) = _times(data);
 
         if (_hasEnded(data, start, end, now)) {
           totalEnded++;
@@ -372,19 +387,21 @@ class ParentService {
   // true: thêm cả buổi thuộc lớp của em nhưng không liệt kê em (tính là vắng).
   static const bool _countMissingAsAbsent = false;
 
-  /// Quét toàn bộ sessions: lấy buổi có học sinh trong monitored_students,
-  /// hoặc buổi thuộc lớp của học sinh.
+  /// Các buổi thuộc lớp của học sinh (như các màn khác, không quét toàn bộ
+  /// sessions của trường) mà học sinh có bản cho buổi đó, hoặc mọi buổi thuộc
+  /// lớp của học sinh.
   Future<List<_SessionHit>> _fetchStudentSessions({
     required String studentId,
     required List<String> classIds,
   }) async {
     final classSet = classIds.where((e) => e.isNotEmpty).toSet();
-    final snap = await _db.collection('sessions').get();
+    final docs = await _fetchSessionDocs(classSet.toList());
+    final records = await _childRecords(studentId);
     final hits = <_SessionHit>[];
 
-    for (final doc in snap.docs) {
-      final data = doc.data();
-      final seat = _findSeat(data, studentId);
+    for (final doc in docs) {
+      final data = (doc.data() as Map<String, dynamic>?) ?? {};
+      final seat = records[doc.id];
       if (seat != null) {
         hits.add(_SessionHit(doc.id, data, seat));
       } else if (_countMissingAsAbsent &&
@@ -429,9 +446,7 @@ class ParentService {
 
       for (final h in hits) {
         final data = h.data;
-        final start = _parseDateTime(data['start_time']) ??
-            _parseDateTime(data['session_date']);
-        final end = _parseDateTime(data['end_time']);
+        final (start, end) = _times(data);
 
         if (!_hasEnded(data, start, end, now)) continue;
         final sessionTime = start ?? end ?? now;
@@ -528,13 +543,15 @@ class ParentService {
 
     try {
       final docs = await _fetchSessionDocs(ids);
+      final records = await _childRecords(studentId);
       final teacherCache = <String, String>{};
       final result = <StudentSession>[];
 
       for (final doc in docs) {
         final data = doc.data() as Map<String, dynamic>? ?? {};
-        final seat = _findSeat(data, studentId);
-        if (seat == null) continue;
+        // Mọi tiết của lớp đều lên lịch; bản của con chỉ có khi tiết đã học
+        // (camera AI, giáo viên điểm danh) hoặc có ghi chú
+        final seat = records[doc.id];
 
         final period = _toInt(data['period']);
         if (period == null || period < 1) continue;
@@ -564,11 +581,14 @@ class ParentService {
             subject: _subjectOf(doc.id, data),
             room: (data['room'] ?? '').toString(),
             teacherName: teacherName,
-            isPresent: seat['is_present'] == true,
-            attentionScore: seat['attention_score'] is num
-                ? (seat['attention_score'] as num).toDouble()
+            // Vắng chỉ khi tiết đã học và bản của con ghi vắng
+            isPresent: seat == null ||
+                seat['is_present'] == true ||
+                !FirestoreParsers.sessionHeld(data),
+            attentionScore: seat?['attention_score'] is num
+                ? (seat!['attention_score'] as num).toDouble()
                 : null,
-            statusEnded: _endedStatuses.contains(
+            statusEnded: FirestoreParsers.endedStatuses.contains(
               (data['status'] ?? '').toString().toLowerCase(),
             ),
           ),
@@ -595,30 +615,16 @@ class ParentService {
     return docs;
   }
 
-  Map? _findSeat(Map<String, dynamic> data, String studentId) {
-    Map? scan(dynamic raw) {
-      if (raw is! Map) return null;
-      for (final v in raw.values) {
-        if (v is Map && v['student_id']?.toString() == studentId) return v;
-      }
-      return null;
-    }
-
-    const knownKeys = [
-      'monitored_students',
-      'mnoitored_student',
-      'monitored_student',
-      'mnoitored_students',
-    ];
-    for (final key in knownKeys) {
-      final seat = scan(data[key]);
-      if (seat != null) return seat;
-    }
-    for (final raw in data.values) {
-      final seat = scan(raw);
-      if (seat != null) return seat;
-    }
-    return null;
+  /// Bản của học sinh cho từng tiết, theo ID tiết: có mặt, điểm, ghi chú
+  /// (students2/{id}/reports, job báo cáo và app giáo viên ghi). Phụ huynh chỉ
+  /// đọc được bản của con mình; map ghế cả lớp (session_seats) chỉ giáo viên.
+  Future<Map<String, Map<String, dynamic>>> _childRecords(String studentId) async {
+    final snap = await _db
+        .collection(FirestoreConstants.students)
+        .doc(studentId)
+        .collection(FirestoreConstants.reports)
+        .get();
+    return {for (final doc in snap.docs) doc.id: doc.data()};
   }
 
   /// Đọc điểm tập trung (0–100) của 1 học sinh trong session.
@@ -669,17 +675,17 @@ class ParentService {
     return -1;
   }
 
-  static const _endedStatuses = ['completed', 'ended', 'finished', 'done', 'closed'];
-
+  /// Tiết đã qua và đã thực sự diễn ra (tiết không học không tính vắng).
   bool _hasEnded(
     Map<String, dynamic> data,
     DateTime? start,
     DateTime? end,
     DateTime now,
   ) {
+    if (!FirestoreParsers.sessionHeld(data)) return false;
     if (end != null) return !end.isAfter(now);
     final status = (data['status'] ?? '').toString().toLowerCase();
-    if (_endedStatuses.contains(status)) {
+    if (FirestoreParsers.endedStatuses.contains(status)) {
       return true;
     }
     if (start != null) {
@@ -718,7 +724,13 @@ class ParentService {
     return name;
   }
 
-  DateTime? _toDate(dynamic v) => _parseDateTime(v);
+  /// Giờ bắt đầu, kết thúc của tiết: web lưu "HH:MM" kèm session_date, app lưu Timestamp.
+  (DateTime?, DateTime?) _times(Map<String, dynamic> data) {
+    final day = _parseDateTime(data['session_date']);
+    final start = _parseDateTime(data['start_time'], base: day) ?? day;
+    final end = _parseDateTime(data['end_time'], base: day ?? start);
+    return (start, end);
+  }
 
   int? _toInt(dynamic v) {
     if (v is num) return v.toInt();
@@ -757,15 +769,7 @@ class ParentService {
     return null;
   }
 
-  String _formatDate(dynamic value) {
-    if (value is Timestamp) {
-      final d = value.toDate();
-      final dd = d.day.toString().padLeft(2, '0');
-      final mm = d.month.toString().padLeft(2, '0');
-      return '$dd/$mm/${d.year}';
-    }
-    return value?.toString() ?? '';
-  }
+  String _formatDate(dynamic value) => FirestoreParsers.displayDate(value);
 }
 
 class _SessionHit {

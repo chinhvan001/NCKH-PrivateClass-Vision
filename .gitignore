@@ -13,6 +13,8 @@ camera-ai/config/*.json
 !camera-ai/config/settings.example.json
 # Files the web admin and camera AI exchange on their machine: camera URLs with passwords, classroom results
 /edge-data/
+# Bản sao lưu Firestore (backend/jobs/backup_firestore.py): có tên, email, số điện thoại
+/backups/
 
 # Python
 __pycache__/
@@ -99,3 +101,7 @@ app.*.map.json
 # Widget Preview related
 .widget_preview/
 serviceAccountKey.json
+.clinerules
+.antigravityrules
+GEMINI.md
+lop_clips/

@@ -1,8 +1,12 @@
 rules_version = '2';
 
-// Quy tắc bảo mật Firestore cho Private Class Vision.
-// CHƯA DEPLOY: so sánh với rules đang chạy trên Firebase Console và báo cả nhóm trước khi
-// chạy `firebase deploy --only firestore:rules`, vì rules sai sẽ chặn luôn phía giáo viên.
+// Quy tắc bảo mật Firestore cho PrivateClass Vision (EduTrack), theo sơ đồ CSDL hiện tại
+// (camera-ai/docs/database_erd.md). Kiểm tra trên emulator: camera-ai/rules-tests (npm test, chạy trong CI).
+//
+// Web admin (backend Flask) và các job (báo cáo phụ huynh, liên kết tài khoản, chuyển dữ liệu) dùng Admin SDK
+// nên không chịu các quy tắc này; camera AI không truy cập Firestore. Chỉ app Flutter đọc/ghi trực tiếp.
+// Vai trò: teachers/{uid} hoặc parents/{uid} tồn tại và is_active khác false. Đường dẫn không có ở dưới
+// (admins, class_members, seat_regions, ...) chỉ backend đọc/ghi.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -12,68 +16,124 @@ service cloud.firestore {
 
     function isTeacher() {
       return signedIn()
-        && exists(/databases/$(database)/documents/teachers/$(request.auth.uid));
+        && exists(/databases/$(database)/documents/teachers/$(request.auth.uid))
+        && get(/databases/$(database)/documents/teachers/$(request.auth.uid)).data.get('is_active', true) != false;
     }
 
     function isParent() {
       return signedIn()
-        && exists(/databases/$(database)/documents/parents/$(request.auth.uid));
+        && exists(/databases/$(database)/documents/parents/$(request.auth.uid))
+        && get(/databases/$(database)/documents/parents/$(request.auth.uid)).data.get('is_active', true) != false;
     }
 
-    // Theo sơ đồ CSDL: học sinh trỏ về phụ huynh qua parent_id (hoặc parent_email)
-    function isMyChild(studentData) {
-      return studentData.get('parent_id', '') == request.auth.uid
-        || (request.auth.token.email != null
-            && studentData.get('parent_email', '') == request.auth.token.email);
+    function isMember() {
+      return isTeacher() || isParent();
     }
 
-    // Tài khoản giáo viên. AuthWrapper cần đọc teachers/{uid} để kiểm tra vai trò,
-    // phụ huynh cần đọc tên giáo viên phụ trách lớp của con.
+    // Con của phụ huynh: students2.parent_id là uid của phụ huynh, hoặc parent_email là email đã xác minh
+    // của tài khoản (web chưa gắn được parent_id).
+    function isMyChild(student) {
+      return student.parent_id == request.auth.uid
+        || (request.auth.token.email_verified == true && student.parent_email == request.auth.token.email);
+    }
+
+    // Giáo viên của tiết (teacher_id do web gán). Tiết không tồn tại thì từ chối.
+    function teachesSession(sessionId) {
+      return isTeacher()
+        && get(/databases/$(database)/documents/sessions/$(sessionId)).data.teacher_id == request.auth.uid;
+    }
+
+    // Học sinh có ghế trong tiết: session_seats.student_ids, chỉ backend ghi (giáo viên không sửa được).
+    function seatedIn(sessionId, studentId) {
+      return studentId in get(/databases/$(database)/documents/session_seats/$(sessionId)).data.get('student_ids', []);
+    }
+
+    // Field app giáo viên ghi vào bản của phụ huynh khi lưu điểm danh; điểm camera, mức và cảnh báo chỉ job báo
+    // cáo ghi.
+    function attendanceFields() {
+      return ['session_id', 'class_id', 'is_present', 'is_attention', 'note', 'updated_at'];
+    }
+
+    // Đăng nhập app đọc teachers/{uid} của chính mình; màn lớp, lịch và màn phụ huynh đọc tên giáo viên.
     match /teachers/{uid} {
-      allow read: if signedIn();
-      allow update: if isTeacher() && request.auth.uid == uid;
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow read: if isMember();
     }
 
-    // Tài khoản phụ huynh: chỉ chính chủ và giáo viên được đọc, chỉ giáo viên/admin được sửa.
+    // Hồ sơ phụ huynh của chính mình; giáo viên xem liên hệ phụ huynh trong hồ sơ học sinh.
     match /parents/{uid} {
-      allow read: if (signedIn() && request.auth.uid == uid) || isTeacher();
-      allow write: if isTeacher();
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow read: if isTeacher();
     }
 
-    // Học sinh: phụ huynh chỉ đọc được con của mình.
-    // Query của app phải lọc theo parent_id hoặc parent_email thì mới qua được rule này.
-    match /students/{studentId} {
+    // Học sinh: giáo viên đọc; phụ huynh chỉ đọc con mình (truy vấn theo parent_id hoặc parent_email).
+    match /students2/{studentId} {
       allow read: if isTeacher() || (isParent() && isMyChild(resource.data));
-      allow write: if isTeacher();
+
+      // Bản của học sinh cho từng tiết (có mặt, điểm, ghi chú): phụ huynh chỉ thấy bản của con mình, không thấy bạn
+      // cùng lớp. Job báo cáo ghi điểm; giáo viên của tiết ghi có mặt và ghi chú khi lưu điểm danh trên app.
+      match /reports/{sessionId} {
+        allow read: if isTeacher()
+          || (isParent() && isMyChild(get(/databases/$(database)/documents/students2/$(studentId)).data));
+        allow create: if teachesSession(sessionId)
+          && seatedIn(sessionId, studentId)
+          && request.resource.data.keys().hasOnly(attendanceFields())
+          && request.resource.data.session_id == sessionId;
+        allow update: if teachesSession(sessionId)
+          && seatedIn(sessionId, studentId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(attendanceFields())
+          && request.resource.data.session_id == sessionId;
+      }
     }
 
-    // Ghi danh: phụ huynh chỉ đọc được bản ghi của con mình
-    match /enrollments/{enrollmentId} {
-      allow read: if isTeacher()
-        || (isParent() && isMyChild(
-              get(/databases/$(database)/documents/students/$(resource.data.student_id)).data));
-      allow write: if isTeacher();
+    // Lớp: phụ huynh đọc để tìm lớp của con (đọc cả collection); giáo viên chủ nhiệm chỉ sửa sơ đồ chỗ ngồi.
+    match /classes2/{classId} {
+      allow read: if isMember();
+      allow update: if isTeacher()
+        && resource.data.teacher_id == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seat_map', 'updated_at']);
     }
 
-    // Dữ liệu lớp học, phòng học, lịch và buổi giám sát
+    // Tiết học: lịch cho giáo viên và phụ huynh, không có dữ liệu từng học sinh (map ghế ở session_seats). Giáo viên
+    // lưu số có mặt và ghi chú chung của tiết mình dạy. Tạo, đổi trạng thái (camera AI chỉ nghe web), sửa giờ và
+    // xóa chỉ trên web.
+    match /sessions/{sessionId} {
+      allow read: if isMember();
+      allow update: if isTeacher()
+        && resource.data.teacher_id == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['present_student', 'note']);
+    }
+
+    // Map ghế của tiết (học sinh, có mặt, điểm, ghi chú của cả lớp): chỉ giáo viên đọc; giáo viên của tiết lưu điểm
+    // danh. Web tạo map khi tạo tiết, chốt lại lúc bắt đầu, job báo cáo điền điểm; student_ids chỉ backend ghi.
+    match /session_seats/{sessionId} {
+      allow read: if isTeacher();
+      allow create: if teachesSession(sessionId)
+        && request.resource.data.keys().hasOnly(['monitored_students', 'updated_at']);
+      allow update: if teachesSession(sessionId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['monitored_students', 'updated_at']);
+    }
+
+    match /cameras/{cameraId} {
+      allow read: if isTeacher();
+    }
+
+    match /session_results/{sessionId} {
+      allow read: if isTeacher();
+    }
+
+    // Tên cũ app còn đọc dự phòng khi không thấy document ở tên mới (không còn dữ liệu): cho đọc để app không
+    // báo lỗi quyền.
     match /classes/{classId} {
-      allow read: if isTeacher() || isParent();
-      allow write: if isTeacher();
+      allow read: if isMember();
     }
 
-    match /classrooms/{classroomId} {
-      allow read: if isTeacher() || isParent();
-      allow write: if isTeacher();
+    match /teacher/{teacherId} {
+      allow read: if isMember();
     }
 
-    match /schedules/{scheduleId} {
-      allow read: if isTeacher() || isParent();
-      allow write: if isTeacher();
-    }
-
-    match /monitoring_sessions/{sessionId} {
-      allow read: if isTeacher() || isParent();
-      allow write: if isTeacher();
+    match /parent/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
     }
   }
 }

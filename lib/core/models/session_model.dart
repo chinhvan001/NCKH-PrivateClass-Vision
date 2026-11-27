@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../utils/firestore_parsers.dart';
+
 /// Đọc ngày/giờ từ Firestore theo nhiều định dạng khác nhau.
 /// Không bao giờ trả về "bây giờ" khi dữ liệu không đọc được (trả về null).
 class SessionTimeParser {
@@ -191,6 +193,9 @@ class SessionModel {
   final String period;
   final String sessionType;
 
+  /// Tiết đã thực sự diễn ra (FirestoreParsers.sessionHeld).
+  final bool held;
+
   SessionModel({
     required this.id,
     required this.classId,
@@ -213,6 +218,7 @@ class SessionModel {
     this.subject = '',
     this.period = '',
     this.sessionType = '',
+    this.held = true,
   });
 
   bool get isEnded => status == 'Đã kết thúc';
@@ -239,6 +245,7 @@ class SessionModel {
     String? subject,
     String? period,
     String? sessionType,
+    bool? held,
   }) {
     final newSize = size ?? this.size;
     final newPresent = presentStudent ?? this.presentStudent;
@@ -265,6 +272,7 @@ class SessionModel {
       subject: subject ?? this.subject,
       period: period ?? this.period,
       sessionType: sessionType ?? this.sessionType,
+      held: held ?? this.held,
     );
   }
 
@@ -372,6 +380,7 @@ class SessionModel {
       subject: firstText(['subject']),
       period: firstText(['period']),
       sessionType: firstText(['sesion_type', 'session_type']),
+      held: FirestoreParsers.sessionHeld(data),
     );
   }
 }

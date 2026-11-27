@@ -18,6 +18,7 @@ import atexit
 import json
 import os
 import shutil
+import sys
 import tempfile
 import threading
 import time
@@ -194,6 +195,7 @@ def past_session(session_id, days_ago, scores, monitoring_status):
             "status": "completed",
             "started_at": started,
             "ended_at": ended,
+            "reports_at": None,  # như web ghi lúc kết thúc: job báo cáo còn phải tạo
         }
     )
     for seat, student in STUDENTS.items():  # bản chốt ghế lúc tiết bắt đầu
@@ -318,6 +320,7 @@ export const googleProvider = new GoogleAuthProvider();
 
 
 def main():
+    sys.stdout.reconfigure(encoding="utf-8")  # in tiếng Việt được cả khi chuyển đầu ra vào file
     parser = argparse.ArgumentParser(description="Demo web admin + camera AI, không cần Firebase hay camera.")
     parser.add_argument("--video", type=Path, help="Video lớp học thay cho camera và pose giả lập (YOLO thật).")
     parser.add_argument(

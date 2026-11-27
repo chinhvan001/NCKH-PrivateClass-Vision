@@ -47,6 +47,7 @@ STUDENT_COLUMNS = {
     "parent_name": ("Họ tên phụ huynh", "Họ và tên phụ huynh", "Tên phụ huynh", "Phụ huynh"),
     "parent_email": ("Email phụ huynh", "Gmail phụ huynh", "Email"),
     "parent_phonenumber": ("Số điện thoại phụ huynh", "SĐT phụ huynh", "Điện thoại phụ huynh", "Số điện thoại", "SĐT"),
+    "email": ("Email học sinh", "Gmail học sinh"),
 }
 
 
@@ -163,11 +164,15 @@ def _invalid(errors):
     }), 400
 
 
-def _imported(count, duplicates, label):
+def _imported(count, duplicates, label, updated=0):
     message = f"Đã thêm {count} {label}."
+    if updated:
+        message += f" Đã điền phụ huynh cho {updated} {label} đã có (trước đó chưa liên kết phụ huynh)."
     if duplicates:
         message += f" Bỏ qua {len(duplicates)} {label} đã có."
-    return jsonify({"success": True, "message": message, "success_count": count, "duplicates": duplicates}), 200
+    return jsonify({
+        "success": True, "message": message, "success_count": count, "updated_count": updated, "duplicates": duplicates,
+    }), 200
 
 
 @import_bp.route("/api/import/teachers", methods=["POST"])
@@ -214,7 +219,8 @@ def import_teachers():
 
 @import_bp.route("/api/import/students", methods=["POST"])
 def import_students():
-    """Như nút Thêm học sinh; trùng là cùng họ tên và ngày sinh (kể cả cùng để trống ngày sinh)."""
+    """Như nút Thêm học sinh; trùng là cùng họ tên và ngày sinh (kể cả cùng để trống ngày sinh). Học sinh đã có mà
+    chưa liên kết phụ huynh thì điền phụ huynh từ dòng có email phụ huynh, thay cho sửa từng học sinh."""
     try:
         rows = read_rows(request.files.get("file"), STUDENT_COLUMNS, ("full_name",))
     except ImportFileError as error:
@@ -230,11 +236,15 @@ def import_students():
             "birthday": date_text(row.get("birthday")),
             "parent_name": cell_text(row.get("parent_name")),
             "parent_phonenumber": phone_text(row.get("parent_phonenumber")),
-            "parent_email": cell_text(row.get("parent_email")),
+            "parent_email": cell_text(row.get("parent_email")).lower(),
+            "email": cell_text(row.get("email")).lower(),
         }
         gender, class_name = cell_text(row.get("gender")), cell_text(row.get("class_name"))
         if not student["full_name"]:
             errors.append(f"Dòng {number}: thiếu họ và tên.")
+        for field in ("parent_email", "email"):
+            if student[field] and not EMAIL_PATTERN.fullmatch(student[field]):
+                errors.append(f'Dòng {number}: email "{student[field]}" không hợp lệ.')
         if student["birthday"] is None:
             errors.append(f'Dòng {number}: ngày sinh "{cell_text(row["birthday"])}" không hợp lệ, ghi theo dd/mm/yyyy.')
         if gender:
@@ -253,18 +263,31 @@ def import_students():
     if errors:
         return _invalid(errors)
 
-    existing = set()
-    for doc in db.collection("students2").select(["full_name", "birthday"]).stream():
+    existing = {}  # (họ tên, ngày sinh) -> [(id, đã liên kết phụ huynh chưa)]
+    for doc in db.collection("students2").select(["full_name", "birthday", "parent_id", "parent_email"]).stream():
         data = doc.to_dict() or {}
-        existing.add((normalize(data.get("full_name") or ""), date_text(data.get("birthday")) or ""))
-    writes, duplicates = [], []
+        key = (normalize(data.get("full_name") or ""), date_text(data.get("birthday")) or "")
+        linked = data.get("parent_id") not in (None, "", "null") or bool(data.get("parent_email"))
+        existing.setdefault(key, []).append((doc.id, linked))
+    writes, duplicates, parent_updates = [], [], []
     for student in students:
         key = (normalize(student["full_name"]), student["birthday"])
         if key in existing:
+            matches = existing[key]
+            if student["parent_email"] and len(matches) == 1 and matches[0][0] and not matches[0][1]:
+                # Học sinh đã có, chưa liên kết phụ huynh: file điền phụ huynh vào (sửa hàng loạt thay vì từng người)
+                parent_updates.append((matches[0][0], {
+                    field: student[field] for field in ("parent_email", "parent_name", "parent_phonenumber") if student[field]
+                }))
+                existing[key] = [(matches[0][0], True)]
+                continue
             born = "/".join(reversed(student["birthday"].split("-")))
             duplicates.append(f"{student['full_name']} ({born})" if born else student["full_name"])
             continue
-        existing.add(key)
+        existing[key] = [(None, True)]  # dòng sau trong cùng file trùng dòng này
         writes += StudentRepository.new_student_writes(student)
     commit_writes(writes)
-    return _imported(len(students) - len(duplicates), duplicates, "học sinh")
+    for student_id, fields in parent_updates:
+        StudentRepository.update_student(student_id, fields)
+    added = len(students) - len(duplicates) - len(parent_updates)
+    return _imported(added, duplicates, "học sinh", updated=len(parent_updates))

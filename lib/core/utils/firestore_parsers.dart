@@ -113,6 +113,36 @@ class FirestoreParsers {
     return DateTime(day.year, day.month, day.day, int.parse(hm.group(1)!), int.parse(hm.group(2)!));
   }
 
+  /// Trạng thái tiết đã kết thúc (web ghi `completed`; dữ liệu cũ dùng tên khác).
+  static const endedStatuses = ['completed', 'ended', 'finished', 'done', 'closed'];
+
+  /// Tiết đã thực sự diễn ra: đã kết thúc trên web, đã bắt đầu giám sát
+  /// (`started_at`), giáo viên đã điểm danh trên app (`present_student`) hoặc
+  /// job báo cáo đã chạy (`reports_at`). Tiết qua giờ mà vẫn `scheduled` là
+  /// tiết không học: không tính có mặt, vắng hay điểm tập trung.
+  static bool sessionHeld(Map<String, dynamic> data) {
+    final status = (data['status'] ?? '').toString().toLowerCase();
+    return endedStatuses.contains(status) ||
+        data['started_at'] != null ||
+        data['present_student'] != null ||
+        data['reports_at'] != null;
+  }
+
+  /// Ngày hiển thị dd/MM/yyyy từ Timestamp (dữ liệu cũ) hoặc chuỗi "yyyy-MM-dd"
+  /// (web và file nhập ghi ngày sinh như vậy); chuỗi khác giữ nguyên.
+  static String displayDate(dynamic value) {
+    DateTime? day;
+    if (value is Timestamp) day = value.toDate();
+    if (value is String) {
+      final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(value.trim());
+      if (m == null) return value;
+      day = DateTime(int.parse(m[1]!), int.parse(m[2]!), int.parse(m[3]!));
+    }
+    if (day == null) return value?.toString() ?? '';
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${two(day.day)}/${two(day.month)}/${day.year}';
+  }
+
   // ── ID cleaner ──────────────────────────────────────────────────────
 
   /// Strip literal `"null"` strings and whitespace – returns `null` when

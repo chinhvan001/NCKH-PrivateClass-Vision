@@ -40,22 +40,12 @@ const EvaluationManagementPanel = () => {
   const [search, setSearch] = useState("");
   const [subjectFilter, setSubjectFilter] = useState("all");
 
-  const fetchEvaluations = async () => {
-    try {
-      setLoading(true);
-      const response = await fetch('/api/v1/evaluations/classes-overview', { headers: await getAuthHeaders() });
-      const result = await response.json();
-      if (result.success) {
-        setClassesData(result.data);
-        setError(null);
-      } else {
-        setError(result.error || "Lỗi từ server.");
-      }
-    } catch (err) {
-      setError("Không thể kết nối đến máy chủ.");
-    } finally {
-      setLoading(false);
-    }
+  const [reloadKey, setReloadKey] = useState(0);
+
+  // Làm mới, Thử lại: effect bên dưới tải lại danh sách lớp
+  const fetchEvaluations = () => {
+    setLoading(true);
+    setReloadKey((key) => key + 1);
   };
 
   const fetchClassDetail = async (classId) => {
@@ -71,7 +61,7 @@ const EvaluationManagementPanel = () => {
         alert(result.error || "Không thể tải chi tiết lớp học.");
         setSelectedClassId(null);
       }
-    } catch (err) {
+    } catch {
       alert("Lỗi kết nối khi tải chi tiết lớp học.");
       setSelectedClassId(null);
     } finally {
@@ -79,11 +69,31 @@ const EvaluationManagementPanel = () => {
     }
   };
 
+  // Danh sách lớp: tải khi mở trang, khi quay lại từ chi tiết một lớp và khi bấm Làm mới
   useEffect(() => {
-    if (!selectedClassId) {
-      fetchEvaluations();
-    }
-  }, [selectedClassId]);
+    if (selectedClassId) return undefined;
+    let ignore = false; // phản hồi của lần tải cũ không ghi đè lần mới
+    (async () => {
+      try {
+        const response = await fetch('/api/v1/evaluations/classes-overview', { headers: await getAuthHeaders() });
+        const result = await response.json();
+        if (ignore) return;
+        if (result.success) {
+          setClassesData(result.data);
+          setError(null);
+        } else {
+          setError(result.error || "Lỗi từ server.");
+        }
+      } catch {
+        if (!ignore) setError("Không thể kết nối đến máy chủ.");
+      } finally {
+        if (!ignore) setLoading(false);
+      }
+    })();
+    return () => {
+      ignore = true;
+    };
+  }, [selectedClassId, reloadKey]);
 
   const subjects = useMemo(() => [...new Set(classesData.map((item) => item.subject))], [classesData]);
 

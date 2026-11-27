@@ -26,6 +26,32 @@ const getErrorMessage = (error) => {
   return message;
 };
 
+// Gọi API backend với token lúc đăng nhập; lỗi HTTP hoặc success=false thành Error
+const request = async (url, options = {}) => {
+  const idToken = localStorage.getItem("idToken");
+
+  if (!idToken) {
+    throw new Error("Unauthorized.");
+  }
+
+  const response = await fetch(url, {
+    ...options,
+    headers: {
+      ...(options.body ? { "Content-Type": "application/json" } : {}),
+      Authorization: `Bearer ${idToken}`,
+      ...(options.headers || {}),
+    },
+  });
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok || !data.success) {
+    throw new Error(data.message || "Không thể kết nối máy chủ.");
+  }
+
+  return data;
+};
+
 const getTeacherId = (teacher) => teacher?.uid || teacher?.id || "";
 
 const getTeacherNameFromObject = (teacher) =>
@@ -169,66 +195,53 @@ const ClassManagementPanel = () => {
   const [seatSaving, setSeatSaving] = useState(false);
   const [seatError, setSeatError] = useState("");
 
-  const getToken = () => localStorage.getItem("idToken");
+  const [reloadKey, setReloadKey] = useState(0);
 
-  const request = async (url, options = {}) => {
-    const idToken = getToken();
-
-    if (!idToken) {
-      throw new Error("Unauthorized.");
-    }
-
-    const response = await fetch(url, {
-      ...options,
-      headers: {
-        ...(options.body ? { "Content-Type": "application/json" } : {}),
-        Authorization: `Bearer ${idToken}`,
-        ...(options.headers || {}),
-      },
-    });
-
-    const data = await response.json().catch(() => ({}));
-
-    if (!response.ok || !data.success) {
-      throw new Error(data.message || "Không thể kết nối máy chủ.");
-    }
-
-    return data;
-  };
-
-  const loadClasses = async () => {
-    try {
-      setLoading(true);
-      setError("");
-      const data = await request(CLASSES_API);
-      setClasses(Array.isArray(data.data) ? data.data : []);
-    } catch (loadError) {
-      console.error("Load classes error:", loadError);
-      setError(getErrorMessage(loadError));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const loadTeachers = async () => {
-    try {
-      setOptionsError("");
-      const data = await request(TEACHERS_API);
-      const list = Array.isArray(data.users)
-        ? data.users
-        : Array.isArray(data.teachers)
-        ? data.teachers
-        : [];
-      setTeachers(list.filter((teacher) => teacher.is_active !== false));
-    } catch (loadError) {
-      console.error("Load teachers error:", loadError);
-      setOptionsError(getErrorMessage(loadError));
-    }
+  // Nút Làm mới: effect bên dưới tải lại danh sách lớp
+  const loadClasses = () => {
+    setLoading(true);
+    setError("");
+    setReloadKey((key) => key + 1);
   };
 
   useEffect(() => {
-    loadClasses();
-    loadTeachers();
+    let ignore = false; // phản hồi của lần tải cũ không ghi đè lần mới
+    (async () => {
+      try {
+        const data = await request(CLASSES_API);
+        if (!ignore) setClasses(Array.isArray(data.data) ? data.data : []);
+      } catch (loadError) {
+        console.error("Load classes error:", loadError);
+        if (!ignore) setError(getErrorMessage(loadError));
+      } finally {
+        if (!ignore) setLoading(false);
+      }
+    })();
+    return () => {
+      ignore = true;
+    };
+  }, [reloadKey]);
+
+  // Giáo viên cho ô chọn chủ nhiệm: tải một lần
+  useEffect(() => {
+    let ignore = false;
+    (async () => {
+      try {
+        const data = await request(TEACHERS_API);
+        const list = Array.isArray(data.users)
+          ? data.users
+          : Array.isArray(data.teachers)
+          ? data.teachers
+          : [];
+        if (!ignore) setTeachers(list.filter((teacher) => teacher.is_active !== false));
+      } catch (loadError) {
+        console.error("Load teachers error:", loadError);
+        if (!ignore) setOptionsError(getErrorMessage(loadError));
+      }
+    })();
+    return () => {
+      ignore = true;
+    };
   }, []);
 
   const getTeacherName = (teacherId, classItem = null) => {
@@ -487,16 +500,17 @@ const ClassManagementPanel = () => {
   const detailColumns = getColumnCount(detailClass);
 
   // Lọc danh sách học sinh theo từ khóa search trong modal chi tiết
+  const detailStudents = detail?.students;
   const filteredDetailStudents = useMemo(() => {
-    if (!detail?.students) return [];
+    if (!detailStudents) return [];
     const keyword = studentSearch.trim().toLowerCase();
-    if (!keyword) return detail.students;
-    return detail.students.filter((student) =>
+    if (!keyword) return detailStudents;
+    return detailStudents.filter((student) =>
       [student.full_name, student.parent_phone, student.gender].some((val) =>
         String(val || "").toLowerCase().includes(keyword)
       )
     );
-  }, [detail?.students, studentSearch]);
+  }, [detailStudents, studentSearch]);
 
   return (
     <div className="class-management-container">

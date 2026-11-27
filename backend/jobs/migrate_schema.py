@@ -2,11 +2,15 @@
 Chạy từ thư mục backend/:
 
     python -m jobs.migrate_schema           # chỉ in các thay đổi sẽ làm (mặc định)
-    python -m jobs.migrate_schema --apply   # ghi thật; sao lưu trước: gcloud firestore export gs://<bucket>/<ngày>
+    python -m jobs.migrate_schema --apply   # ghi thật; sao lưu trước: python -m jobs.backup_firestore
 
 Chạy lại bao nhiêu lần cũng được: dữ liệu đã đúng thì không còn thay đổi nào. Không xóa collection cũ (app
 Flutter vẫn đọc classes, students, enrollments, monitoring_sessions, classrooms) và không tự xóa dữ liệu cá nhân:
 những mục cần nhóm quyết định chỉ được liệt kê. Kết quả in ra chỉ có ID document và tên field, không có giá trị.
+
+Map ghế monitored_students rời document tiết sang session_seats/{tiết} (phụ huynh đọc document tiết, không được thấy
+bạn cùng lớp); có mặt và ghi chú của từng học sinh chép vào bản của phụ huynh students2/{hs}/reports/{tiết} với tiết
+đã học hoặc ghế có ghi chú. class_attention_score (cả lớp) vẫn ở tiết (docs/database_erd.md trong camera-ai).
 """
 
 import argparse
@@ -14,12 +18,24 @@ from datetime import datetime
 
 from firebase_admin import firestore
 from firebase_config import db
-from services.monitoring_service import MONITORED_STUDENTS, SCHOOL_TZ
+from services.monitoring_service import (
+    EMPTY_STUDENT_IDS,
+    MONITORED_STUDENTS,
+    SCHOOL_TZ,
+    SEATS,
+    parent_record,
+    seat_document,
+    trusted_student_ids,
+)
 
 DELETE = firestore.DELETE_FIELD
-LEGACY_SESSION_FIELDS = ("aggregated_evaluation", "class_attention_score", "day_of_week")
-MONITORED_FIELDS = ("student_id", "row", "column", "is_attention", "is_present", "attention_score", "note")
-LEGACY_COLLECTIONS = ("classes", "students", "enrollments", "class_members", "monitoring_sessions", "classrooms")
+LEGACY_SESSION_FIELDS = ("aggregated_evaluation", "day_of_week")
+LEGACY_COLLECTIONS = ("classes", "students", "enrollments", "monitoring_sessions", "classrooms")
+# Camera AI ghi Firestore trước khi chuyển sang edge-data/ (04/11): dữ liệu thử (điểm theo ghế, không tên), không ai
+# đọc nữa: xóa. session_results của camera AI có expire_at; bản job báo cáo ghi cho app thì không.
+STALE_EDGE_COLLECTIONS = ("edge_nodes", "session_evaluations", "session_windows")
+PLACEHOLDER_IDS = ("null", "None", "undefined")  # chuỗi giữ chỗ thay cho "chưa có"
+ENDED_STATUSES = ("completed", "ended", "finished", "done", "closed")  # như FirestoreParsers.endedStatuses của app
 
 
 def documents(collection):
@@ -78,25 +94,49 @@ def plan():
         if not data.get("class_name") or not (data.get("row_count") and data.get("column_count")):
             review.append(f"classes2/{class_id}: thiếu class_name hoặc row_count/column_count (sửa hoặc xóa lớp)")
 
-    # Tiết: bỏ field cũ, ngày giờ dạng chuỗi như web ghi, monitored_students thành subcollection
+    # Tiết: bỏ field cũ, ngày giờ dạng chuỗi như web ghi (giờ Việt Nam)
     sessions = documents("sessions")
     for session_id, session in sessions.items():
         fix = {name: DELETE for name in LEGACY_SESSION_FIELDS if name in session}
         for name, pattern in (("session_date", "%Y-%m-%d"), ("start_time", "%H:%M"), ("end_time", "%H:%M")):
             if isinstance(session.get(name), datetime):
                 fix[name] = session[name].astimezone(SCHOOL_TZ).strftime(pattern)
-        roster = session.get("monitored_students")
-        if isinstance(roster, dict):
-            fix["monitored_students"] = DELETE
-            for seat, info in roster.items():
-                if isinstance(info, dict) and "/" not in seat:
-                    data = {key: info[key] for key in MONITORED_FIELDS if key in info}
-                    change(
-                        f"sessions/{session_id}/{MONITORED_STUDENTS}/{seat}: từ map trong tiết",
-                        lambda s=session_id, k=seat, d=data: _set(f"sessions/{s}/{MONITORED_STUDENTS}", k, d),
-                    )
+        if session.get("status") == "completed" and "reports_at" not in session:
+            fix["reports_at"] = None  # job báo cáo chỉ đọc tiết reports_at null (như web ghi lúc kết thúc)
         if fix:
             change(f"sessions/{session_id}: {', '.join(sorted(fix))}", lambda s=session_id, f=fix: _update("sessions", s, f))
+
+    # Map ghế trong document tiết -> session_seats/{s}; bản của phụ huynh cho tiết đã học (như
+    # FirestoreParsers.sessionHeld của app) hoặc ghế có ghi chú; rồi gỡ map khỏi tiết
+    # student_ids: Rules chỉ cho giáo viên ghi bản của học sinh trong tiết; lấy từ bản chốt hoặc seat_map của lớp, không
+    # từ map ghế (giáo viên sửa được)
+    seat_docs = documents(SEATS)
+    for session_id, seat_doc in seat_docs.items():
+        expected = sorted(trusted_student_ids(session_id, sessions.get(session_id, {})))
+        if seat_doc.get("student_ids") != expected:
+            change(f"{SEATS}/{session_id}: student_ids",
+                   lambda s=session_id, v=expected: _update(SEATS, s, {"student_ids": v}))
+    for session_id, session in sessions.items():
+        seats = session.get("monitored_students")
+        if "monitored_students" not in session:
+            continue
+        seats = seats if isinstance(seats, dict) else {}
+        members = trusted_student_ids(session_id, session)
+        if session_id not in seat_docs:
+            change(f"{SEATS}/{session_id}: từ sessions/{session_id}.monitored_students",
+                   lambda s=session_id, d=seat_document(seats, members): _set(SEATS, s, d))
+        held = str(session.get("status") or "").lower() in ENDED_STATUSES or any(
+            session.get(name) is not None for name in ("started_at", "present_student", "reports_at")
+        )
+        for entry in seats.values():
+            student_id = entry.get("student_id") if isinstance(entry, dict) else None
+            if student_id not in members or not (held or str(entry.get("note") or "").strip()):
+                continue
+            record = parent_record(session_id, session, entry)
+            change(f"students2/{student_id}/reports/{session_id}: có mặt, điểm, ghi chú từ map của tiết",
+                   lambda p=f"students2/{student_id}/reports", s=session_id, d=record: _merge(p, s, d))
+        change(f"sessions/{session_id}: bỏ monitored_students (đã chuyển sang {SEATS})",
+               lambda s=session_id: _update("sessions", s, {"monitored_students": DELETE}))
 
     # Bản chốt ghế kiểu cũ: session_rosters/{s} -> sessions/{s}/monitored_students/{ghế}
     for session_id, frozen in documents("session_rosters").items():
@@ -127,28 +167,33 @@ def plan():
             clean = {key: value for key, value in parent.items() if key != "e-mail"}
             clean["email"] = parent.get("email") or parent["e-mail"]
             change(f"parents/{parent_id}: gộp e-mail vào email", lambda p=parent_id, d=clean: _set("parents", p, d))
-        if "birthday" in parent:
-            review.append(f"parents/{parent_id}: có birthday, không có trong sơ đồ (nhóm quyết định xóa)")
 
     for student_id, student in documents("students2").items():
+        fix = {}
         active = student.get("is_active")
-        if isinstance(active, str):
+        if isinstance(active, str) and active != "paused":  # 'paused': web lưu cho học sinh Tạm nghỉ
             if active.strip().lower() in ("true", "false"):
-                value = active.strip().lower() == "true"
-                change(f"students2/{student_id}: is_active chuỗi -> bool",
-                       lambda s=student_id, v=value: _update("students2", s, {"is_active": v}))
+                fix["is_active"] = active.strip().lower() == "true"
             else:
                 review.append(f"students2/{student_id}: is_active là chuỗi không rõ nghĩa")
-        if isinstance(student.get("birthday"), str):
-            review.append(f"students2/{student_id}: birthday dạng chuỗi (chọn một kiểu cho cả web và app)")
-    with_gender = sum("gender" in student for student in documents("students2").values())
-    if with_gender:
-        review.append(f"students2: {with_gender} học sinh có gender, sơ đồ không có (checklist §3.13)")
-
+        if isinstance(student.get("birthday"), datetime):  # web và file nhập ghi "YYYY-MM-DD"
+            fix["birthday"] = student["birthday"].astimezone(SCHOOL_TZ).strftime("%Y-%m-%d")
+        if student.get("parent_id") in PLACEHOLDER_IDS:  # chưa liên kết phụ huynh
+            fix["parent_id"] = ""
+        if fix:
+            change(f"students2/{student_id}: {', '.join(sorted(fix))}",
+                   lambda s=student_id, f=fix: _update("students2", s, f))
     for name in LEGACY_COLLECTIONS:
         count = len(list(db.collection(name).select([]).stream()))
         if count:
             review.append(f"{name}: {count} document cũ, giữ đến khi app Flutter thôi đọc")
+    for name in STALE_EDGE_COLLECTIONS:
+        for doc_id in [doc.id for doc in db.collection(name).select([]).stream()]:
+            change(f"{name}/{doc_id}: xóa (dữ liệu thử của camera AI)", lambda n=name, d=doc_id: _delete(n, d))
+    for result_id, result in documents("session_results").items():
+        if "expire_at" in result:
+            change(f"session_results/{result_id}: xóa (bản camera AI ghi trước edge-data/)",
+                   lambda r=result_id: _delete("session_results", r))
     return changes, review
 
 
@@ -158,6 +203,12 @@ def _set(collection, doc_id, data):
 
 def _update(collection, doc_id, data):
     db.collection(collection).document(doc_id).update(data)
+
+
+def _merge(collection, doc_id, data):
+    """Ghi thêm field, giữ các field khác (bản của phụ huynh đã có điểm do job báo cáo ghi)."""
+    ref = db.collection(collection).document(doc_id)
+    ref.set({**(ref.get().to_dict() or {}), **data})
 
 
 def _delete(collection, doc_id):
@@ -179,8 +230,11 @@ def main(argv=None):
     for item in review:
         print(f"  - {item}")
     if changes and not args.apply:
-        print("Chạy lại với --apply để ghi. Sao lưu trước: gcloud firestore export gs://<bucket>/<ngày>.")
+        print("Chạy lại với --apply để ghi. Sao lưu trước: python -m jobs.backup_firestore")
 
 
 if __name__ == "__main__":
+    from jobs import utf8_output
+
+    utf8_output()
     main()

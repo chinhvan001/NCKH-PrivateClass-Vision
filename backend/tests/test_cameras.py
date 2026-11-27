@@ -231,7 +231,7 @@ def test_camera_status_comes_from_the_edge_heartbeat(client, db, admin, edge_fil
     for room in ("201", "202", "203"):
         db.document(f"cameras/Camera {room}").set({"room_name": f"P{room}", "camera_name": f"Camera {room}"})
     heartbeat(edge_files, "Camera 201", age_sec=5)
-    heartbeat(edge_files, "Camera 202", age_sec=31)  # quá 30 s không gửi: offline
+    heartbeat(edge_files, "Camera 202", age_sec=91)  # quá 90 s không gửi (heartbeat 30 s/lần): offline
     heartbeat(edge_files, "Camera 9", age_sec=1)  # heartbeat cũ của camera đã xóa trên web
 
     response = client.get("/api/admin/cameras", headers=admin)

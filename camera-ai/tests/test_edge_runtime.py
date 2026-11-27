@@ -166,11 +166,13 @@ def test_session_start_pause_resume_end_controls_camera_and_writes_results():
     assert h.doc(HEARTBEAT)["status"] == "idle"
 
 
-def test_live_results_every_10s_and_alerts_counted_per_seat():
-    h = Harness(timestamps=[i * 0.5 for i in range(25)])  # 0 -> 12s
+def test_live_results_every_30s_and_alerts_counted_per_seat():
+    h = Harness(timestamps=[i * 0.5 for i in range(73)])  # 0 -> 36s
     h.provider.a1_head_down = True  # A1 cui dau, tay tinh tu dau phien
     h.set_status("running")
-    h.steps(25)
+    h.steps(59)  # 0 -> 29s: chua toi 30 s, ket qua con la ban luc bat dau phien
+    assert h.doc(RESULT)["result_map"] == {}
+    h.steps(14)
 
     live = h.doc(RESULT)
     assert live["monitoring_status"] == "running"
@@ -189,27 +191,27 @@ def windows(h):
     return h.lines("windows.jsonl")
 
 
-def test_windows_carry_posture_seconds_per_seat_every_10s_and_close_with_the_session():
-    h = Harness(timestamps=[i * 0.5 for i in range(25)])  # 0 -> 12s
+def test_windows_carry_posture_seconds_per_seat_every_30s_and_close_with_the_session():
+    h = Harness(timestamps=[i * 0.5 for i in range(73)])  # 0 -> 36s
     h.provider.a1_head_down = True
     h.set_status("running")
-    h.steps(25)
+    h.steps(73)
     h.set_status("completed")
     h.steps(1)
 
     first, last = windows(h)
     assert first["run"] == last["run"] and (first["seq"], last["seq"]) == (0, 1)
-    assert (first["start_sec"], first["end_sec"], first["monitoring_status"]) == (0.0, 10.0, "running")
-    assert (last["start_sec"], last["end_sec"], last["monitoring_status"]) == (10.0, 12.0, "completed")
+    assert (first["start_sec"], first["end_sec"], first["monitoring_status"]) == (0.0, 30.0, "running")
+    assert (last["start_sec"], last["end_sec"], last["monitoring_status"]) == (30.0, 36.0, "completed")
     assert set(first) == {
         "session_id", "camera_id", "run", "seq", "start_sec", "end_sec", "captured_at", "monitoring_status", "seats",
     }  # fmt: skip
     a1, a2 = first["seats"]["A1"], first["seats"]["A2"]
     # Lan thay dau tien chua tinh thoi gian; sau do moi frame 0.5 s thuoc trang thai vua xac nhan.
-    assert (a2["normal_sec"], a2["slumping_sec"], a2["head_drop_sec"], a2["last_state"]) == (10.0, 0.0, 0.0, "normal")
-    assert a1["normal_sec"] + a1["slumping_sec"] + a1["head_drop_sec"] == 10.0
+    assert (a2["normal_sec"], a2["slumping_sec"], a2["head_drop_sec"], a2["last_state"]) == (30.0, 0.0, 0.0, "normal")
+    assert a1["normal_sec"] + a1["slumping_sec"] + a1["head_drop_sec"] == 30.0
     assert a1["head_drop_sec"] > 0 and last["seats"]["A1"]["last_state"] == "head_drop"
-    assert last["seats"]["A2"]["normal_sec"] == 2.0 and last["seats"]["A2"]["last_seen_sec"] == 12.0
+    assert last["seats"]["A2"]["normal_sec"] == 6.0 and last["seats"]["A2"]["last_seen_sec"] == 36.0
     alerts = h.lines("alerts.jsonl")
     assert sum(window["seats"]["A1"]["alerts"].get("head_drop", 0) for window in (first, last)) == len(alerts) == 1
 
@@ -236,12 +238,12 @@ def test_a_seat_hidden_for_more_than_30s_gets_no_time_for_the_gap():
     h.steps(1)
 
     docs = windows(h)
-    assert [(doc["start_sec"], doc["end_sec"]) for doc in docs] == [(0, 10), (10, 20), (20, 30), (30, 40), (40, 45)]
+    assert [(doc["start_sec"], doc["end_sec"]) for doc in docs] == [(0, 30), (30, 45)]
     a1 = [doc["seats"].get("A1") for doc in docs]
     # Thay lai o giay 40 sau 38 s vang: khoang trong khong thuoc trang thai nao.
-    assert [None if seat is None else seat["normal_sec"] for seat in a1] == [2.0, None, None, 0.0, 5.0]
-    assert a1[3]["last_seen_sec"] == 40.0
-    assert [doc["seats"]["A2"]["normal_sec"] for doc in docs] == [10.0, 10.0, 10.0, 10.0, 5.0]
+    assert [seat["normal_sec"] for seat in a1] == [2.0, 5.0]
+    assert a1[1]["last_seen_sec"] == 45.0
+    assert [doc["seats"]["A2"]["normal_sec"] for doc in docs] == [30.0, 15.0]
 
 
 def test_restart_mid_session_starts_a_new_run_so_window_ids_never_collide():

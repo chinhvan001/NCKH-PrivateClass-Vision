@@ -31,7 +31,7 @@ Updated 2026-11-04: the edge node's writes went over the free plan's 20,000 Fire
   - `edge_nodes/{camera_id}`: heartbeat every 10 s.
 - **Volume.** About 950 writes for a 40-seat class and a 45-minute session, against about 10,800 with the previous per-seat records.
 - **Retention.** Every session document carries `expire_at`, so a Firestore TTL policy can delete it.
-- **Security Rules.** `config/firestore.rules` is rewritten for the schema and tested on the emulator in CI (`rules-tests/`).
+- **Security Rules.** The root `firestore.rules` covers the current schema, is tested on the emulator in CI (`rules-tests/`) and was deployed on 2026-11-24.
 - **Web admin side (2026-10-23).** Start, pause, resume and end from the timetable, with the pre-start checks of UC04 step 3; the seating frozen into `session_rosters/{s}` at the start; a live view of seats and alerts; reports and the dashboard from `session_evaluations`, with interrupted sessions marked; a parent report job; session deletion with all its edge documents; a camera page fed by the edge heartbeats, where an admin adds a camera (its class and RTSP URL go to `camera_configs`, never returned to the browser) and draws seat rectangles over a local snapshot; admin sign-in required on every monitoring, report and student endpoint. Tested together with the real edge runtime (`backend/tests/test_edge_contract.py`).
 
 ## 2. Choices to confirm at the meeting
@@ -48,7 +48,7 @@ Updated 2026-11-04: the edge node's writes went over the free plan's 20,000 Fire
 | 8 | Seat→student mapping | Kept as the web admin built it: `seat_map` on `classes2/{c}`, readable by admins and teachers only (never parents). The edge node reads only the counts. Each session's seating is copied to `session_rosters/{s}` at the start | Rules cannot hide one field of a document, so access to the whole class document has to stay narrow; reports need the seating of that lesson, not today's | Confirmed by the web implementation; seat documents (proposed 2026-10-17) dropped |
 | 9 | One camera per class | Each edge node has one `camera_id` and follows one class at a time, set on the web admin or in its local config; the web admin refuses a second camera for a class | THPT classes keep their room | Classes that change rooms (labs) would need `camera_id` on the session |
 | 10 | Timestamps | `captured_at` and `expire_at` are UTC times from the edge clock (keep NTP on); alert times stay as seconds since the session start | The diagram uses timestamps; the session already has `started_at` | That alerts keep `start_sec` |
-| 11 | Parent view (UC03) | Parents read only `students2/{sid}/reports/{s}`, written by `backend/jobs/parent_reports.py` after each session: class, subject, date and times, `avg_concentration`, `level`, `observed_min`, alert counts per type, `partial` | Parents must not see other children's seats | The report fields, and who sets `students2.parent_id` |
+| 11 | Parent view (UC03) | Parents read only `students2/{sid}/reports/{s}`: attendance and the teacher's note for every seated student (report job, teacher app, web note edits), plus class, subject, date and times, `avg_concentration`, `level`, `observed_min`, alert counts per type and `partial` when the camera scored the student. Since 2026-11-24 the lesson's seat map is `session_seats/{s}` (teachers only), no longer a map in the session document, which parents read for the timetable | Parents must not see other children's seats, attendance or notes | The report fields, the `session_seats` collection, and who sets `students2.parent_id` |
 | 12 | Who reads `classes2` | The Rules draft lets any teacher read every class (for the live view) and only the homeroom teacher or an admin change `seat_map` | Subject teachers need names on the live seat map | Or a `teacher_ids` list on the class |
 | 13 | Diagram fixes | The second "Teachers" box (bottom left) is a copy of "Parents". Seat IDs are `S01`, `S02`, ... as the web admin writes them, not `S01-ClassID` | | Update the diagram |
 | 14 | `session_rosters/{s}`, replaced on 2026-10-30 by `sessions/{s}/monitored_students/{seat}` (the diagram's `monitored_student`, as a subcollection) | New: `class_id`, `seats` (seat → student ID), `created_at`, written by the web admin when a session first starts; read by admins and the session's teacher | Reports and the parent job must map seats to the students of that lesson | The collection, and that the app freezes it too if it starts sessions itself |
@@ -72,7 +72,7 @@ Updated 2026-11-04: the edge node's writes went over the free plan's 20,000 Fire
 
 **Firebase owner.**
 
-- Merge `camera-ai/config/firestore.rules` into the project's rules and deploy them with the same tests.
+- ~~Merge `camera-ai/config/firestore.rules` into the project's rules and deploy them with the same tests.~~ Done 2026-11-24 (root `firestore.rules`).
 - Enable TTL on `expire_at` for `session_results`, `session_evaluations` and the `alerts` collection group once the retention period is agreed.
 - Mint one custom token per edge node (option B in `docs/firestore_security_review.md`).
 - Until then, give edge nodes access only to a test project without real student data.

@@ -218,6 +218,14 @@ class StudentProfileService {
       }
 
       final sessionsSnap = await query.get();
+      // Có mặt, điểm của học sinh: bản của học sinh cho từng tiết (map ghế của
+      // tiết ở session_seats, không trong document tiết)
+      final recordsSnap = await _firestore
+          .collection(FirestoreConstants.students)
+          .doc(studentId)
+          .collection(FirestoreConstants.reports)
+          .get();
+      final records = {for (final doc in recordsSnap.docs) doc.id: doc.data()};
 
       int total = 0;
       int attended = 0;
@@ -227,53 +235,20 @@ class StudentProfileService {
 
       for (var doc in sessionsSnap.docs) {
         final data = doc.data();
+        if (!FirestoreParsers.sessionHeld(data)) continue; // tiết chưa học/không học
+        final record = records[doc.id];
+        if (record == null) continue; // học sinh không có trong tiết
 
-        // New schema: mnoitored_student Map keyed by seat_id
-        final rawMonitored =
-            data['mnoitored_student'] ?? data['monitored_student'];
-        if (rawMonitored is Map) {
-          for (final entry in rawMonitored.entries) {
-            if (entry.value is Map &&
-                FirestoreParsers.cleanId(entry.value['student_id']) ==
-                    studentId) {
-              total++;
-              final bool isPresent = entry.value['is_present'] == true;
-              if (isPresent) {
-                attended++;
-                final score =
-                    (entry.value['attention_score'] as num?)?.toDouble();
-                if (score != null && score > 0) {
-                  totalAttentionScore += score;
-                  attentionCount++;
-                }
-              } else {
-                absent++;
-              }
-              break;
-            }
+        total++;
+        if (record['is_present'] == true) {
+          attended++;
+          final score = (record['attention_score'] as num?)?.toDouble();
+          if (score != null && score > 0) {
+            totalAttentionScore += score;
+            attentionCount++;
           }
-          continue;
-        }
-
-        // Legacy: students List
-        final rawStudents = data['students'];
-        if (rawStudents is! List) continue;
-        for (var item in rawStudents) {
-          if (item is Map && item['student_id'] == studentId) {
-            total++;
-            final bool isPresent = item['is_present'] == true;
-            if (isPresent) {
-              attended++;
-              final score = (item['attention_score'] as num?)?.toDouble();
-              if (score != null && score > 0) {
-                totalAttentionScore += score;
-                attentionCount++;
-              }
-            } else {
-              absent++;
-            }
-            break;
-          }
+        } else {
+          absent++;
         }
       }
 

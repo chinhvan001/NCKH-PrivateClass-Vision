@@ -1,10 +1,10 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import Icon from "../common/Icon";
 
 const AdminProfileModal = ({ admin, idToken, onClose, onSave }) => {
-  // Personal Information State
-  const [name, setName] = useState("");
-  const [phoneNumber, setPhoneNumber] = useState("");
+  // Personal Information State (modal mở lại thì đọc lại từ admin)
+  const [name, setName] = useState(admin?.name || "");
+  const [phoneNumber, setPhoneNumber] = useState(admin?.phone_number || "");
   
   // Password Change State
   const [showPasswordForm, setShowPasswordForm] = useState(false);
@@ -19,13 +19,6 @@ const AdminProfileModal = ({ admin, idToken, onClose, onSave }) => {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
-
-  useEffect(() => {
-    if (!admin) return;
-
-    setName(admin.name || "");
-    setPhoneNumber(admin.phone_number || "");
-  }, [admin]);
 
   const handlePersonalInfoSubmit = async (e) => {
     e.preventDefault();

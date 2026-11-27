@@ -1,6 +1,6 @@
 """Thư mục chung với camera AI trên cùng máy (edge-data/ ở gốc repo; camera-ai/src/sync/local_store.py).
 
-Web admin và camera AI luôn chạy trên một máy nên trao đổi qua file JSON thay cho Firestore: kết quả 10 s/lần,
+Web admin và camera AI luôn chạy trên một máy nên trao đổi qua file JSON thay cho Firestore: kết quả 30 s/lần,
 window, cảnh báo và heartbeat không tốn lượt ghi miễn phí của Firebase, URL camera kèm mật khẩu không lên cloud.
 
 Web ghi, camera AI đọc:

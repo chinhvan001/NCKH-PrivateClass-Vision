@@ -1,20 +1,21 @@
 """Báo cáo cho phụ huynh (UC03): students2/{student_id}/reports/{session_id}.
 
-Job jobs/parent_reports.py gọi build_pending_reports() định kỳ: mỗi tiết kết thúc trong LOOKBACK_DAYS
-ngày gần nhất được tạo báo cáo một lần, khi camera AI đã chốt kết quả, rồi đánh dấu reports_at và
-report_count trong sessions/{s}.
-Một báo cáo chỉ có thông tin tiết học và kết quả của chính học sinh đó, không có seat_id hay học sinh khác.
+Job jobs/parent_reports.py gọi build_pending_reports() định kỳ: tiết kết thúc mang reports_at = null (web và job ghi
+lúc kết thúc), job chỉ đọc các tiết đó, tạo báo cáo một lần khi camera AI đã chốt kết quả, rồi ghi reports_at và
+report_count. Mỗi lượt chỉ đọc tiết còn chờ, không đọc lại các tiết đã xong (hạn mức đọc Firestore).
+Một báo cáo chỉ có thông tin tiết học và kết quả của chính học sinh đó, không có seat_id hay học sinh khác. Mọi học
+sinh có ghế trong tiết đều có báo cáo (có mặt, ghi chú: app phụ huynh đọc ở đây, không đọc map ghế của tiết); học sinh
+có điểm từ camera AI có thêm điểm, mức và cảnh báo.
 """
 
 from collections import Counter
-from datetime import timedelta
 
 from repositories.report_repository import ReportRepository
 from routes.test_helpers import commit_writes, db, server_timestamp
 from services import edge_store, monitoring_service, scoring_service
 from services.evaluation_service import level, usable
 
-LOOKBACK_DAYS = 7
+PENDING = None  # reports_at của tiết đã kết thúc mà chưa tạo báo cáo
 
 
 class ReportService:
@@ -87,6 +88,8 @@ def build_session_reports(session_id, force=False):
     class_id = session.get("class_id")
     class_doc = db.collection("classes2").document(class_id).get() if class_id else None
     class_data = (class_doc.to_dict() or {}) if class_doc and class_doc.exists else {}
+    # Map ghế đọc trước khi chốt: chốt lại làm mới map theo sơ đồ lớp, mất điểm danh giáo viên đã lưu
+    roster = monitoring_service.seats_of(session_id, session)
     seats = monitoring_service.roster_data(session_id)
     if seats is None:  # tiết bắt đầu trước khi có bản chốt: chốt sơ đồ hiện tại để báo cáo tạo lại vẫn như cũ
         monitoring_service.freeze_roster(session_id, class_data)
@@ -96,16 +99,38 @@ def build_session_reports(session_id, force=False):
         windows = edge_store.windows(session_id)
         if windows:
             _, evaluations = scoring_service.compute_session_scores(windows)
+    if not any(usable(evaluation) for evaluation in evaluations.values()):
+        # Camera AI không thấy ai đủ lâu (camera hỏng ngay đầu tiết, bấm Bắt đầu rồi Kết thúc nhầm): như không có
+        # dữ liệu, không đánh vắng cả lớp
+        db.collection("sessions").document(session_id).update({"reports_at": server_timestamp(), "report_count": 0})
+        return 0
     alerts = Counter((alert.get("seat_id"), alert.get("type")) for alert in edge_store.alerts(session_id))
 
-    writes = []
+    # App giáo viên: điền có mặt và điểm vào map ghế của tiết (session_seats), và session_results cho màn điểm danh.
+    # Giáo viên đã điểm danh trên app (app ghi present_student) thì có mặt theo giáo viên, camera AI chỉ cho điểm.
+    teacher_attendance = session.get("present_student") is not None
+    live = (edge_store.result(session_id) or {}).get("result_map") or {}
+    writes, result_map, scores = [], {}, []
     for seat, student_id in seats.items():
         evaluation = evaluations.get(seat)
-        if evaluation is None or not usable(evaluation):
-            continue  # vắng, ngoài khung hình hoặc chỉ đi ngang qua: không có báo cáo
-        report = {
-            "session_id": session_id,
-            "class_id": class_id,
+        seen = evaluation is not None and usable(evaluation)  # không: vắng, ngoài khung hình hoặc chỉ đi ngang qua
+        entry = dict(roster.get(seat) or {})
+        entry["student_id"] = student_id
+        present = entry.get("is_present") is True if teacher_attendance else seen
+        score = evaluation["avg_concentration"] if present and seen else None
+        entry["is_present"] = present
+        if score is not None or not present:  # có mặt mà camera không có điểm: giữ điểm đang có
+            entry.update({"attention_score": score, "is_attention": bool(score is not None and score >= 70)})
+        roster[seat] = entry
+        seat_status = live.get(seat, {}).get("status", "focused") if present else "absent"
+        result_map[seat] = {"student_id": student_id, "status": seat_status}
+        report = monitoring_service.parent_record(session_id, session, entry)
+        report_ref = db.collection("students2").document(student_id).collection("reports").document(session_id)
+        writes.append((report_ref, report))
+        if score is None:
+            continue  # chỉ có mặt và ghi chú, không có điểm
+        scores.append(score)
+        report.update({
             "class_name": class_data.get("class_name", ""),
             "subject": session.get("subject", ""),
             "session_date": session.get("session_date"),
@@ -117,23 +142,9 @@ def build_session_reports(session_id, force=False):
             "alerts": {alert_type: alerts[(seat, alert_type)] for alert_type in monitoring_service.ALERT_TYPES},
             "partial": status != "complete",  # tiết bị gián đoạn: điểm chỉ phản ánh một phần tiết
             "created_at": server_timestamp(),
-        }
-        report_ref = db.collection("students2").document(student_id).collection("reports").document(session_id)
-        writes.append((report_ref, report))
+        })
 
-    # App giáo viên/phụ huynh: điền có mặt và điểm vào map monitored_students, và session_results cho màn điểm danh
-    roster = dict(session.get("monitored_students") or {})
-    live = (edge_store.result(session_id) or {}).get("result_map") or {}
-    result_map = {}
-    for seat, student_id in seats.items():
-        evaluation = evaluations.get(seat)
-        present = evaluation is not None and usable(evaluation)
-        score = evaluation["avg_concentration"] if present else None
-        entry = dict(roster.get(seat) or {"student_id": student_id})
-        entry.update({"is_present": present, "attention_score": score, "is_attention": bool(present and score >= 70)})
-        roster[seat] = entry
-        seat_status = live.get(seat, {}).get("status", "focused") if present else "absent"
-        result_map[seat] = {"student_id": student_id, "status": seat_status}
+    writes.append((monitoring_service.seats_ref(session_id), monitoring_service.seat_document(roster, seats.values())))
     writes.append((db.collection("session_results").document(session_id), {
         "session_id": session_id,
         "class_id": class_id,
@@ -142,21 +153,23 @@ def build_session_reports(session_id, force=False):
         "result_map": result_map,
     }))
     commit_writes(writes)
-    db.collection("sessions").document(session_id).update({
-        "reports_at": server_timestamp(),
-        "report_count": len(writes) - 1,
-        "monitored_students": roster,
-    })
-    return len(writes) - 1
+    # report_count: số báo cáo có điểm. present_student: số có mặt cho thẻ tiết của app giáo viên (map ghế không còn
+    # trong document tiết)
+    update = {"reports_at": server_timestamp(), "report_count": len(scores)}
+    if not teacher_attendance:
+        update["present_student"] = sum(1 for seat in seats if roster[seat]["is_present"])
+    if scores:  # app giáo viên: độ tập trung của cả lớp, trung bình các học sinh có mặt
+        update["class_attention_score"] = round(sum(scores) / len(scores), 1)
+    if "monitored_students" in session:  # map kiểu cũ trong document tiết
+        update["monitored_students"] = monitoring_service.DELETE_FIELD
+    db.collection("sessions").document(session_id).update(update)
+    return len(scores)
 
 
 def build_pending_reports():
-    """Tạo báo cáo cho các tiết kết thúc trong LOOKBACK_DAYS ngày qua mà chưa có. Trả {session_id: số báo cáo}."""
-    since = monitoring_service.utc_now() - timedelta(days=LOOKBACK_DAYS)
+    """Tạo báo cáo cho các tiết đã kết thúc mà chưa có (reports_at = null). Trả {session_id: số báo cáo}."""
     built = {}
-    for doc in db.collection("sessions").where("ended_at", ">=", since).stream():
-        if "reports_at" in (doc.to_dict() or {}):
-            continue
+    for doc in db.collection("sessions").where("reports_at", "==", PENDING).stream():
         count = build_session_reports(doc.id)
         if count is not None:
             built[doc.id] = count

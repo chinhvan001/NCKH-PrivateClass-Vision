@@ -46,8 +46,11 @@ CAMERA_TIMEOUT_SEC = 5.0  # khong co frame lau hon -> camera tam khong kha dung
 CAMERA_RETRY_SEC = 10.0
 LAYOUT_RETRY_SEC = 10.0  # chua nap duoc so do lop -> thu lai sau
 SESSION_POLL_SEC = 1.0  # web bat dau/tam dung/ket thuc tiet: edge phan ung trong chung nay
-RESULT_INTERVAL_SEC = 10.0
+# Ghi it de 5 camera tren 1 may nhe hon: web xem truc tiep moi 30 s, coi edge offline sau 90 s khong heartbeat
+# (backend/services/monitoring_service.py EDGE_STALE_SEC). Canh bao van ghi ngay khi xay ra.
+RESULT_INTERVAL_SEC = 30.0
 EVALUATION_INTERVAL_SEC = 300.0
+HEARTBEAT_INTERVAL_SEC = 30.0
 
 
 @dataclass
@@ -84,7 +87,7 @@ class EdgeRuntime:
         *,
         now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
         monotonic: Callable[[], float] = time.monotonic,
-        heartbeat_interval_sec: float = 10.0,
+        heartbeat_interval_sec: float = HEARTBEAT_INTERVAL_SEC,
         poll_sec: float = 0.5,
     ) -> None:
         self._config = config

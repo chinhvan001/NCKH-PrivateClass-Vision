@@ -1,11 +1,12 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Icon from "../common/Icon";
 
+// Giá trị ban đầu lấy từ teacher; nơi dùng đặt key theo giáo viên để đổi giáo viên là form mới
 const EditTeacherForm = ({ teacher, onClose, onSave }) => {
-    const [name, setName] = useState("");
-    const [phoneNumber, setPhoneNumber] = useState("");
-    const [subject, setSubject] = useState("");
-    const [isActive, setIsActive] = useState(true);
+    const [name, setName] = useState(teacher?.name || "");
+    const [phoneNumber, setPhoneNumber] = useState(teacher?.phone_number || "");
+    const [subject, setSubject] = useState(typeof teacher?.subject === "string" ? teacher.subject : "");
+    const [isActive, setIsActive] = useState(teacher?.is_active !== false);
     const [saving, setSaving] = useState(false);
 
     const availableSubjects = [
@@ -21,21 +22,6 @@ const EditTeacherForm = ({ teacher, onClose, onSave }) => {
         "Âm nhạc",
         "Mỹ thuật",
     ];
-
-    useEffect(() => {
-        if (!teacher) return;
-
-        setName(teacher.name || "");
-        setPhoneNumber(teacher.phone_number || "");
-
-        setSubject(
-            typeof teacher.subject === "string"
-                ? teacher.subject
-                : ""
-        );
-
-        setIsActive(teacher.is_active !== false);
-    }, [teacher]);
 
     const handleSubmit = async (e) => {
         e.preventDefault();

@@ -8,10 +8,14 @@ heartbeat; web đọc lại, ghi thêm trạng thái xử lý cảnh báo, và x
 
 from datetime import datetime, timedelta, timezone
 
+from firebase_admin import firestore
+
 from routes.test_helpers import commit_writes, db, json_value, server_timestamp
 from services import edge_store
 
-EDGE_STALE_SEC = 30  # edge node gửi heartbeat 10 s/lần
+DELETE_FIELD = firestore.DELETE_FIELD
+
+EDGE_STALE_SEC = 90  # edge node gửi heartbeat 30 s/lần (và ngay khi đổi trạng thái)
 MAX_GRID_SIDE = 50  # edge node từ chối sơ đồ lớn hơn
 MAX_IMAGE_SIDE = 10000  # ảnh chụp từ camera để vẽ ô ghế
 LIVE_STATUSES = ("running", "paused")  # edge node coi cả hai là tiết đang giám sát
@@ -65,6 +69,75 @@ def seat_assignments(class_data):
 
 def monitored_students(session_id):
     return db.collection("sessions").document(session_id).collection(MONITORED_STUDENTS)
+
+
+# Map ghế của tiết (học sinh, có mặt, điểm, ghi chú) nằm ở session_seats/{session_id}, không trong document tiết:
+# phụ huynh đọc document tiết để xem thời khóa biểu, và không được thấy dữ liệu của bạn cùng lớp. Mỗi phụ huynh
+# đọc bản của con mình ở students2/{student_id}/reports/{session_id} (firestore.rules).
+SEATS = "session_seats"
+PARENT_RECORD_FIELDS = ("is_present", "is_attention", "attention_score", "note")
+
+
+def seats_ref(session_id):
+    return db.collection(SEATS).document(session_id)
+
+
+def seat_document(seats, student_ids):
+    """Document session_seats: map ghế, và student_ids để Rules chỉ cho giáo viên của tiết ghi bản của học sinh trong
+    tiết. student_ids chỉ lấy từ dữ liệu backend ghi (trusted_student_ids), không từ map ghế: giáo viên sửa được map
+    ghế, Rules không cho sửa student_ids."""
+    return {"monitored_students": seats, "student_ids": sorted(set(student_ids))}
+
+
+def trusted_student_ids(session_id, session):
+    """Học sinh của tiết theo dữ liệu chỉ backend ghi: bản chốt lúc bắt đầu, tiết chưa bắt đầu thì seat_map của lớp."""
+    frozen = roster_data(session_id)
+    if frozen is None:
+        class_id = session.get("class_id")
+        class_doc = db.collection("classes2").document(class_id).get(field_paths=["seat_map"]) if class_id else None
+        frozen = seat_assignments((class_doc.to_dict() or {}) if class_doc is not None and class_doc.exists else {})
+    return set(frozen.values())
+
+
+def seats_of(session_id, session=None):
+    """Map monitored_students của tiết. Tiết tạo trước khi map rời document tiết thì lấy map trên document tiết."""
+    doc = seats_ref(session_id).get()
+    if doc.exists:
+        return dict((doc.to_dict() or {}).get("monitored_students") or {})
+    return dict((session or {}).get("monitored_students") or {})
+
+
+def parent_record_ref(student_id, session_id):
+    return db.collection("students2").document(student_id).collection("reports").document(session_id)
+
+
+def parent_record(session_id, session, entry):
+    """Phần ghế của một học sinh trong bản của phụ huynh (chỉ của học sinh đó)."""
+    return {
+        "session_id": session_id,
+        "class_id": session.get("class_id"),
+        **{field: entry[field] for field in PARENT_RECORD_FIELDS if field in entry},
+        "updated_at": server_timestamp(),
+    }
+
+
+def save_seats(session_id, session, seats, changed, student_ids=None):
+    """Ghi map ghế của tiết, và bản của phụ huynh cho các ghế trong `changed` có học sinh của tiết (giữ các field khác
+    của bản đó, như điểm job báo cáo đã ghi). Gỡ map cũ khỏi document tiết nếu còn. student_ids: học sinh của tiết
+    (None: trusted_student_ids)."""
+    if student_ids is None:
+        student_ids = trusted_student_ids(session_id, session)
+    writes = [(seats_ref(session_id), seat_document(seats, student_ids))]
+    for seat in changed:
+        entry = seats.get(seat)
+        student_id = entry.get("student_id") if isinstance(entry, dict) else None
+        if student_id not in student_ids:  # ghế trống, hoặc học sinh giáo viên tự ghi vào map ghế
+            continue
+        ref = parent_record_ref(student_id, session_id)
+        writes.append((ref, {**(ref.get().to_dict() or {}), **parent_record(session_id, session, entry)}))
+    commit_writes(writes)
+    if "monitored_students" in session:
+        db.collection("sessions").document(session_id).update({"monitored_students": DELETE_FIELD})
 
 
 def roster_data(session_id):
@@ -164,15 +237,18 @@ def close_forgotten_sessions():
             except (KeyError, TypeError, ValueError):
                 continue
             if (utc_now() - end).total_seconds() > FORGOTTEN_AFTER_SEC:
-                db.collection("sessions").document(doc.id).update({"status": "completed", "ended_at": server_timestamp()})
+                db.collection("sessions").document(doc.id).update(
+                    {"status": "completed", "ended_at": server_timestamp(), "reports_at": None}  # chờ job báo cáo
+                )
                 publish_status(session, doc.id, "completed")
                 closed.append(doc.id)
     return closed
 
 
-def freeze_roster(session_id, class_data):
-    """Chốt ghế -> học sinh lúc bắt đầu, để báo cáo của tiết không đổi khi sơ đồ lớp đổi sau đó. Worker tính
-    điểm (gói A) ghi thêm is_present, attention_score, is_attention vào cùng document khi tiết kết thúc."""
+def freeze_roster(session_id, class_data, session=None):
+    """Chốt ghế -> học sinh lúc bắt đầu, để báo cáo của tiết không đổi khi sơ đồ lớp đổi sau đó, và làm mới map
+    ghế của tiết (session_seats) theo sơ đồ đó; ghi chú của ghế vẫn cùng học sinh được giữ lại. Job báo cáo ghi
+    thêm có mặt và điểm khi tiết kết thúc. session: document tiết (None: đọc lại)."""
     seat_map = class_data.get("seat_map") or {}
     students = monitored_students(session_id)
     commit_writes([
@@ -182,26 +258,38 @@ def freeze_roster(session_id, class_data):
         )
         for seat, student_id in seat_assignments(class_data).items()
     ])
-    # App giáo viên/phụ huynh đọc map monitored_students trên document tiết: ghi thêm bản sao (có mặt và điểm
-    # được report_service điền khi tiết kết thúc)
-    db.collection("sessions").document(session_id).update({"monitored_students": roster_map(class_data)})
+    if session is None:
+        session = db.collection("sessions").document(session_id).get().to_dict() or {}
+    previous = seats_of(session_id, session)
+    roster = roster_map(class_data)
+    for seat, entry in roster.items():
+        old = previous.get(seat)
+        if isinstance(old, dict) and old.get("note") and old.get("student_id") == entry["student_id"]:
+            entry["note"] = old["note"]
+    save_seats(session_id, session, roster, changed=(), student_ids=set(seat_assignments(class_data).values()))
 
 
 def roster_map(class_data):
-    """Map monitored_students của app giáo viên/phụ huynh (ghế -> học sinh, có mặt, điểm) từ seat_map của lớp."""
+    """Map monitored_students của app giáo viên/phụ huynh (ghế -> học sinh, có mặt, điểm, ghi chú) từ seat_map của
+    lớp: mọi ghế của sơ đồ, ghế trống có student_id None."""
     seat_map = class_data.get("seat_map") or {}
-    return {
-        seat: {
-            "student_id": student_id,
-            "row": seat_map[seat].get("row"),
-            "column": seat_map[seat].get("column"),
-            "is_present": True,
-            "is_attention": True,
+    students = seat_assignments(class_data)
+    size = grid_size(class_data)
+    seats = {seat_id(r, c, size[1]): (r, c) for r in range(1, size[0] + 1) for c in range(1, size[1] + 1)} if size else {}
+    seats.update({seat: (seat_map[seat].get("row"), seat_map[seat].get("column")) for seat in students})
+    roster = {}
+    for seat, (row, column) in seats.items():
+        present = seat in students
+        roster[seat] = {
+            "student_id": students.get(seat),
+            "row": row,
+            "column": column,
+            "is_present": present,
+            "is_attention": present,
             "attention_score": None,
             "note": "",
         }
-        for seat, student_id in seat_assignments(class_data).items()
-    }
+    return roster
 
 
 def recent_alerts(session_id, limit=ALERT_LIMIT):
@@ -275,7 +363,7 @@ def seat_plan(session_id):
 
 
 def delete_session(session_id):
-    """Xóa tiết cùng dữ liệu của nó: kết quả, đánh giá, window 10 s và cảnh báo của camera AI, bản chốt ghế,
+    """Xóa tiết cùng dữ liệu của nó: kết quả, đánh giá, window và cảnh báo của camera AI, bản chốt ghế,
     báo cáo phụ huynh. Trả "not_found", "live" (đang giám sát, phải kết thúc trước) hoặc None khi đã xóa."""
     session_ref = db.collection("sessions").document(session_id)
     session_doc = session_ref.get()
@@ -284,6 +372,10 @@ def delete_session(session_id):
     if (session_doc.to_dict() or {}).get("status") in LIVE_STATUSES:
         return "live"
     students = set((roster_data(session_id) or {}).values())
+    students |= {  # bản của phụ huynh: ghế trong map của tiết (kể cả ghế giáo viên điểm danh trước khi chốt)
+        entry.get("student_id") for entry in seats_of(session_id, session_doc.to_dict() or {}).values()
+        if isinstance(entry, dict) and entry.get("student_id") not in EMPTY_STUDENT_IDS
+    }
     collection = session_ref.collection(MONITORED_STUDENTS)
     writes = [(collection.document(doc.id), None) for doc in collection.stream()]
     writes += [
@@ -293,6 +385,7 @@ def delete_session(session_id):
     # session_rosters: bản chốt ghế kiểu cũ (trước monitored_students), xóa nếu còn; session_results: bản cho app
     writes.append((db.collection("session_rosters").document(session_id), None))
     writes.append((db.collection("session_results").document(session_id), None))
+    writes.append((seats_ref(session_id), None))
     commit_writes(writes)
     edge_store.delete_session(session_id)
     session_ref.delete()  # xóa sau cùng: lỗi giữa chừng thì tiết vẫn còn để xóa lại

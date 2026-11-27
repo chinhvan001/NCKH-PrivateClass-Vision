@@ -59,6 +59,8 @@ jobs:
           export const auth = getAuth(app);
           export const googleProvider = new GoogleAuthProvider();
           EOF
+      - name: Lint
+        # Warnings fail too: react-hooks/exhaustive-deps warnings are usually real stale-state bugs.
+        run: npm run lint -- --max-warnings 0
       - name: Build
-        # No lint step yet: the existing frontend code has eslint errors to fix first.
         run: npm run build

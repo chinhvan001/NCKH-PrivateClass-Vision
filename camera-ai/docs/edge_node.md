@@ -2,7 +2,7 @@
 
 Camera AI runs once on the machine that also runs the web admin, and keeps one edge node for each camera added on the web admin's camera page. Each edge node serves one camera, in the room of one class. It waits until the web admin gives its camera a monitoring session, and processes the camera only while that session is running and inside the schedule. It writes live seat states, per-seat evaluations, posture windows, alerts and a heartbeat.
 
-Camera AI and the web admin exchange all of this as JSON files in `edge-data/` on that machine, not through Firestore. Camera AI needs no Firebase account, and its writes every 10 s cost nothing against the Firebase project's daily quota. Only the web backend talks to Firestore.
+Camera AI and the web admin exchange all of this as JSON files in `edge-data/` on that machine, not through Firestore. Camera AI needs no Firebase account, and its writes every 30 s cost nothing against the Firebase project's daily quota. Only the web backend talks to Firestore.
 
 This page covers running camera AI and its side of the contract with the web admin. File layout and write guarantees are in `src/sync/README.md`. The whole contract, including what the web admin and the app still have to build, is in `docs/web_admin_integration.md`.
 
@@ -58,7 +58,8 @@ Measured on 1 November on the RTX 3050 Laptop GPU (4 GB), with the settings of t
 - **Speed:** 43 ms a frame, against 184–357 ms on the laptop's CPU.
 - **Detections:** the same people and confidences as on the CPU.
 - **Memory:** about 170 MB of GPU memory for the one model all cameras share.
-- **Capacity:** the GPU keeps up with every frame of a 10 fps camera, so a `--settings` file can set `sampling.inference_every_n_frames` to 1. The cameras take turns on the model: about four cameras at 5 inferences a second, or two at 10.
+- **Capacity:** each camera is read at 3 frames a second and every frame goes through the model (`sampling` defaults); the cameras take turns on one model. Measured on 2026-11-25 on the school machine's GPU (RTX 3050 Laptop, 4 GB; i5-12450H), with five copies of a 2880x1620 classroom video, heavier to decode than a 1280x720 camera: five cameras get their 3 inferences a second each, a model call takes 22 ms (29 ms at the 95th percentile), and the machine's CPU stays near 20% with the GPU near 45%. At 5 a second per camera it still keeps up (CPU 34%). To use fewer frames, lower `capture_fps` and keep `inference_every_n_frames` at 1: frames dropped while a camera waits for the model count towards every-nth, so 10 fps with every 2nd frame gave only 3.9 inferences a second instead of 5.
+- **Decoding:** a camera stream is decoded on the GPU (D3D11VA, which uses NVDEC or Quick Sync) when the machine has one, and in software otherwise; every frame the camera sends is decoded, including the ones that are skipped. On that machine it cut decoding CPU about eight-fold. `CAMERA_HW_DECODE=0` turns it off if a driver misbehaves. Setting the camera itself to a lower frame rate (for example 10 fps at 1280x720) also lightens decoding.
 
 The edge node stays in FP32. Half precision (FP16) was no faster on this model and missed a person at confidence 0.53.
 
@@ -161,7 +162,7 @@ The older `live` still counts as `running` and `ended` as `completed`.
 
 ## Live seat states: `sessions/{session_id}/result.json`
 
-Written when the session starts, then every 10 s of monitored time, and once more when it stops. Fields: `session_id`, `camera_id`, `captured_at`, `monitoring_status`, `result_map`. `result_map` holds one entry per seat seen so far:
+Written when the session starts, then every 30 s of monitored time, and once more when it stops. Fields: `session_id`, `camera_id`, `captured_at`, `monitoring_status`, `result_map`. `result_map` holds one entry per seat seen so far:
 
 | Field | Meaning |
 |---|---|
@@ -184,7 +185,7 @@ Written every 5 minutes of monitored time and when the session stops, one entry 
 
 ## Posture windows: `sessions/{session_id}/windows.jsonl`
 
-One line per window: with every result update (every 10 s of monitored time) and once more when the session stops. The web backend's scoring worker reads them (`docs/backend_scoring_and_schema_proposal.md`, Part 1).
+One line per window: with every result update (every 30 s of monitored time) and once more when the session stops. The web backend's scoring worker reads them (`docs/backend_scoring_and_schema_proposal.md`, Part 1).
 
 Fields: `session_id`, `camera_id`, `run`, `seq`, `start_sec`, `end_sec` (monitored seconds of this run), `captured_at`, `monitoring_status` (`running`; the last window says `completed` or `incomplete`), `seats`.
 
@@ -207,7 +208,7 @@ One line per alert. Fields: `id` (random, set once), `session_id`, `seat_id`, `t
 
 ## Heartbeat: `edge_nodes/{camera_id}.json`
 
-Written every 10 s and on every status change. Fields: `online`, `status`, `session_id`, `fps` (inferred frames per second), `camera_ok`, `last_frame_at`, `updated_at`.
+Written every 30 s and on every status change. Fields: `online`, `status`, `session_id`, `fps` (inferred frames per second), `camera_ok`, `last_frame_at`, `updated_at`.
 
 | `status` | Meaning |
 |---|---|
@@ -228,6 +229,6 @@ Written every 10 s and on every status change. Fields: `online`, `status`, `sess
 ## Known limits
 
 - Camera AI sees only what the web backend writes. A session started, paused or ended in the Firebase console or directly by the app never reaches it; the app must call the web API.
-- Opening a network camera that does not answer blocks the loop for up to 10 s, so the heartbeat can be up to about 20 s old meanwhile (the web admin treats 30 s as offline).
+- Opening a network camera that does not answer blocks the loop for up to 10 s, so the heartbeat can be up to about 40 s old meanwhile (the web admin treats 90 s as offline).
 - One camera per class: the web admin refuses a second camera for a class.
 - Alert push notifications (FCM, UC09) are not built.

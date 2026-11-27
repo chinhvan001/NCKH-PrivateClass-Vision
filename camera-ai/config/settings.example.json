@@ -1,8 +1,8 @@
 {
   "schema_version": 3,
   "sampling": {
-    "capture_fps": 10,
-    "inference_every_n_frames": 2
+    "capture_fps": 3,
+    "inference_every_n_frames": 1
   },
   "thresholds": {
     "pose_confidence": 0.2,

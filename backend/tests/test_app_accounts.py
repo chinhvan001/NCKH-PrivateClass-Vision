@@ -1,5 +1,6 @@
 """Dữ liệu web ghi phải đúng dạng app giáo viên/phụ huynh (Flutter, lib/) đọc: tài khoản theo uid Firebase Auth,
-map monitored_students trên document tiết kèm có mặt và điểm, session_results cho màn điểm danh."""
+map ghế monitored_students ở session_seats kèm có mặt và điểm (app giáo viên), bản của từng học sinh ở
+students2/{hs}/reports (app phụ huynh), session_results cho màn điểm danh."""
 
 from datetime import datetime, timezone
 
@@ -24,7 +25,31 @@ def test_parent_email_links_a_parent_account_to_the_student(client, db, admin):
     student = db.document(f"students2/{created.get_json()['id']}").get().to_dict()
     uid = conftest.AUTH_USERS["mai@gmail.com"]
     assert student["parent_id"] == uid  # app phụ huynh: students2 where parent_id == uid
-    assert db.document(f"parents/{uid}").get().to_dict() == {"name": "Mai", "email": "mai@gmail.com", "phone_number": "0901", "is_active": True}
+    parent = db.document(f"parents/{uid}").get().to_dict()
+    assert parent.items() >= {"name": "Mai", "email": "mai@gmail.com", "phone_number": "0901", "is_active": True}.items()
+
+
+def test_parent_page_needs_admin_and_keeps_parents_at_their_app_uid(client, db, admin):
+    """Trang Quản lý phụ huynh: họ tên, email, SĐT chỉ admin xem/sửa; phụ huynh có email nằm ở parents/{uid}."""
+    assert client.get("/api/v1/parents").status_code == 401
+    assert client.post("/api/v1/parents", json={"name": "X", "email": "x@example.com"}).status_code == 401
+
+    created = client.post("/api/v1/parents", headers=admin, json={
+        "name": "Mai", "email": "Mai@Gmail.com", "phone_number": "0901", "status": "Hoạt động", "is_admin": True,
+    })
+    assert created.status_code == 201, created.get_json()
+    uid = conftest.AUTH_USERS["mai@gmail.com"]
+    assert created.get_json()["id"] == uid  # app phụ huynh: parents/{uid}
+    assert "is_admin" not in db.document(f"parents/{uid}").get().to_dict()  # field lạ không được ghi
+    assert client.post("/api/v1/parents", headers=admin, json={"name": "Mai 2", "email": "mai@gmail.com"}).status_code == 409
+
+    moved = client.put(f"/api/v1/parents/{uid}", headers=admin, json={"name": "Mai", "email": "khac@gmail.com"})
+    assert moved.status_code == 400  # email là tài khoản đăng nhập app
+    locked = client.put(f"/api/v1/parents/{uid}", headers=admin, json={"name": "Trần Mai", "email": "mai@gmail.com", "status": "Đã khóa"})
+    assert locked.status_code == 200
+    parent = db.document(f"parents/{uid}").get().to_dict()
+    assert (parent["name"], parent["is_active"], parent["status"]) == ("Trần Mai", False, "Đã khóa")
+    assert client.put("/api/v1/parents/khong-co", headers=admin, json={"name": "A"}).status_code == 404
 
 
 def test_link_accounts_job_moves_old_teachers_and_links_parents(db):
@@ -45,7 +70,38 @@ def test_link_accounts_job_moves_old_teachers_and_links_parents(db):
     assert link_accounts.plan() == []
 
 
-def test_session_document_carries_the_roster_map_with_scores_for_the_app(client, db, admin, monkeypatch, edge_files):
+def test_link_accounts_job_never_merges_two_teachers_who_share_an_email(db, capsys):
+    """Dữ liệu thật có 2 giáo viên khác tên dùng chung một email thử: gộp thì lớp và tiết của người này chuyển
+    sang người kia. Hai bản giống hệt nhau của cùng một người thì vẫn gộp."""
+    db.document("teachers/a1").set({"name": "Nguyễn Thái Công", "email": "chung@gmail.com"})
+    db.document("teachers/a2").set({"name": "Hoàng Anh Dung", "email": "Chung@gmail.com"})
+    db.document("teachers/b1").set({"name": "Lê Hà", "email": "ha@gmail.com"})
+    db.document("teachers/b2").set({"name": "lê  hà", "email": "ha@gmail.com"})
+    db.document("sessions/s1").set({"class_id": "c1", "teacher_id": "a1"})
+    link_accounts.main(["--apply"])
+    assert "email trùng với giáo viên khác tên" in capsys.readouterr().out
+    assert db.document("teachers/a1").get().exists and db.document("teachers/a2").get().exists
+    assert db.document("sessions/s1").get().to_dict()["teacher_id"] == "a1"
+    uid = conftest.AUTH_USERS["ha@gmail.com"]
+    assert db.document(f"teachers/{uid}").get().exists
+    assert not db.document("teachers/b1").get().exists and not db.document("teachers/b2").get().exists
+
+
+def test_link_accounts_job_moves_parents_left_at_auto_ids(db):
+    """Phụ huynh web tạo ở ID tự sinh, học sinh chỉ có parent_id đó (không có parent_email): app không tìm thấy."""
+    db.document("parents/auto1").set({"name": "Mai", "email": "mai@gmail.com", "phone_number": "0901", "is_active": True})
+    db.document("students2/an").set({"full_name": "An", "parent_id": "auto1"})
+    assert len(link_accounts.plan()) == 1
+    assert conftest.AUTH_USERS == {}  # chạy thử chỉ tra cứu Firebase Auth
+    link_accounts.main(["--apply"])
+    uid = conftest.AUTH_USERS["mai@gmail.com"]
+    assert db.document(f"parents/{uid}").get().to_dict()["phone_number"] == "0901"
+    assert not db.document("parents/auto1").get().exists
+    assert db.document("students2/an").get().to_dict()["parent_id"] == uid
+    assert link_accounts.plan() == []
+
+
+def test_seat_map_and_parent_records_carry_attendance_and_scores_for_the_app(client, db, admin, monkeypatch, edge_files):
     from services import monitoring_service
 
     monkeypatch.setattr(monitoring_service, "utc_now", lambda: NOW)
@@ -62,8 +118,10 @@ def test_session_document_carries_the_roster_map_with_scores_for_the_app(client,
     db.document("students2/binh").set({"full_name": "Bình"})
     db.document("sessions/s1").set({"class_id": "c1", "subject": "Toán", "status": "scheduled", "session_date": "2026-11-10", "end_time": "07:45"})
     assert client.put("/api/admin/schedules/s1/status", json={"status": "running", "force": True}, headers=admin).status_code == 200
-    roster = db.document("sessions/s1").get().to_dict()["monitored_students"]
+    roster = db.document("session_seats/s1").get().to_dict()["monitored_students"]
     assert roster["S01"] == {"student_id": "an", "row": 1, "column": 1, "is_present": True, "is_attention": True, "attention_score": None, "note": ""}
+    assert "monitored_students" not in db.document("sessions/s1").get().to_dict()  # phụ huynh đọc document tiết
+    assert db.document("session_seats/s1").get().to_dict()["student_ids"] == ["an", "binh"]  # Rules: ai được ghi bản
 
     assert client.put("/api/admin/schedules/s1/status", json={"status": "completed"}, headers=admin).status_code == 200
     result = {"session_id": "s1", "camera_id": "CAM-1", "captured_at": NOW, "monitoring_status": "completed"}
@@ -73,12 +131,18 @@ def test_session_document_carries_the_roster_map_with_scores_for_the_app(client,
         "S02": {"session_id": "s1", "seat_id": "S02", "captured_at": NOW, "concentration": 0, "avg_concentration": 0, "distraction": 0, "observed_sec": 0},
     })
     assert report_service.build_session_reports("s1") == 1
-    session = db.document("sessions/s1").get().to_dict()
-    assert session["monitored_students"]["S01"] == {
+    seats = db.document("session_seats/s1").get().to_dict()["monitored_students"]
+    assert seats["S01"] == {
         "student_id": "an", "row": 1, "column": 1, "is_present": True, "is_attention": False, "attention_score": 40, "note": "",
     }
-    assert session["monitored_students"]["S02"]["is_present"] is False
-    assert session["report_count"] == 1
+    assert seats["S02"]["is_present"] is False
+    session = db.document("sessions/s1").get().to_dict()
+    assert (session["report_count"], session["present_student"]) == (1, 1) and "monitored_students" not in session
+    an = db.document("students2/an/reports/s1").get().to_dict()
+    binh = db.document("students2/binh/reports/s1").get().to_dict()  # vắng: có mặt và ghi chú, không có điểm
+    assert (an["is_present"], an["attention_score"], an["avg_concentration"], an["class_id"]) == (True, 40, 40, "c1")
+    assert (binh["is_present"], binh["attention_score"], binh["note"]) == (False, None, "") and "avg_concentration" not in binh
+    assert not {"seat_id", "student_id", "row", "column"} & (set(an) | set(binh))  # không lộ ghế hay mã học sinh khác
     result = db.document("session_results/s1").get().to_dict()
     assert result["result_map"] == {"S01": {"student_id": "an", "status": "drowsy"}, "S02": {"student_id": "binh", "status": "absent"}}
     assert result["monitoring_status"] == "completed"

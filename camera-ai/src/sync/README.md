@@ -48,7 +48,7 @@ sink.set_heartbeat(heartbeat)  # EdgeHeartbeat
 
 | Concern | Behaviour |
 |---|---|
-| Write rate | Results and one window every 10 s of monitored time, evaluations every 5 minutes and at the end, the heartbeat at least every 10 s. A local write takes a few milliseconds, so the sink writes at once inside the frame loop: no queue, no background thread. |
+| Write rate | Results and one window every 30 s of monitored time, evaluations every 5 minutes and at the end, the heartbeat at least every 30 s, alerts as they happen. A local write takes a few milliseconds, so the sink writes at once inside the frame loop: no queue, no background thread. |
 | Overwritten files | Written to a temporary file in the same folder, then moved over the old one (`os.replace`), so a reader sees the old or the new version, never half a file. On Windows the move fails while the other process has the file open, and the writer retries every 10 ms for up to half a second. |
 | Appended files | One edge node writes each session's `windows.jsonl` and `alerts.jsonl`, a line at a time. The web reader skips a last line that is still being written. |
 | Disk errors | A failed write is logged with the file name and error type only, counted in `dropped` and skipped. The edge node keeps running. |

@@ -14,7 +14,7 @@ camera 192.168.1.219 (RTSP, 1280x720)
   -> edge node on the laptop: YOLOv8-pose -> seats -> posture -> scores
      (frames in RAM only, wiped after inference)
   -> edge-data/ on the laptop: heartbeat, results, windows, alerts, evaluations (never in Firestore)
-  -> web admin (backend on the laptop): live view every 10 s, alerts, results
+  -> web admin (backend on the laptop): live view every 30 s, alerts, results
   -> Firestore: lessons, the frozen seating, parent reports students2/{student}/reports/{lesson}
 ```
 
@@ -108,7 +108,7 @@ Once the seats are drawn, the camera must not move.
 | 0–5 | Overview | Walk through the data flow above and the privacy rules. | |
 | 5–8 | Setup | Camera page: Camera 201, its class, its status. | The camera was added on the web, and its address is never shown again. The seats were drawn once over a snapshot, and the snapshot is now off. |
 | 8–10 | Start | "Quản lý lịch học", then the demo lesson, "Mở bảng giám sát" and "Bắt đầu giám sát". | Within about 10 s the edge log shows "Bat dau phien" and "Camera da mo thanh cong". The live view lists the volunteers' seats with student names. |
-| 10–20 | Behaviours | The volunteers follow the [script](#volunteer-script). | The live view refreshes every 10 s: seat states, concentration and alerts. |
+| 10–20 | Behaviours | The volunteers follow the [script](#volunteer-script). | The live view refreshes right after each edge write, every 30 s: seat states, concentration and alerts. |
 | 20–22 | Pause | "Tạm dừng", then "Tiếp tục". | The edge log shows "Da giai phong camera" on pause, and the camera opens again on resume. The camera only runs during a running lesson. |
 | 22–24 | End | "Kết thúc". | Final seat results. Each volunteer's seat gets an evaluation. |
 | 24–29 | Data | Firebase console and `edge-data/`, [what to show](#what-to-show). | Seat IDs, scores and counts only. |
@@ -139,8 +139,8 @@ Repeating a behaviour on the same seat within 60 s merges into the same alert.
 | Firestore | `students2/{student}/reports/{lesson}` | One report per student, after the report job. | The only lesson data that goes to the cloud. |
 | `edge-data/` | `camera_sessions/Camera 201.json` | The lesson the web gave the camera: status, seat counts and drawn rectangles. | No student IDs. |
 | `edge-data/` | `edge_nodes/Camera 201.json` | Heartbeat: status, fps, camera state. | No address and no image. |
-| `edge-data/` | `sessions/{lesson}/result.json` | Each seat's state and concentration, overwritten every 10 s. | Seat IDs and numbers only. |
-| `edge-data/` | `sessions/{lesson}/windows.jsonl` | Seconds per seat in each posture, one line per 10 s. | The input for the backend scoring (package A). No keypoints and no boxes. |
+| `edge-data/` | `sessions/{lesson}/result.json` | Each seat's state and concentration, overwritten every 30 s. | Seat IDs and numbers only. |
+| `edge-data/` | `sessions/{lesson}/windows.jsonl` | Seconds per seat in each posture, one line per 30 s. | The input for the backend scoring (package A). No keypoints and no boxes. |
 | `edge-data/` | `sessions/{lesson}/alerts.jsonl` | Seat, type, and start and duration in lesson seconds. | No images. |
 | `edge-data/` | `sessions/{lesson}/evaluations.json` | Final scores per seat. | |
 
@@ -160,7 +160,7 @@ On the laptop, `camera-ai/logs/camera-ai.log` shows the camera as `rtsp://***@19
 
 - The camera opens within 15 s of "Bắt đầu giám sát" and closes within 15 s of "Tạm dừng" or "Kết thúc".
 - Each acted behaviour shows on the right seat in the live view within 30 s, with one alert.
-- `windows.jsonl` gets a line about every 10 s without gaps, and the last one says `completed`.
+- `windows.jsonl` gets a line about every 30 s without gaps, and the last one says `completed`.
 - Every volunteer's seat has an evaluation after the end, and the report job writes the reports.
 - No image or video file on the laptop, and no camera password in the log.
 
