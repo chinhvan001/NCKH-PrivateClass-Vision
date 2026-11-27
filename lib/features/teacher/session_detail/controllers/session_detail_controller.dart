@@ -336,7 +336,7 @@ class SessionDetailController extends ChangeNotifier {
       );
       await batch.commit();
 
-      // 2. Bản của phụ huynh (students2/{hs}/reports/{tiết}): mỗi phụ huynh chỉ
+      // 2. Bản của phụ huynh (students/{hs}/reports/{tiết}): mỗi phụ huynh chỉ
       //    đọc được bản của con mình; điểm camera do job báo cáo ghi. Ghi theo
       //    nhóm 5 học sinh: rules đọc hồ sơ giáo viên, tiết và map ghế cho từng
       //    document (tối đa 4 lần), một batch chỉ được 20 lần đọc.

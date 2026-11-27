@@ -5,8 +5,8 @@ import '../../../../core/constants/firestore_constants.dart';
 class ClassroomMatrixService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
-  /// Lấy thông tin kích thước ma trận phòng học từ classes2 document
-  /// (row_count / column_count đã nằm trong classes2, không cần collection riêng)
+  /// Lấy thông tin kích thước ma trận phòng học từ classes document
+  /// (row_count / column_count đã nằm trong classes, không cần collection riêng)
   Future<Map<String, dynamic>?> getClassroomMatrixInfo(
     String classId,
   ) async {
@@ -37,7 +37,7 @@ class ClassroomMatrixService {
     };
   }
 
-  /// Stream lắng nghe thay đổi từ classes2 document
+  /// Stream lắng nghe thay đổi từ classes document
   Stream<Map<String, dynamic>?> getClassroomMatrixStream(String classId) {
     return _firestore
         .collection(FirestoreConstants.classes)

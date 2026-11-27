@@ -69,7 +69,7 @@ class ClassModel {
     this.seatmap = const {},
   });
 
-  /// Factory parse document from collection `classes2`.
+  /// Factory parse document from collection `classes`.
   factory ClassModel.fromFirestore(DocumentSnapshot doc, {String? roomName}) {
     final data = doc.data() as Map<String, dynamic>? ?? {};
 

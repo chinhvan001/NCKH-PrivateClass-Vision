@@ -12,9 +12,9 @@ Future<void> addSessionsForClass12A1() async {
   }
     // 1. Đọc seat_map của lớp
     const classId = 'lop12a1';
-    final classDoc = await firestore.collection('classes2').doc(classId).get();
+    final classDoc = await firestore.collection('classes').doc(classId).get();
     if (!classDoc.exists) {
-      debugPrint('Không tìm thấy lớp $classId trong classes2!');
+      debugPrint('Không tìm thấy lớp $classId trong classes!');
       return;
     }
 

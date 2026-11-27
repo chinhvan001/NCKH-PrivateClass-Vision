@@ -1,5 +1,5 @@
-/// Một học sinh trong sơ đồ: id lấy từ `classes2.seat_map[*].student_id`,
-/// tên lấy từ `students2/{id}.full_name`.
+/// Một học sinh trong sơ đồ: id lấy từ `classes.seat_map[*].student_id`,
+/// tên lấy từ `students/{id}.full_name`.
 class SeatStudent {
   const SeatStudent({
     required this.id,
@@ -22,7 +22,7 @@ class SeatStudent {
   }
 }
 
-/// Một phần tử của `classes2.seat_map` (đã bỏ qua ghế không có student_id).
+/// Một phần tử của `classes.seat_map` (đã bỏ qua ghế không có student_id).
 class SeatEntry {
   const SeatEntry({
     required this.studentId,

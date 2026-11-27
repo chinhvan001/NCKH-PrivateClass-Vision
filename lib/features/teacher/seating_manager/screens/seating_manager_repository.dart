@@ -5,7 +5,7 @@ import 'seating_save_validator.dart';
 
 /// Ném ra khi giáo viên hiện tại không phải chủ sở hữu (`teacher_id`) của
 /// lớp đang mở. Chỉ là lớp bảo vệ ở tầng ứng dụng, Firestore Security Rules
-/// trên `classes2`/`students2` vẫn PHẢI tự kiểm tra teacher_id.
+/// trên `classes`/`students` vẫn PHẢI tự kiểm tra teacher_id.
 class ClassAccessDeniedException implements Exception {
   const ClassAccessDeniedException(this.classId);
 
@@ -15,7 +15,7 @@ class ClassAccessDeniedException implements Exception {
   String toString() => 'Không có quyền truy cập lớp học "$classId".';
 }
 
-/// Ném ra khi giáo viên không là `teacher_id` của lớp nào trong `classes2`.
+/// Ném ra khi giáo viên không là `teacher_id` của lớp nào trong `classes`.
 class NoClassFoundException implements Exception {
   const NoClassFoundException();
 
@@ -23,7 +23,7 @@ class NoClassFoundException implements Exception {
   String toString() => 'Không tìm thấy lớp học nào của giáo viên này.';
 }
 
-/// Thông tin lớp: kích thước ma trận lấy từ `classes2.row_count/column_count`.
+/// Thông tin lớp: kích thước ma trận lấy từ `classes.row_count/column_count`.
 class ClassInfo {
   const ClassInfo({
     required this.className,
@@ -60,7 +60,7 @@ class ClassSeatData {
   final List<SeatEntry> entries;
 
   /// Roster = các student_id xuất hiện trong seat_map (sắp theo id), kèm tên
-  /// lấy từ `students2`.
+  /// lấy từ `students`.
   final List<SeatStudent> roster;
 
   /// Chỉ số ô (theo hàng, từ 0) của các ghế có `status == "locked"`.
@@ -74,15 +74,15 @@ class SeatingManagerRepository {
 
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
-  // Cache họ tên theo student_id để không đọc lại students2 mỗi lần snapshot.
+  // Cache họ tên theo student_id để không đọc lại students mỗi lần snapshot.
   final Map<String, String?> _nameCache = {};
 
   DocumentReference<Map<String, dynamic>> _classRef(String classId) =>
-      _firestore.collection('classes2').doc(classId);
+      _firestore.collection('classes').doc(classId);
 
   Future<String> findClassIdByTeacher(String teacherId) async {
     final snap = await _firestore
-        .collection('classes2')
+        .collection('classes')
         .where('teacher_id', isEqualTo: teacherId)
         .get();
 
@@ -189,7 +189,7 @@ class SeatingManagerRepository {
         i + 30 > missing.length ? missing.length : i + 30,
       );
       final snap = await _firestore
-          .collection('students2')
+          .collection('students')
           .where(FieldPath.documentId, whereIn: chunk)
           .get();
       for (final d in snap.docs) {
@@ -203,7 +203,7 @@ class SeatingManagerRepository {
 
   int? _asInt(dynamic value) => value is num ? value.toInt() : null;
 
-  /// Lưu sơ đồ: ghi đè toàn bộ map `seat_map` của `classes2/{classId}` trong
+  /// Lưu sơ đồ: ghi đè toàn bộ map `seat_map` của `classes/{classId}` trong
   /// MỘT lần ghi (nguyên tử, không cần batch). Mỗi ô là một ghế
   /// (S01, S02, ...); ô trống có student_id = null, status = 'empty'.
   Future<void> saveSeats({

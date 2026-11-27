@@ -1,6 +1,6 @@
 import 'seat_models.dart';
 
-/// Kết quả dựng sơ đồ từ `classes2.seat_map`.
+/// Kết quả dựng sơ đồ từ `classes.seat_map`.
 class SeatingLayout {
   const SeatingLayout({
     required this.seats,

@@ -35,7 +35,7 @@ class StudentModel {
     this.status = 'active',
   });
 
-  /// Factory constructor parsing document from `students2` collection.
+  /// Factory constructor parsing document from `students` collection.
   factory StudentModel.fromFirestore(
     DocumentSnapshot doc, {
     int? row,

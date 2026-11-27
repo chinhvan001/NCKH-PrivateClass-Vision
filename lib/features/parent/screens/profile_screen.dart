@@ -102,7 +102,7 @@ class ProfileScreen extends StatelessWidget {
           ),
           const SizedBox(height: 18),
 
-          // ── Danh sách con (students2 có parent_id = uid) ─────────────────
+          // ── Danh sách con (students có parent_id = uid) ─────────────────
           Row(
             children: [
               const Expanded(

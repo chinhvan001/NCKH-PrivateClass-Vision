@@ -7,7 +7,7 @@ import 'package:flutter_privateclass_vision/core/utils/firestore_parsers.dart';
 /// 1. Truy vấn `sessions` theo giáo viên đăng nhập.
 /// 2. Lọc các buổi có thời gian bắt đầu nằm trong tháng (lọc ở phía app nên
 ///    không cần tạo composite index trên Firestore).
-/// 3. Gom các class_id (loại trùng) rồi đọc các document tương ứng trong `classes2`.
+/// 3. Gom các class_id (loại trùng) rồi đọc các document tương ứng trong `classes`.
 class TeacherMonthClassesService {
   TeacherMonthClassesService({FirebaseFirestore? firestore})
       : _db = firestore ?? FirebaseFirestore.instance;
@@ -78,7 +78,7 @@ class TeacherMonthClassesService {
     final results = await Future.wait(
       chunks.map(
         (chunk) => _db
-            .collection('classes2')
+            .collection('classes')
             .where(FieldPath.documentId, whereIn: chunk)
             .get(),
       ),

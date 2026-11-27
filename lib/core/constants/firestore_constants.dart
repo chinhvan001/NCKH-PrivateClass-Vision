@@ -6,9 +6,9 @@ class FirestoreConstants {
   FirestoreConstants._(); // prevent instantiation
 
   // ── Collection names ────────────────────────────────────────────────
-  static const String classes = 'classes2';
+  static const String classes = 'classes';
   static const String sessions = 'sessions';
-  static const String students = 'students2';
+  static const String students = 'students';
   static const String parents = 'parents';
   static const String teachers = 'teachers';
   static const String admins = 'admins';
@@ -19,7 +19,7 @@ class FirestoreConstants {
   /// viên đọc. Không nằm trong document tiết vì phụ huynh đọc được tiết.
   static const String sessionSeats = 'session_seats';
 
-  /// Subcollection của students2: bản của học sinh cho từng tiết (có mặt,
+  /// Subcollection của students: bản của học sinh cho từng tiết (có mặt,
   /// điểm, ghi chú), phụ huynh chỉ đọc được bản của con mình.
   static const String reports = 'reports';
   static const String enrollments = 'enrollments';

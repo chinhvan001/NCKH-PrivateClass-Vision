@@ -5,7 +5,7 @@ import 'package:flutter_privateclass_vision/core/models/parent_model.dart';
 import 'package:flutter_privateclass_vision/core/services/parent_service.dart';
 
 /// Tiết như web admin ghi (session_date "YYYY-MM-DD", giờ "HH:MM"), và bản của học sinh "an" cho tiết đó như job báo
-/// cáo/app giáo viên ghi (students2/an/reports/{tiết}). Map ghế cả lớp không nằm trong document tiết.
+/// cáo/app giáo viên ghi (students/an/reports/{tiết}). Map ghế cả lớp không nằm trong document tiết.
 Future<void> lesson(
   FakeFirebaseFirestore db,
   String id,
@@ -24,7 +24,7 @@ Future<void> lesson(
     'period': 1,
     'status': status,
   });
-  await db.collection('students2').doc('an').collection('reports').doc(id).set({
+  await db.collection('students').doc('an').collection('reports').doc(id).set({
     'session_id': id,
     'class_id': 'c1',
     ...seat,
@@ -79,7 +79,7 @@ void main() {
       'period': 2, 'status': 'scheduled',
     });
     // Bản của bạn cùng lớp cho tiết mà con vắng: không ảnh hưởng con
-    await db.collection('students2').doc('binh').collection('reports').doc('absent').set({'is_present': true});
+    await db.collection('students').doc('binh').collection('reports').doc('absent').set({'is_present': true});
 
     final sessions = await ParentService(db: db).getSessionsForStudent(
       studentId: 'an',

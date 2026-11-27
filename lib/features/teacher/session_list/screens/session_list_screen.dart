@@ -64,10 +64,10 @@ class _SessionListScreenState extends State<SessionListScreen> {
     }
   }
 
-  // Tên lớp theo class_id (classes2.class_name) - cache để không đọc lại
+  // Tên lớp theo class_id (classes.class_name) - cache để không đọc lại
   // Firestore ở mỗi lần snapshot.
   final Map<String, String> _classNameCache = {};
-  // Sĩ số thật của lớp theo class_id (classes2.class_size hoặc đếm seatmap).
+  // Sĩ số thật của lớp theo class_id (classes.class_size hoặc đếm seatmap).
   final Map<String, int> _classSizeCache = {};
   Stream<List<ScheduleItem>>? _schedulesStream;
 
@@ -119,7 +119,7 @@ class _SessionListScreenState extends State<SessionListScreen> {
       final end = i + 30 > missing.length ? missing.length : i + 30;
       final chunk = missing.sublist(i, end);
       final snap = await FirebaseFirestore.instance
-          .collection('classes2')
+          .collection('classes')
           .where(FieldPath.documentId, whereIn: chunk)
           .get();
       for (final d in snap.docs) {
