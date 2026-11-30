@@ -1,7 +1,10 @@
 # Database ERD
 
 On 2026-11-27 the team renamed `students2` and `classes2` to `students` and `classes` and started the live data
-over. This document uses the new names; the counts are still those of 2026-11-24.
+over. This document uses the new names; the counts are still those of 2026-11-24. Since 2026-11-28 lessons store
+their date and times as Timestamps (the web API still returns "YYYY-MM-DD" and "HH:MM" in Vietnam time), birthdays
+are "YYYY-MM-DD" strings, a student's class is `students.class_id`, and empty seats in a lesson's seat map keep only
+their position (`student_id` null, no attendance or score).
 
 The data model of PrivateClass Vision (EduTrack) as the code reads and writes it on 2026-11-24: the Firestore
 database of project `private-class-vision`, and the JSON files the camera AI and the web admin exchange in
@@ -42,7 +45,7 @@ erDiagram
         string name
         string email "one record per email"
         string phone_number
-        string birthday
+        string birthday "YYYY-MM-DD"
         string status "Hoat dong or Da khoa"
         bool is_active
         timestamp created_at
@@ -51,6 +54,7 @@ erDiagram
         string id PK "auto id"
         string full_name
         string birthday "YYYY-MM-DD"
+        string class_id FK "the student's class; empty when unassigned"
         string gender "Nam or Nu"
         string status "Dang hoc, Tam nghi, Da thoi hoc"
         bool is_active "or paused for Tam nghi"
@@ -98,7 +102,7 @@ erDiagram
         timestamp created_at
     }
     class_members {
-        string id PK "auto id"
+        string id PK "auto id, legacy: replaced by students.class_id"
         string student_id FK
         string class_id FK
         string status "active"
@@ -128,11 +132,11 @@ erDiagram
         string teacher_id FK
         string camera_id FK "set when monitoring starts"
         string subject
-        string session_date "YYYY-MM-DD"
+        timestamp session_date "00:00 Vietnam time of the lesson day"
         string session_type "morning or afternoon"
         int period "1-5"
-        string start_time "HH:MM"
-        string end_time "HH:MM"
+        timestamp start_time "Vietnam time"
+        timestamp end_time "Vietnam time"
         string room
         string status "scheduled, running, paused, completed, cancelled"
         float class_attention_score "mean of present students"
@@ -148,6 +152,15 @@ erDiagram
         map monitored_students "S01...: student_id, row, column, is_present, is_attention, attention_score, note"
         array student_ids "students with a seat, backend only"
         timestamp updated_at
+    }
+    session_live {
+        string id PK "session id"
+        string teacher_id FK "only this teacher reads it"
+        string session_status "running, paused, completed"
+        timestamp captured_at "camera AI result time"
+        map seats "S01...: status, concentration (no student id)"
+        array alerts "20 newest: id, seat_id, type, start_sec, duration_sec"
+        int alert_count
     }
     frozen_seats {
         string id PK "seat id, sessions/{id}/monitored_students"
@@ -176,6 +189,7 @@ erDiagram
     sessions ||--o{ frozen_seats : "roster frozen at start"
     students ||--o{ frozen_seats : "seated"
     sessions ||--o| session_seats : "seat map"
+    sessions ||--o| session_live : "live summary"
     session_seats }o--o{ students : "monitored_students map"
     sessions ||--o| session_results : "attendance for the app"
     parents |o--o{ students : "parent_id"
@@ -200,6 +214,7 @@ Who writes what:
 | `seat_regions` | 1 | web admin | web admin (copied to the camera AI at start) |
 | `sessions` | 48 | web admin; teacher app (`present_student`, `note`); report job | web admin, both apps |
 | `session_seats` | 46 | web admin (new lesson, start, notes), teacher app (attendance), report job | web admin, teacher app |
+| `session_live` | 1 per monitored lesson | web backend (`services/live_sync.py`, each new camera AI result, about 2 writes a minute per lesson) | teacher app (live card of the lesson's own teacher) |
 | `sessions/*/monitored_students` | some | web admin at start, report job | web admin, report job |
 | `session_results` | 0 | report job | teacher app (attendance screen) |
 
@@ -294,8 +309,10 @@ erDiagram
    `attendance_status` (present, absent, excused, late) and `absence_reason` per seat.
 8. **No reference data.** Subjects are hard-coded in the frontend and backend, the room list is rebuilt by reading
    every lesson and class on each page load, and terms are date ranges computed in the app.
-9. **Two sources of truth.** Class membership lives in both `classes.seat_map` and `class_members`, and each
-   lesson's roster in both the `session_seats` map and the frozen subcollection.
+9. **Two sources of truth.** Lesson rosters live in both the `session_seats` map and the frozen subcollection.
+   Class membership was split between `classes.seat_map` and `class_members` until 2026-11-28; now
+   `students.class_id` decides the class and `seat_map` is only seating. Seating refuses a student of another class,
+   seating a student without a class puts them in it, and a class change frees the old seat.
 10. **Notes.** The teacher's note sits in the lesson's seat map and the student's record, so the report page reads
    every lesson and seat map on each load. A `notes` collection keyed by student and lesson would avoid it.
 11. **Alerts and live status stay on the school machine.** Alerts pushed to the teacher with Firebase Cloud
