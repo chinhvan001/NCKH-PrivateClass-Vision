@@ -1,6 +1,6 @@
 """Script đưa dữ liệu về sơ đồ đã chốt (jobs/migrate_schema.py) trên các kiểu dữ liệu cũ thấy ở Firestore thật."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from jobs import migrate_schema
 
@@ -36,7 +36,7 @@ def seed(db):
         "monitored_students": {
             "S01": {"student_id": "an", "is_present": True, "note": "Mang sách"},
             "S02": {"student_id": "binh", "is_present": True, "note": ""},
-            "S03": {"student_id": None, "is_present": False, "note": ""},
+            "S03": {"student_id": "null", "row": 1, "column": 3, "is_present": False, "attention_score": 0.0},  # web cũ
         },
     })
     db.document("students/an/reports/old").set({"session_id": "old", "avg_concentration": 80})  # job báo cáo ghi
@@ -46,6 +46,7 @@ def seed(db):
     })
     db.document("session_rosters/new").set({"class_id": "c1", "seats": {"S01": "an"}, "report_count": 1})
     db.document("teachers/t1").set({"name": "Cô Ngân", "nphuongngan311@gmail.com": "x"})
+    db.document("teachers/t2").set({"name": "Thầy Đạt", "birthday": datetime(1998, 1, 6, 17, 0, tzinfo=timezone.utc)})
     db.document("parents/p1").set({"name": "Phụ huynh", "e-mail": "ph@example.com", "birthday": "1980-01-01"})
     db.document("students/an").set({
         "full_name": "Nguyễn Văn An",
@@ -82,12 +83,17 @@ def test_dry_run_writes_nothing_and_apply_brings_the_data_to_the_agreed_diagram(
     assert db.docs["classes/c1"]["camera_id"] == "Camera 201" and "seatmap" not in db.docs["classes/c1"]
     assert db.docs["camera_configs/Camera 201"] == {"source": SECRET_URL}
     old = db.docs["sessions/old"]
-    assert (old["session_date"], old["end_time"]) == ("2026-10-15", "08:45")
+    # Ngày giờ tiết dạng Timestamp giờ Việt Nam: đã là Timestamp thì giữ, chuỗi của web cũ thì đổi
+    assert old["session_date"] == datetime(2026, 10, 14, 17, 0, tzinfo=timezone.utc)
+    assert old["end_time"] == datetime(2026, 10, 15, 1, 45, tzinfo=timezone.utc)
+    assert db.docs["sessions/new"]["session_date"] == datetime(2026, 10, 20, tzinfo=timezone(timedelta(hours=7)))
+    assert db.docs["teachers/t2"]["birthday"] == "1998-01-07"  # Timestamp 00:00 giờ Việt Nam -> ngày lịch
     assert not {"aggregated_evaluation", "day_of_week"} & set(old)
     # map ghế rời document tiết (phụ huynh đọc được document tiết); điểm cả lớp vẫn ở tiết
     assert "monitored_students" not in old and old["class_attention_score"] == 80.0
     assert db.docs["session_seats/old"]["monitored_students"]["S01"]["attention_score"] == 80
     assert db.docs["session_seats/next"]["monitored_students"]["S02"]["student_id"] == "binh"
+    assert db.docs["session_seats/next"]["monitored_students"]["S03"] == {"student_id": None, "row": 1, "column": 3}
     # student_ids theo seat_map của lớp (chưa chốt), không theo map ghế giáo viên sửa được
     assert db.docs["session_seats/next"]["student_ids"] == ["an"]
     assert db.docs["session_seats/moved"]["student_ids"] == ["an"]  # chuyển trước khi có student_ids

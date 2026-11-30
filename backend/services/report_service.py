@@ -8,6 +8,8 @@ sinh có ghế trong tiết đều có báo cáo (có mặt, ghi chú: app phụ
 có điểm từ camera AI có thêm điểm, mức và cảnh báo.
 """
 
+import threading
+import time
 from collections import Counter
 
 from repositories.report_repository import ReportRepository
@@ -164,6 +166,29 @@ def build_session_reports(session_id, force=False):
         update["monitored_students"] = monitoring_service.DELETE_FIELD
     db.collection("sessions").document(session_id).update(update)
     return len(scores)
+
+
+def build_when_final(session_id, wait_sec=90, poll_sec=3):
+    """Tạo báo cáo ngay khi camera AI chốt kết quả (vài giây sau khi web kết thúc tiết), để phụ huynh và giáo viên
+    không chờ job 10 phút/lần. Quá wait_sec chưa chốt (edge node tắt) thì để job làm. Trả số báo cáo hoặc None."""
+    deadline = time.monotonic() + wait_sec
+    while True:
+        count = build_session_reports(session_id)
+        if count is not None or time.monotonic() >= deadline:
+            return count
+        time.sleep(poll_sec)
+
+
+def build_soon(session_id):
+    """build_when_final trên thread nền: không giữ request kết thúc tiết. Lỗi thì job 10 phút/lần làm lại."""
+
+    def run():
+        try:
+            build_when_final(session_id)
+        except Exception as error:
+            print("Build reports error:", session_id, type(error).__name__, error)
+
+    threading.Thread(target=run, name=f"reports-{session_id}", daemon=True).start()
 
 
 def build_pending_reports():

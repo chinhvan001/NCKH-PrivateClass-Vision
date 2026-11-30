@@ -3,6 +3,7 @@ from datetime import datetime
 from repositories.dashboard_repository import DashboardRepository
 from services import edge_store, monitoring_service
 from services.evaluation_service import level, usable
+from utils.cache import app_cache
 
 ALERT_TITLES = {
     "head_drop": "Cúi đầu kéo dài",
@@ -11,11 +12,17 @@ ALERT_TITLES = {
 }
 SESSION_STATUS_LABELS = {"running": "Đang giám sát", "paused": "Tạm dừng"}
 RECENT_LIMIT = 5
+DASHBOARD_SUMMARY_CACHE_KEY = "dashboard:summary"
+DASHBOARD_CACHE_TTL = 45.0  # giây; thêm, sửa giáo viên, học sinh xóa cache
 
 
 class DashboardService:
     @staticmethod
     def get_dashboard_summary():
+        cached = app_cache.get(DASHBOARD_SUMMARY_CACHE_KEY)
+        if cached is not None:
+            return cached
+
         teachers = DashboardRepository.get_all("teachers")
         classes = {item["id"]: item for item in DashboardRepository.get_all("classes")}
         sessions = DashboardRepository.get_all("sessions")
@@ -108,7 +115,7 @@ class DashboardService:
                     }))
         events.sort(key=lambda event: event[0], reverse=True)
 
-        return {
+        result = {
             "success": True,
             "stats": {
                 "total_teachers": total_teachers,
@@ -127,3 +134,5 @@ class DashboardService:
             "alerts": alerts[:RECENT_LIMIT],
             "activities": [event for _, event in events[:RECENT_LIMIT]]
         }
+        app_cache.set(DASHBOARD_SUMMARY_CACHE_KEY, result, ttl=DASHBOARD_CACHE_TTL)
+        return result

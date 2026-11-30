@@ -158,12 +158,38 @@ def test_recurring_lessons_keep_their_timetable_times(client, db, admin):
     assert response.status_code == 201, response.get_json()
     created = [data for path, data in db.docs.items() if path.count("/") == 1 and path.startswith("sessions/")]
     created = [data for data in created if data.get("created_at")]  # bỏ tiết s1 của seed
+    vn = timezone(timedelta(hours=7))
+
+    def at(day, hour=0, minute=0):
+        return datetime(2026, 11, day, hour, minute, tzinfo=vn)
+
+    # Ngày giờ lưu dạng Timestamp giờ Việt Nam (session_date là 00:00 của ngày học), như web ghi từ 27/11/2026
     assert sorted((s["session_date"], s["start_time"], s["end_time"], s["status"]) for s in created) == [
-        ("2026-11-02", "07:55", "08:40", "scheduled"),  # thứ Hai, sáng tiết 2
-        ("2026-11-04", "13:00", "13:45", "scheduled"),  # thứ Tư, chiều tiết 1
-        ("2026-11-09", "07:55", "08:40", "scheduled"),
+        (at(2), at(2, 7, 55), at(2, 8, 40), "scheduled"),  # thứ Hai, sáng tiết 2
+        (at(4), at(4, 13, 0), at(4, 13, 45), "scheduled"),  # thứ Tư, chiều tiết 1
+        (at(9), at(9, 7, 55), at(9, 8, 40), "scheduled"),
     ]
     assert not any("day_of_week" in session for session in created)  # field cũ, sơ đồ đã chốt bỏ
+    listed = client.get("/api/admin/schedules", headers=admin).get_json()["data"]
+    assert sorted((s["session_date"], s["start_time"], s["end_time"]) for s in listed if s["id"] != "s1") == [
+        ("2026-11-02", "07:55", "08:40"),  # web vẫn nhận chuỗi giờ Việt Nam
+        ("2026-11-04", "13:00", "13:45"),
+        ("2026-11-09", "07:55", "08:40"),
+    ]
+
+    # Đổi ngày: giờ bắt đầu, kết thúc chuyển theo ngày mới; đổi giờ: cùng ngày
+    first = next(path.split("/")[1] for path, data in db.docs.items() if data.get("start_time") == at(2, 7, 55))
+    assert client.put(f"/api/admin/schedules/{first}", json={"session_date": "2026-11-03"}, headers=admin).status_code == 200
+    assert client.put(f"/api/admin/schedules/{first}", json={"start_time": "09:00", "end_time": "09:45"}, headers=admin).status_code == 200
+    moved = db.docs[f"sessions/{first}"]
+    assert (moved["session_date"], moved["start_time"], moved["end_time"]) == (at(3), at(3, 9, 0), at(3, 9, 45))
+    # Chỉ sửa giờ kết thúc (vd tiết kết thúc sớm): giờ bắt đầu giữ đúng giờ Việt Nam, không thành giờ UTC.
+    # Firestore thật trả Timestamp theo UTC
+    for key in ("session_date", "start_time", "end_time"):
+        db.docs[f"sessions/{first}"][key] = db.docs[f"sessions/{first}"][key].astimezone(timezone.utc)
+    assert client.put(f"/api/admin/schedules/{first}", json={"end_time": "09:30"}, headers=admin).status_code == 200
+    moved = db.docs[f"sessions/{first}"]
+    assert (moved["start_time"], moved["end_time"]) == (at(3, 9, 0), at(3, 9, 30))
 
 
 @pytest.mark.parametrize("change, code", [

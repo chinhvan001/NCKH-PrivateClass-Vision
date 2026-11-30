@@ -1,3 +1,5 @@
+import os
+
 from flask import Flask, jsonify
 from flask_cors import CORS
 
@@ -13,6 +15,7 @@ from routes.dashboard_routes import dashboard_bp
 from routes.import_routes import import_bp
 from routes.parent_routes import parent_bp
 from routes.report_routes import report_bp
+from services import live_sync
 
 app = Flask(__name__)
 
@@ -65,6 +68,10 @@ def internal_server_error(error):
 
 
 if __name__ == "__main__":
+    # Bản trực tiếp 30 s/lần cho app giáo viên (services/live_sync.py). debug=True chạy app 2 lần (reloader):
+    # chỉ bật ở tiến trình phục vụ request
+    if os.environ.get("WERKZEUG_RUN_MAIN") == "true":
+        live_sync.start()
     app.run(
         host="127.0.0.1",
         port=5000,

@@ -165,6 +165,11 @@ class ClassRepository:
         })
 
     @staticmethod
+    def get_class_students(class_id):
+        """[(id, data)] học sinh có students.class_id là lớp này (web gán lớp cho học sinh)."""
+        return [(doc.id, doc.to_dict() or {}) for doc in db.collection("students").where("class_id", "==", class_id).stream()]
+
+    @staticmethod
     def get_class_members(class_id):
         docs = db.collection("class_members").where("class_id", "==", class_id).stream()
         members = []

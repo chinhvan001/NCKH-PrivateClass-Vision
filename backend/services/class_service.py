@@ -1,8 +1,10 @@
 import time
+from datetime import datetime, timezone
 from threading import Lock
-from routes.test_helpers import json_value, server_timestamp
+from routes.test_helpers import db, json_value, server_timestamp
 from repositories.class_repository import ClassRepository
 from services.monitoring_service import MAX_GRID_SIDE
+from utils.cache import app_cache
 
 DEFAULT_ROW_COUNT = 2
 DEFAULT_COLUMN_COUNT = 2
@@ -11,12 +13,37 @@ ALLOWED_CLASS_STATUS = {"active", "inactive"}
 class ClassService:
     _classes_cache = {}
     _cache_lock = Lock()
-    _CACHE_TTL = 30  # seconds
+    _CACHE_TTL = 60  # seconds
 
     @classmethod
     def _invalidate_classes_cache(cls):
         with cls._cache_lock:
             cls._classes_cache.clear()
+        app_cache.invalidate("dashboard:summary", "students:overview")
+
+    @staticmethod
+    def build_empty_seat_map(row_count, column_count):
+        """
+        Khởi tạo ma trận sơ đồ chỗ ngồi chuẩn (S01..S{rows*cols}) đúng cấu trúc Firestore:
+        {
+          "S01": {"column": 1, "row": 1, "seat_id": "S01", "status": "empty", "student_id": None, "updated_at": Timestamp},
+          ...
+        }
+        """
+        now = datetime.now(timezone.utc)
+        seat_map = {}
+        for row in range(1, row_count + 1):
+            for column in range(1, column_count + 1):
+                seat_id = f"S{(row - 1) * column_count + column:02d}"
+                seat_map[seat_id] = {
+                    "column": column,
+                    "row": row,
+                    "seat_id": seat_id,
+                    "status": "empty",
+                    "student_id": None,
+                    "updated_at": now,
+                }
+        return seat_map
 
     @staticmethod
     def positive_int(value, field_name):
@@ -83,8 +110,8 @@ class ClassService:
     @staticmethod
     def format_student_data(student_id, student, member):
         birthday = student.get("birthday")
-        if birthday and not isinstance(birthday, str):
-            birthday = str(birthday)
+        if birthday and not isinstance(birthday, str):  # Timestamp: ISO để trình duyệt đọc theo giờ máy
+            birthday = birthday.isoformat() if hasattr(birthday, "isoformat") else str(birthday)
 
         return {
             "student_id": student_id,
@@ -143,17 +170,18 @@ class ClassService:
         seat_map = dict(c_data.get("seat_map", {}))
         changed = False
 
+        now = datetime.now(timezone.utc)
         for row in range(1, row_count + 1):
             for column in range(1, column_count + 1):
                 seat_id = f"S{(row - 1) * column_count + column:02d}"
                 if seat_id not in seat_map:
                     seat_map[seat_id] = {
-                        "seat_id": seat_id,
-                        "row": row,
                         "column": column,
-                        "student_id": None,
+                        "row": row,
+                        "seat_id": seat_id,
                         "status": "empty",
-                        "updated_at": server_timestamp(),
+                        "student_id": None,
+                        "updated_at": now,
                     }
                     changed = True
 
@@ -166,52 +194,13 @@ class ClassService:
 
     @classmethod
     def resize_class_seats(cls, class_id, current_data, new_row_count, new_column_count):
-        old_seat_map = current_data.get("seat_map", {})
-        old_column_count = current_data.get("column_count", DEFAULT_COLUMN_COUNT)
-
-        coords_to_seat = {}
-        for seat_id, seat in old_seat_map.items():
-            r, c = seat.get("row"), seat.get("column")
-            if not (isinstance(r, int) and isinstance(c, int)):
-                try:
-                    num = int(str(seat_id).upper().replace("S", ""))
-                    r = (num - 1) // old_column_count + 1
-                    c = (num - 1) % old_column_count + 1
-                except Exception:
-                    r, c = None, None
-
-            if r is not None and c is not None:
-                coords_to_seat[(r, c)] = seat
-
-        for (r, c), seat in coords_to_seat.items():
-            if r > new_row_count or c > new_column_count:
-                if seat.get("student_id") or seat.get("status") == "occupied":
-                    raise ValueError(
-                        f"Không thể thu nhỏ do ghế hàng {r}, cột {c} đang có học sinh."
-                    )
-
-        new_seat_map = {}
-        for row in range(1, new_row_count + 1):
-            for column in range(1, new_column_count + 1):
-                seat_id = f"S{(row - 1) * new_column_count + column:02d}"
-                old_seat = coords_to_seat.get((row, column))
-
-                if old_seat:
-                    old_seat["seat_id"] = seat_id
-                    old_seat["row"] = row
-                    old_seat["column"] = column
-                    new_seat_map[seat_id] = old_seat
-                else:
-                    new_seat_map[seat_id] = {
-                        "seat_id": seat_id,
-                        "row": row,
-                        "column": column,
-                        "student_id": None,
-                        "status": "empty",
-                        "updated_at": server_timestamp(),
-                    }
-
+        """
+        Khi thay đổi kích thước lớp học (sau khi admin xác nhận cảnh báo):
+        khởi tạo lại toàn bộ ma trận sơ đồ chỗ ngồi mới (S01..S{rows*cols}) trống.
+        """
+        new_seat_map = cls.build_empty_seat_map(new_row_count, new_column_count)
         ClassRepository.update_seat_map(class_id, new_seat_map)
+        return new_seat_map
 
     @classmethod
     def get_classes(cls, filters):
@@ -264,19 +253,23 @@ class ClassService:
         if ClassRepository.find_by_name(values["class_name"]):
             return {"success": False, "message": "Tên lớp học này đã tồn tại."}, 409
 
-        class_payload = {
-            **values,
-            "row_count": row_count,
-            "column_count": column_count,
-            "status": "active",
-            "seat_map": {},
-        }
+        try:
+            seat_map = cls.build_empty_seat_map(row_count, column_count)
+            class_payload = {
+                **values,
+                "row_count": row_count,
+                "column_count": column_count,
+                "status": "active",
+                "seat_map": seat_map,
+            }
 
-        class_id, created_data = ClassRepository.create_class(class_payload)
-        updated_data = cls.ensure_class_seats(class_id, created_data)
-        cls._invalidate_classes_cache()
+            class_id, created_data = ClassRepository.create_class(class_payload)
+            cls._invalidate_classes_cache()
 
-        return {"success": True, "data": cls.format_class_data(updated_data, class_id)}, 201
+            return {"success": True, "data": cls.format_class_data(created_data, class_id)}, 201
+        except Exception as exc:
+            print("Create class error:", exc)
+            return {"success": False, "message": "Không thể tạo lớp học mới."}, 500
 
     @classmethod
     def get_class_detail(cls, class_id):
@@ -372,14 +365,21 @@ class ClassService:
         result = []
         student_ids_added = set()
 
+        # Học sinh của lớp: students.class_id, rồi class_members cũ, rồi học sinh đang ngồi trong seat_map
+        for student_id, student in ClassRepository.get_class_students(class_id):
+            result.append(cls.format_student_data(student_id, student, {"status": "active"}))
+            student_ids_added.add(student_id)
+
         members = ClassRepository.get_class_members(class_id)
         for member in members:
             if member.get("status") != "active":
                 continue
             student_id = member.get("student_id")
+            if student_id in student_ids_added:
+                continue
             if student_id and str(student_id).strip() not in ["", "None", "null", "undefined"]:
                 student = ClassRepository.get_student_by_id(student_id)
-                if student:
+                if student and not student.get("class_id"):  # dữ liệu cũ: học sinh chưa có class_id
                     result.append(cls.format_student_data(student_id, student, member))
                     student_ids_added.add(student_id)
 
@@ -389,7 +389,7 @@ class ClassService:
             if student_id and str(student_id).strip() not in ["", "None", "null", "undefined"]:
                 if student_id not in student_ids_added:
                     student = ClassRepository.get_student_by_id(student_id)
-                    if student:
+                    if student and not student.get("class_id"):  # ghế cũ của học sinh lớp khác: bỏ qua
                         mock_member = {"status": "active"}
                         result.append(cls.format_student_data(student_id, student, mock_member))
                         student_ids_added.add(student_id)
@@ -428,19 +428,33 @@ class ClassService:
         if seat_id not in seat_map:
             return {"success": False, "message": "Không tìm thấy vị trí ghế ngồi."}, 404
 
+        now = datetime.now(timezone.utc)
         if student_id:
+            # Lớp của học sinh là students.class_id; seat_map chỉ là chỗ ngồi trong lớp đó
+            student_doc = db.collection("students").document(student_id).get()
+            if not student_doc.exists:
+                return {"success": False, "message": "Không tìm thấy học sinh."}, 404
+            member_of = (student_doc.to_dict() or {}).get("class_id")
+            if member_of and member_of != class_id:
+                return {
+                    "success": False,
+                    "message": "Học sinh thuộc lớp khác: đổi lớp ở trang Học sinh trước khi xếp chỗ.",
+                }, 409
+            if not member_of:  # học sinh chưa có lớp: xếp chỗ là cho vào lớp này
+                db.collection("students").document(student_id).update({"class_id": class_id})
+                ClassRepository.invalidate_student_cache(student_id)
             for sid, s_info in seat_map.items():
                 if s_info.get("student_id") == student_id and sid != seat_id:
                     s_info["student_id"] = None
                     s_info["status"] = "empty"
-                    s_info["updated_at"] = server_timestamp()
+                    s_info["updated_at"] = now
             status = "occupied"
         else:
             status = "empty"
 
         seat_map[seat_id]["student_id"] = student_id
         seat_map[seat_id]["status"] = status
-        seat_map[seat_id]["updated_at"] = server_timestamp()
+        seat_map[seat_id]["updated_at"] = now
 
         try:
             ClassRepository.update_seat_map(class_id, seat_map)

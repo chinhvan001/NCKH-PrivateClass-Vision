@@ -19,11 +19,14 @@ from datetime import datetime
 
 from firebase_admin import firestore
 from firebase_config import db
+from repositories.session_repository import lesson_timestamps
+from routes.test_helpers import birthday_text
 from services.monitoring_service import (
     EMPTY_STUDENT_IDS,
     MONITORED_STUDENTS,
     SCHOOL_TZ,
     SEATS,
+    clean_seat,
     parent_record,
     seat_document,
     trusted_student_ids,
@@ -31,6 +34,7 @@ from services.monitoring_service import (
 
 DELETE = firestore.DELETE_FIELD
 LEGACY_SESSION_FIELDS = ("aggregated_evaluation", "day_of_week")
+LESSON_TIME_FIELDS = ("session_date", "start_time", "end_time")
 LEGACY_COLLECTIONS = ("classes2", "students2", "enrollments", "monitoring_sessions", "classrooms")
 # Camera AI ghi Firestore trước khi chuyển sang edge-data/ (04/11): dữ liệu thử (điểm theo ghế, không tên), không ai
 # đọc nữa: xóa. session_results của camera AI có expire_at; bản job báo cáo ghi cho app thì không.
@@ -95,13 +99,18 @@ def plan():
         if not data.get("class_name") or not (data.get("row_count") and data.get("column_count")):
             review.append(f"classes/{class_id}: thiếu class_name hoặc row_count/column_count (sửa hoặc xóa lớp)")
 
-    # Tiết: bỏ field cũ, ngày giờ dạng chuỗi như web ghi (giờ Việt Nam)
+    # Tiết: bỏ field cũ; ngày giờ dạng Timestamp giờ Việt Nam như web ghi từ 27/11/2026 (chuỗi "YYYY-MM-DD"/"HH:MM"
+    # của bản web cũ được đổi)
     sessions = documents("sessions")
     for session_id, session in sessions.items():
         fix = {name: DELETE for name in LEGACY_SESSION_FIELDS if name in session}
-        for name, pattern in (("session_date", "%Y-%m-%d"), ("start_time", "%H:%M"), ("end_time", "%H:%M")):
-            if isinstance(session.get(name), datetime):
-                fix[name] = session[name].astimezone(SCHOOL_TZ).strftime(pattern)
+        if any(isinstance(session.get(name), str) and session[name].strip() for name in LESSON_TIME_FIELDS):
+            stamps = lesson_timestamps(*(session.get(name) for name in LESSON_TIME_FIELDS))
+            if stamps is None:
+                review.append(f"sessions/{session_id}: session_date không đọc được, chưa đổi sang Timestamp")
+            else:
+                fix.update({name: value for name, value in stamps.items()
+                            if value is not None and not isinstance(session.get(name), datetime)})
         if session.get("status") == "completed" and "reports_at" not in session:
             fix["reports_at"] = None  # job báo cáo chỉ đọc tiết reports_at null (như web ghi lúc kết thúc)
         if fix:
@@ -113,10 +122,18 @@ def plan():
     # từ map ghế (giáo viên sửa được)
     seat_docs = documents(SEATS)
     for session_id, seat_doc in seat_docs.items():
+        fix = {}
         expected = sorted(trusted_student_ids(session_id, sessions.get(session_id, {})))
         if seat_doc.get("student_ids") != expected:
-            change(f"{SEATS}/{session_id}: student_ids",
-                   lambda s=session_id, v=expected: _update(SEATS, s, {"student_ids": v}))
+            fix["student_ids"] = expected
+        seats = seat_doc.get("monitored_students")
+        if isinstance(seats, dict):  # ghế trống chỉ giữ vị trí (không "null", điểm 0, vắng mặt)
+            cleaned = {seat: clean_seat(entry) for seat, entry in seats.items()}
+            if cleaned != seats:
+                fix["monitored_students"] = cleaned
+        if fix:
+            change(f"{SEATS}/{session_id}: {', '.join(sorted(fix))}",
+                   lambda s=session_id, f=fix: _update(SEATS, s, f))
     for session_id, session in sessions.items():
         seats = session.get("monitored_students")
         if "monitored_students" not in session:
@@ -169,6 +186,13 @@ def plan():
             clean["email"] = parent.get("email") or parent["e-mail"]
             change(f"parents/{parent_id}: gộp e-mail vào email", lambda p=parent_id, d=clean: _set("parents", p, d))
 
+    # Ngày sinh "YYYY-MM-DD" (ngày lịch): web từng ghi Timestamp 00:00 giờ Việt Nam
+    for collection in ("teachers", "parents"):
+        for doc_id, data in documents(collection).items():
+            if isinstance(data.get("birthday"), datetime):
+                change(f"{collection}/{doc_id}: birthday",
+                       lambda c=collection, d=doc_id, v=birthday_text(data["birthday"]): _update(c, d, {"birthday": v}))
+
     for student_id, student in documents("students").items():
         fix = {}
         active = student.get("is_active")
@@ -177,8 +201,8 @@ def plan():
                 fix["is_active"] = active.strip().lower() == "true"
             else:
                 review.append(f"students/{student_id}: is_active là chuỗi không rõ nghĩa")
-        if isinstance(student.get("birthday"), datetime):  # web và file nhập ghi "YYYY-MM-DD"
-            fix["birthday"] = student["birthday"].astimezone(SCHOOL_TZ).strftime("%Y-%m-%d")
+        if isinstance(student.get("birthday"), datetime):  # ngày sinh "YYYY-MM-DD" (ngày lịch, không giờ)
+            fix["birthday"] = birthday_text(student["birthday"])
         if student.get("parent_id") in PLACEHOLDER_IDS:  # chưa liên kết phụ huynh
             fix["parent_id"] = ""
         if fix:

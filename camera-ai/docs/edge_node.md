@@ -138,6 +138,8 @@ python -m src.main --video D:/videos/lesson.mp4 --camera "Camera 201"
 - Results from a video are stored like those of a real lesson. Use a test session, and delete it on the web admin afterwards; this also deletes its files in `edge-data/`.
 - A recording of a real class is personal data. Use one made with consent, keep it outside the repository, and delete it after testing.
 
+To give each camera its own video, set the camera's `source` in `edge-data/cameras/{camera_id}.json` to a video file on the machine instead of an RTSP URL: that camera then plays its file in real time and loops, like `--video`, and the web admin's "Lấy ảnh từ camera" takes its frames from the file. [five_camera_test.md](five_camera_test.md) runs five such cameras at once with the web admin and both apps.
+
 To test without Firebase or a camera, run the offline demo: `camera-ai/venv/Scripts/python backend/tests/demo_server.py --video lesson.mp4`, from the repository root.
 
 - YOLO runs on the video instead of the simulated poses.

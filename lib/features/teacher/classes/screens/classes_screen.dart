@@ -1,8 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/constants/firestore_constants.dart';
 import '../../../../core/models/class_model.dart';
 import '../../class_detail/screens/class_detail_screen.dart';
 import '../widgets/class_card.dart';
@@ -17,6 +20,18 @@ class ClassScreen extends StatefulWidget {
 
 class _ClassScreenState extends State<ClassScreen> {
   Stream<List<QueryDocumentSnapshot<Map<String, dynamic>>>>? _classesStream;
+  // Số học sinh có students.class_id là lớp (web gán lớp, kể cả chưa xếp chỗ), đếm một lần cho mỗi lớp
+  final Map<String, Future<int>> _classIdCounts = {};
+
+  Future<int> _classIdCount(String classId) => _classIdCounts.putIfAbsent(
+        classId,
+        () => FirebaseFirestore.instance
+            .collection(FirestoreConstants.students)
+            .where('class_id', isEqualTo: classId)
+            .count()
+            .get()
+            .then((snap) => snap.count ?? 0, onError: (_) => 0),
+      );
 
   @override
   void initState() {
@@ -144,23 +159,28 @@ class _ClassScreenState extends State<ClassScreen> {
             final String docId = docs[index].id;
             final String name = (data['class_name'] ?? 'Lớp học').toString();
 
-            final ClassModel cls = ClassModel(
-              id: docId,
-              name: name,
-              room: (data['room'] ?? 'Chưa cập nhật').toString(),
-              schedule: '',
-              students: _countStudents(data['seat_map']),
-              grade: RegExp(r'^\d+').firstMatch(name)?.group(0) ?? '',
-            );
+            return FutureBuilder<int>(
+              future: _classIdCount(docId),
+              builder: (context, countSnap) {
+                final ClassModel cls = ClassModel(
+                  id: docId,
+                  name: name,
+                  room: (data['room'] ?? 'Chưa cập nhật').toString(),
+                  schedule: '',
+                  students: math.max(_countStudents(data['seat_map']), countSnap.data ?? 0),
+                  grade: RegExp(r'^\d+').firstMatch(name)?.group(0) ?? '',
+                );
 
-            return ClassCard(
-              classInfo: cls,
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => ClassDetailScreen(classId: docId),
-                  ),
+                return ClassCard(
+                  classInfo: cls,
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => ClassDetailScreen(classId: docId),
+                      ),
+                    );
+                  },
                 );
               },
             );
@@ -170,7 +190,7 @@ class _ClassScreenState extends State<ClassScreen> {
     );
   }
 
-  /// Sĩ số = số ghế có học sinh thật trong `classes.seat_map`
+  /// Số ghế có học sinh thật trong `classes.seat_map`
   /// (bỏ qua ghế khóa và student_id rỗng hoặc chuỗi "null").
   int _countStudents(dynamic seatMap) {
     if (seatMap is! Map) return 0;

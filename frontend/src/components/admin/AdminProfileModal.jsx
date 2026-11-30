@@ -384,11 +384,7 @@ const AdminProfileModal = ({ admin, idToken, onClose, onSave }) => {
               <h3>Thông tin tài khoản</h3>
             </div>
 
-            <div className="admin-profile-info-grid">
-              <div className="admin-profile-info-item">
-                <span className="admin-profile-info-label">UID</span>
-                <span className="admin-profile-info-value">{admin.uid}</span>
-              </div>
+            <div className="admin-profile-info-grid" style={{ gridTemplateColumns: "1fr" }}>
               <div className="admin-profile-info-item">
                 <span className="admin-profile-info-label">Trạng thái</span>
                 <span className="admin-profile-info-value">

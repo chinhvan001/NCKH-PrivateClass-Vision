@@ -216,6 +216,14 @@ const Icon = ({ name, size = 20, strokeWidth = 1.8, className = "" }) => {
         <polyline points="10 9 9 9 8 9" />
       </>
     ),
+    parents: (
+      <>
+        <circle cx="9" cy="7" r="3.3" />
+        <path d="M3.5 20c.5-3.6 2.5-5.5 5.5-5.5 1.5 0 2.8.4 3.8 1.2" />
+        <circle cx="17.5" cy="11.5" r="2.2" />
+        <path d="M14 20c.4-2.4 1.7-3.6 3.5-3.6s3.1 1.2 3.5 3.6" />
+      </>
+    ),
   };
 
   return (

@@ -4,6 +4,7 @@ không thêm ai."""
 from datetime import datetime
 from io import BytesIO
 
+import conftest
 import pytest
 from openpyxl import Workbook
 
@@ -40,16 +41,19 @@ def test_teachers_are_added_like_the_add_button_and_known_emails_skipped(client,
     assert response.status_code == 200, body
     assert body["success_count"] == 2
     assert body["duplicates"] == ["Lê Thu Hà (ha@school.edu.vn)", "Trần Văn Nam (nam.tran@school.edu.vn)"]
-    added = {teacher["email"]: teacher for key, teacher in documents(db, "teachers").items() if key != "t1"}
-    assert added["nam.tran@school.edu.vn"] == {
-        "uid": "uid-nam.tran",  # tài khoản Firebase Auth tạo theo email: app giáo viên tìm teachers/{uid}
+    teachers = documents(db, "teachers")
+    added = {teacher["email"]: teacher for key, teacher in teachers.items() if key != "t1"}
+    assert "uid-nam.tran" in teachers  # tài khoản Firebase Auth tạo theo email: app giáo viên tìm teachers/{uid}
+    assert conftest.AUTH_CLAIMS["uid-nam.tran"]["roles"] == ["teacher"]
+    nam = added["nam.tran@school.edu.vn"]
+    assert {key: value for key, value in nam.items() if key not in ("create_date", "created_at", "updated_at")} == {
         "email": "nam.tran@school.edu.vn",
         "name": "Trần Văn Nam",
         "phone_number": "0912345678",
         "subject": "Toán",
         "is_active": True,
         "auth_provider": "google",
-        "auth_status": "pending",
+        "auth_status": "active",
     }
     assert added["hoa@school.edu.vn"]["subject"] == "Hóa học"
 
@@ -108,8 +112,8 @@ def test_students_are_added_with_their_class_and_known_students_skipped(client, 
     assert binh["birthday"] == "2008-09-02" and binh["gender"] == "Nữ" and binh["is_active"] is True
     assert binh["parent_name"] == "Trần Văn Cường" and binh["parent_phonenumber"] == "0912345678"
     assert students["Lê Minh"][1]["birthday"] == "" and "gender" not in students["Lê Minh"][1]
-    members = [(member["student_id"], member["class_id"]) for member in documents(db, "class_members").values()]
-    assert members == [(binh_id, "c1")]
+    assert binh["class_id"] == "c1" and students["Lê Minh"][1]["class_id"] == ""  # lớp ở students.class_id
+    assert documents(db, "class_members") == {}
 
 
 def test_student_rows_need_a_real_date_and_a_single_known_class(client, db, admin):
@@ -133,9 +137,56 @@ def test_student_rows_need_a_real_date_and_a_single_known_class(client, db, admi
     assert documents(db, "students") == {}
 
 
-def test_add_student_button_still_writes_the_student_and_class_member(client, db, admin):
+def test_add_student_button_stores_the_class_on_the_student(client, db, admin):
+    db.document("classes/c1").set({"class_name": "12A1"})
+    db.document("classes/c2").set({"class_name": "12A2"})
     response = client.post("/api/v1/students", headers=admin, json={"full_name": "An", "class_id": "c1"})
 
     student_id = response.get_json()["id"]
     assert documents(db, "students")[student_id]["full_name"] == "An"
-    assert [(m["student_id"], m["class_id"]) for m in documents(db, "class_members").values()] == [(student_id, "c1")]
+    assert documents(db, "students")[student_id]["class_id"] == "c1"  # cấu trúc mới: không còn class_members
+    assert documents(db, "class_members") == {}
+    listed = client.get("/api/v1/students", headers=admin).get_json()["data"]
+    assert [(s["class_id"], s["current_class"]) for s in listed] == [("c1", "12A1")]
+    assert [s["full_name"] for s in client.get("/api/admin/classes/c1/students", headers=admin).get_json()["data"]] == ["An"]
+
+    assert client.put(f"/api/v1/students/{student_id}", headers=admin, json={"class_id": "c2"}).status_code == 200
+    assert client.get(f"/api/v1/students/{student_id}", headers=admin).get_json()["data"]["current_class"] == "12A2"
+    assert client.get("/api/admin/classes/c1/students", headers=admin).get_json()["data"] == []
+
+
+def test_class_id_decides_the_class_and_the_seat_map_is_only_seating(client, db, admin):
+    db.document("teachers/t1").set({"name": "Cô Lan", "email": "lan@example.com"})
+    ids = []
+    for name in ("10A1", "10A2"):
+        created = client.post("/api/admin/classes", headers=admin, json={
+            "class_name": name, "teacher_id": "t1", "school_year": "2026-2027", "row_count": 2, "column_count": 2,
+        })
+        assert created.status_code == 201, created.get_json()
+        ids.append(created.get_json()["data"]["id"])
+    a1, a2 = ids
+    an = client.post("/api/v1/students", headers=admin, json={"full_name": "An", "class_id": a1}).get_json()["id"]
+    binh = client.post("/api/v1/students", headers=admin, json={"full_name": "Bình"}).get_json()["id"]
+
+    assert client.put(f"/api/admin/classes/{a1}/seats/S01", headers=admin, json={"student_id": an}).status_code == 200
+    # Học sinh lớp khác không xếp được; học sinh chưa có lớp thì xếp chỗ là vào lớp
+    assert client.put(f"/api/admin/classes/{a2}/seats/S01", headers=admin, json={"student_id": an}).status_code == 409
+    assert client.put(f"/api/admin/classes/{a1}/seats/S02", headers=admin, json={"student_id": binh}).status_code == 200
+    assert documents(db, "students")[binh]["class_id"] == a1
+
+    # Đổi lớp: rời ghế ở lớp cũ, không còn trong danh sách lớp cũ
+    assert client.put(f"/api/v1/students/{an}", headers=admin, json={"class_id": a2}).status_code == 200
+    assert documents(db, "classes")[a1]["seat_map"]["S01"]["student_id"] is None
+    names = [s["full_name"] for s in client.get(f"/api/admin/classes/{a1}/students", headers=admin).get_json()["data"]]
+    assert names == ["Bình"]
+    assert client.get(f"/api/v1/students/{an}", headers=admin).get_json()["data"]["current_class"] == "10A2"
+
+
+def test_birthdays_are_stored_as_calendar_dates(client, db, admin):
+    bad = client.post("/api/v1/students", headers=admin, json={"full_name": "An", "birthday": "2012--05"})
+    assert bad.status_code == 400 and documents(db, "students") == {}  # ô ngày nhập dở: báo lỗi, không lưu
+    an = client.post("/api/v1/students", headers=admin, json={"full_name": "An", "birthday": "05/03/2012"}).get_json()["id"]
+    assert documents(db, "students")[an]["birthday"] == "2012-03-05"
+    assert client.post("/api/v1/parents", headers=admin, json={
+        "name": "Phụ Huynh", "email": "ph@gmail.com", "birthday": "31/02/1990",
+    }).status_code == 400

@@ -62,6 +62,8 @@ beforeEach(async () => {
       },
       'session_seats/s2': { monitored_students: {} },
       'session_results/s1': { class_id: 'c1', result_map: {} },
+      'session_live/s1': { teacher_id: 't1', seats: { S01: { status: 'focused', concentration: 90 } }, alerts: [] },
+      'session_live/s2': { teacher_id: 't2', seats: {}, alerts: [] },
     };
     for (const [path, data] of Object.entries(docs)) await setDoc(doc(seed, path), data);
   });
@@ -101,6 +103,15 @@ describe('giao vien', () => {
     await assertSucceeds(getDoc(doc(db, 'students/an/reports/s1')));
     await assertSucceeds(getDocs(collection(db, 'students/an/reports')));  // thong ke chuyen can trong ho so
     await assertSucceeds(getDoc(doc(db, 'session_seats/s1')));
+  });
+
+  test('ban truc tiep: chi giao vien cua tiet doc, khong ai ghi', async () => {
+    const db = as.teacher();
+    await assertSucceeds(getDoc(doc(db, 'session_live/s1')));
+    await assertSucceeds(getDoc(doc(db, 'session_live/chua_co')));  // app nghe truoc khi tiet co ket qua
+    await assertFails(getDoc(doc(db, 'session_live/s2')));
+    await assertFails(setDoc(doc(db, 'session_live/s1'), { seats: {} }, { merge: true }));
+    await assertFails(getDoc(doc(as.parent(), 'session_live/s1')));
   });
 
   test('luu diem danh va ghi chu tiet cua minh, khong doi trang thai hay tiet cua nguoi khac', async () => {

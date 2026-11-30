@@ -1,4 +1,5 @@
 from repositories.class_repository import ClassRepository
+from repositories.session_repository import local_strings
 from routes.test_helpers import db
 from services import edge_store
 from services.class_service import ClassService
@@ -115,6 +116,7 @@ class EvaluationService:
                 "id": session_id,
                 "session_date": session.get("session_date"),
                 "start_time": session.get("start_time"),
+                **local_strings(session),  # Timestamp -> "YYYY-MM-DD", "HH:MM" giờ Việt Nam cho web
                 "subject": session.get("subject"),
                 "data_status": data_status(session, result_status(session_id)),
                 "seats": len(items),

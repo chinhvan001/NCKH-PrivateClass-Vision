@@ -34,6 +34,8 @@ def plan():
         if not teacher.get("email"):
             print(f"teachers/{doc.id}: không có email, bỏ qua")
             continue
+        if doc.id == _existing_uid(clean_email(teacher["email"])):
+            continue  # đã ở teachers/{uid} (web không lưu field uid)
         if len(names_by_email[clean_email(teacher["email"])]) > 1:
             print(f"teachers/{doc.id}: email trùng với giáo viên khác tên, bỏ qua (sửa email trên trang giáo viên)")
             continue
@@ -71,7 +73,7 @@ def _move_teacher(doc):
     if not uid:
         print(f"teachers/{doc.id}: lỗi Firebase Auth, bỏ qua")
         return
-    teacher["uid"] = uid
+    teacher.pop("uid", None)  # ID document là uid, như web tạo
     writes = [(db.collection("teachers").document(uid), teacher)]
     for collection in ("classes", "sessions"):
         for item in db.collection(collection).where("teacher_id", "==", doc.id).stream():

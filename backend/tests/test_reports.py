@@ -120,12 +120,19 @@ def test_the_job_ends_sessions_left_running_30_minutes_past_their_timetable_end(
         school.document(f"sessions/{session_id}").set(
             {"class_id": "c1", "status": status, "end_time": end, **({"session_date": date} if date else {})}
         )
+    vn = timezone(timedelta(hours=7))
+    for session_id, end in (("stamped", datetime(2026, 10, 5, 8, 20, tzinfo=vn)), ("stamped_grace", datetime(2026, 10, 5, 8, 45, tzinfo=vn))):
+        school.document(f"sessions/{session_id}").set({  # web ghi ngày giờ dạng Timestamp từ 27/11
+            "class_id": "c1", "status": "running", "session_date": datetime(2026, 10, 5, tzinfo=vn), "end_time": end,
+        })
     school.document("sessions/forgot").update({"camera_id": "CAM-1"})
     edge_files.write("camera_sessions/CAM-1.json", {"session_id": "forgot", "status": "running"})
     parent_reports.main([])
-    assert "Đã tự kết thúc 2 tiết" in capsys.readouterr().out
-    statuses = {sid: school.docs[f"sessions/{sid}"]["status"] for sid in ("forgot", "yesterday", "grace", "undated")}
-    assert statuses == {"forgot": "completed", "yesterday": "completed", "grace": "running", "undated": "running"}
+    assert "Đã tự kết thúc 3 tiết" in capsys.readouterr().out
+    ids = ("forgot", "yesterday", "grace", "undated", "stamped", "stamped_grace")
+    statuses = {sid: school.docs[f"sessions/{sid}"]["status"] for sid in ids}
+    assert statuses == {"forgot": "completed", "yesterday": "completed", "grace": "running", "undated": "running",
+                        "stamped": "completed", "stamped_grace": "running"}
     assert isinstance(school.docs["sessions/forgot"]["ended_at"], datetime)
     assert edge_files.read("camera_sessions/CAM-1.json")["status"] == "completed"  # camera AI tắt camera
 
@@ -150,6 +157,18 @@ def test_interrupted_sessions_are_marked_partial_and_unfinished_results_are_wait
     assert school.docs["students/an/reports/waiting"]["partial"] is True
     school.document("sessions/live").set({"class_id": "c1", "status": "running"})
     assert report_service.build_session_reports("live", force=True) is None
+
+
+def test_reports_are_built_as_soon_as_the_camera_ai_finalizes(school):
+    finished_session(school, "s1", monitoring_status="running")  # vừa kết thúc, edge node chưa chốt
+    assert report_service.build_when_final("s1", wait_sec=0) is None  # hết chờ: để job làm
+    assert "students/an/reports/s1" not in school.docs
+    edge_store.write_session_file(
+        "s1", "result.json", {"session_id": "s1", "camera_id": "CAM-1", "captured_at": NOW, "monitoring_status": "completed"}
+    )
+    assert report_service.build_when_final("s1", wait_sec=0) == 1  # An có điểm; Bình chỉ thấy 40 s
+    assert school.docs["students/an/reports/s1"]["attention_score"] is not None
+    assert school.docs["sessions/s1"]["reports_at"] is not None
 
 
 def test_a_session_the_camera_ai_never_saw_marks_nobody_absent(school):

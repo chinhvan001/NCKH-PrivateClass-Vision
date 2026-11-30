@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 
 import Icon from "../../common/Icon";
 import ConfirmModal from "../../common/ConfirmModal";
@@ -182,6 +182,7 @@ const ClassManagementPanel = () => {
   const [formError, setFormError] = useState("");
 
   const [confirmDeleteClass, setConfirmDeleteClass] = useState(null);
+  const [confirmResizeClass, setConfirmResizeClass] = useState(null);
 
   // Pop-up chi tiết & sơ đồ lớp
   const [selectedClass, setSelectedClass] = useState(null);
@@ -323,29 +324,7 @@ const ClassManagementPanel = () => {
     setShowClassForm(true);
   };
 
-  const submitClass = async () => {
-    const rowCount = Number(formData.row_count);
-    const columnCount = Number(formData.column_count);
-
-    if (
-      !formData.class_name.trim() ||
-      !formData.teacher_id ||
-      !formData.school_year.trim()
-    ) {
-      setFormError("Vui lòng nhập đầy đủ thông tin lớp học.");
-      return;
-    }
-
-    if (
-      !Number.isInteger(rowCount) ||
-      rowCount <= 0 ||
-      !Number.isInteger(columnCount) ||
-      columnCount <= 0
-    ) {
-      setFormError("Số hàng và số cột phải là số nguyên dương.");
-      return;
-    }
-
+  const performSubmitClass = async (rowCount, columnCount) => {
     try {
       setFormLoading(true);
       setFormError("");
@@ -382,7 +361,49 @@ const ClassManagementPanel = () => {
       setFormError(getErrorMessage(submitError));
     } finally {
       setFormLoading(false);
+      setConfirmResizeClass(null);
     }
+  };
+
+  const submitClass = async () => {
+    const rowCount = Number(formData.row_count);
+    const columnCount = Number(formData.column_count);
+
+    if (
+      !formData.class_name.trim() ||
+      !formData.teacher_id ||
+      !formData.school_year.trim()
+    ) {
+      setFormError("Vui lòng nhập đầy đủ thông tin lớp học.");
+      return;
+    }
+
+    if (
+      !Number.isInteger(rowCount) ||
+      rowCount <= 0 ||
+      !Number.isInteger(columnCount) ||
+      columnCount <= 0
+    ) {
+      setFormError("Số hàng và số cột phải là số nguyên dương.");
+      return;
+    }
+
+    if (editingClass) {
+      const oldRows = getRowCount(editingClass);
+      const oldCols = getColumnCount(editingClass);
+      if (rowCount !== oldRows || columnCount !== oldCols) {
+        setConfirmResizeClass({
+          className: formData.class_name.trim() || editingClass.class_name,
+          oldRows,
+          oldCols,
+          rowCount,
+          columnCount,
+        });
+        return;
+      }
+    }
+
+    await performSubmitClass(rowCount, columnCount);
   };
 
   const deleteClass = async () => {
@@ -898,51 +919,64 @@ const ClassManagementPanel = () => {
                 />
               </label>
 
-              <label>
-                <span>Số hàng (vị trí ngồi)</span>
-                <input
-                  type="number"
-                  min="1"
-                  step="1"
-                  value={formData.row_count}
-                  onChange={(e) =>
-                    setFormData({ ...formData, row_count: e.target.value })
-                  }
-                  disabled={formLoading}
-                />
-              </label>
-
-              <label>
-                <span>Số cột (vị trí ngồi)</span>
-                <input
-                  type="number"
-                  min="1"
-                  step="1"
-                  value={formData.column_count}
-                  onChange={(e) =>
-                    setFormData({ ...formData, column_count: e.target.value })
-                  }
-                  disabled={formLoading}
-                />
-              </label>
-
-              <div
-                style={{
-                  padding: "12px 14px",
-                  background: "#f8fafc",
-                  borderRadius: "10px",
-                  color: "#475569",
-                  fontSize: "14px",
-                }}
-              >
-                Sức chứa tối đa:{" "}
-                <strong>
-                  {Number(formData.row_count) > 0 &&
-                  Number(formData.column_count) > 0
-                    ? Number(formData.row_count) * Number(formData.column_count)
-                    : 0}{" "}
-                  chỗ
-                </strong>
+              <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                <span style={{ fontSize: "14px", fontWeight: 700, color: "#14213d" }}>
+                  Kích thước lớp
+                </span>
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "1fr auto 1fr",
+                    gap: "10px",
+                    alignItems: "center",
+                  }}
+                >
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    aria-label="Số hàng"
+                    placeholder="Số hàng"
+                    value={formData.row_count}
+                    onChange={(e) =>
+                      setFormData({ ...formData, row_count: e.target.value })
+                    }
+                    disabled={formLoading}
+                  />
+                  <span style={{ fontWeight: 700, color: "#64748b", fontSize: "16px" }}>×</span>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    aria-label="Số cột"
+                    placeholder="Số cột"
+                    value={formData.column_count}
+                    onChange={(e) =>
+                      setFormData({ ...formData, column_count: e.target.value })
+                    }
+                    disabled={formLoading}
+                  />
+                </div>
+                <div
+                  style={{
+                    padding: "10px 14px",
+                    background: "#f8fafc",
+                    border: "1px solid #e2e8f0",
+                    borderRadius: "10px",
+                    color: "#475569",
+                    fontSize: "13.5px",
+                  }}
+                >
+                  Sức chứa tối đa:{" "}
+                  <strong style={{ color: "#14213d" }}>
+                    {Number(formData.row_count) > 0 &&
+                    Number(formData.column_count) > 0
+                      ? Number(formData.row_count) * Number(formData.column_count)
+                      : 0}{" "}
+                    chỗ
+                  </strong>{" "}
+                  ({Number(formData.row_count) || 0} hàng × {Number(formData.column_count) || 0} cột)
+                </div>
               </div>
 
               {editingClass && (
@@ -994,13 +1028,20 @@ const ClassManagementPanel = () => {
         <div className="class-modal-overlay" onClick={closeDetail}>
           <div
             className="class-modal class-detail-wide"
-            style={{ maxWidth: "1280px", width: "95vw" }}
+            style={{
+              maxWidth: "1520px",
+              width: "98vw",
+              maxHeight: "94vh",
+              display: "flex",
+              flexDirection: "column",
+              overflow: "hidden",
+            }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="class-modal-header">
+            <div className="class-modal-header" style={{ padding: "14px 22px", flexShrink: 0 }}>
               <div>
-                <h2>Thống kê & Sơ đồ lớp — {detailClass?.class_name}</h2>
-                <p>Chi tiết thông tin lớp học, vị trí chỗ ngồi và danh sách học sinh.</p>
+                <h2 style={{ margin: 0, fontSize: "18px" }}>Sơ đồ lớp {detailClass?.class_name}</h2>
+                <p style={{ margin: "2px 0 0", fontSize: "13px" }}>Vị trí chỗ ngồi và danh sách học sinh trong lớp.</p>
               </div>
               <button
                 type="button"
@@ -1021,150 +1062,174 @@ const ClassManagementPanel = () => {
                 {detailError}
               </div>
             ) : (
-              <div className="class-modal-content" style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+              <div
+                className="class-modal-content"
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "12px",
+                  padding: "14px 22px",
+                  overflowY: "auto",
+                  flex: 1,
+                }}
+              >
                 
-                {/* THỐNG KÊ NHANH */}
+                {/* THỐNG KÊ NHANH GỌN GÀNG 1 HÀNG */}
                 <div
                   style={{
                     display: "grid",
-                    gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-                    gap: "12px",
+                    gridTemplateColumns: "repeat(5, minmax(0, 1fr))",
+                    gap: "10px",
                     background: "#f8fafc",
-                    padding: "16px",
-                    borderRadius: "12px",
-                    border: "1px solid #e2e8f0"
+                    padding: "10px 14px",
+                    borderRadius: "10px",
+                    border: "1px solid #dce4f0"
                   }}
                 >
                   <div>
-                    <span style={{ fontSize: "12px", color: "#64748b", display: "block" }}>Giáo viên chủ nhiệm</span>
-                    <strong style={{ fontSize: "15px", color: "#0f172a" }}>
+                    <span style={{ fontSize: "11.5px", color: "#64748b", display: "block" }}>Giáo viên chủ nhiệm</span>
+                    <strong style={{ fontSize: "14px", color: "#14213d" }}>
                       {getTeacherName(detailClass?.teacher_id, detailClass)}
                     </strong>
                   </div>
                   <div>
-                    <span style={{ fontSize: "12px", color: "#64748b", display: "block" }}>Năm học</span>
-                    <strong style={{ fontSize: "15px", color: "#0f172a" }}>{detailClass?.school_year || "—"}</strong>
+                    <span style={{ fontSize: "11.5px", color: "#64748b", display: "block" }}>Năm học</span>
+                    <strong style={{ fontSize: "14px", color: "#14213d" }}>{detailClass?.school_year || "—"}</strong>
                   </div>
                   <div>
-                    <span style={{ fontSize: "12px", color: "#64748b", display: "block" }}>Số hàng - Số cột</span>
-                    <strong style={{ fontSize: "15px", color: "#0f172a" }}>
-                      {detailRows} hàng - {detailColumns} cột
+                    <span style={{ fontSize: "11.5px", color: "#64748b", display: "block" }}>Kích thước lớp</span>
+                    <strong style={{ fontSize: "14px", color: "#14213d" }}>
+                      {detailRows} × {detailColumns}
                     </strong>
                   </div>
                   <div>
-                    <span style={{ fontSize: "12px", color: "#64748b", display: "block" }}>Sức chứa / Đã xếp chỗ</span>
-                    <strong style={{ fontSize: "15px", color: "#2563eb" }}>
+                    <span style={{ fontSize: "11.5px", color: "#64748b", display: "block" }}>Đã xếp chỗ</span>
+                    <strong style={{ fontSize: "14px", color: "#1d4ed8" }}>
                       {detail?.occupiedSeatCount || 0} / {detail?.capacity || 0} chỗ
                     </strong>
                   </div>
                   <div>
-                    <span style={{ fontSize: "12px", color: "#64748b", display: "block" }}>Ghế trống</span>
-                    <strong style={{ fontSize: "15px", color: "#16a34a" }}>
+                    <span style={{ fontSize: "11.5px", color: "#64748b", display: "block" }}>Ghế trống</span>
+                    <strong style={{ fontSize: "14px", color: "#15803d" }}>
                       {detail?.emptySeatCount || 0} chỗ
                     </strong>
                   </div>
                 </div>
 
-                {/* KHỐI SƠ ĐỒ VÀ DANH SÁCH */}
+                {/* KHỐI SƠ ĐỒ (ƯU TIÊN KHÔNG GIAN RỘNG, KHÔNG CUỘN NGANG) VÀ DANH SÁCH */}
                 <div
                   style={{
                     display: "grid",
-                    gridTemplateColumns: "1fr 1fr",
-                    gap: "20px",
+                    gridTemplateColumns: "minmax(0, 2.25fr) minmax(270px, 1fr)",
+                    gap: "14px",
                     alignItems: "start",
                   }}
                 >
                   {/* SƠ ĐỒ CHỖ NGỒI */}
                   <div
                     style={{
-                      border: "1px solid #e2e8f0",
+                      border: "1px solid #dce4f0",
                       borderRadius: "12px",
-                      padding: "16px",
+                      padding: "12px 14px",
                       background: "#ffffff",
                     }}
                   >
-                    <div style={{ marginBottom: "12px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <h3 style={{ margin: 0, fontSize: "16px", color: "#0f172a" }}>Sơ đồ chỗ ngồi trong lớp</h3>
+                    <div style={{ marginBottom: "8px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <h3 style={{ margin: 0, fontSize: "15px", color: "#14213d" }}>Sơ đồ chỗ ngồi ({detailRows} × {detailColumns})</h3>
                       <span style={{ fontSize: "12px", color: "#64748b" }}>Bảng đen phía trên</span>
                     </div>
 
                     <div
                       style={{
-                        background: "#334155",
+                        background: "#1e293b",
                         color: "#ffffff",
                         textAlign: "center",
-                        padding: "6px",
+                        padding: "5px",
                         borderRadius: "6px",
-                        marginBottom: "16px",
-                        fontSize: "12px",
-                        fontWeight: "bold",
-                        letterSpacing: "1px"
+                        marginBottom: "10px",
+                        fontSize: "11.5px",
+                        fontWeight: 700,
+                        letterSpacing: "0.06em"
                       }}
                     >
                       BẢNG ĐEN / MÀN HÌNH BÀI GIẢNG
                     </div>
 
-                    <CustomScrollbar height="380px">
+                    <div style={{ maxHeight: "56vh", overflowY: "auto", overflowX: "hidden", paddingBottom: "4px" }}>
                       <div
                         className="class-seat-grid"
                         style={{
                           display: "grid",
-                          gridTemplateColumns: `repeat(${detailColumns}, minmax(0, 1fr))`,
-                          gap: "8px",
-                          padding: "4px"
+                          gridTemplateColumns: Array.from({ length: detailColumns }, (_, i) => {
+                            const colNum = i + 1;
+                            return colNum % 2 === 0 && colNum < detailColumns
+                              ? "minmax(0, 1fr) 14px"
+                              : "minmax(0, 1fr)";
+                          }).join(" "),
+                          gap: "5px",
+                          padding: "2px",
+                          width: "100%",
+                          boxSizing: "border-box",
                         }}
                       >
                         {detail?.grid?.map((seat, index) => {
                           const isOccupied = Boolean(seat.student_name && seat.student_name.trim() !== "");
                           const isSelected = selectedStudentId && (seat.student_id === selectedStudentId || seat.student_name === detail?.students?.find(s => (s.student_id || s.id) === selectedStudentId)?.full_name);
+                          const hasAisleAfter = seat.column % 2 === 0 && seat.column < detailColumns;
 
                           return (
-                            <div
-                              key={index}
-                              onClick={() => {
-                                setSeatEdit({ seat_id: seat.seat_id, student_id: seat.student_id || "" });
-                                setSeatError("");
-                                if (seat.student_id) {
-                                  setSelectedStudentId(seat.student_id);
-                                } else if (isOccupied) {
-                                  const foundStudent = detail?.students?.find(s => s.full_name === seat.student_name);
-                                  if (foundStudent) setSelectedStudentId(foundStudent.student_id || foundStudent.id);
-                                }
-                              }}
-                              style={{
-                                border: isSelected ? "2px solid #2563eb" : "1px solid #e2e8f0",
-                                background: isSelected ? "#eff6ff" : isOccupied ? "#f8fafc" : "#ffffff",
-                                borderRadius: "8px",
-                                padding: "8px 4px",
-                                textAlign: "center",
-                                cursor: "pointer",
-                                transition: "all 0.2s ease",
-                                boxShadow: isSelected ? "0 0 8px rgba(37, 99, 235, 0.3)" : "none"
-                              }}
-                            >
-                              <div style={{ fontSize: "11px", fontWeight: "bold", color: "#64748b" }}>
-                                {seat?.seat_id ? seat.seat_id.replace(/^S/i, '') : index + 1}
-                              </div>
-
+                            <Fragment key={index}>
                               <div
-                                style={{
-                                  fontSize: "12px",
-                                  fontWeight: isOccupied ? "600" : "normal",
-                                  color: isOccupied ? "#1e293b" : "#cbd5e1",
-                                  marginTop: "4px",
-                                  overflow: "hidden",
-                                  textOverflow: "ellipsis",
-                                  whiteSpace: "nowrap"
+                                onClick={() => {
+                                  setSeatEdit({ seat_id: seat.seat_id, student_id: seat.student_id || "" });
+                                  setSeatError("");
+                                  if (seat.student_id) {
+                                    setSelectedStudentId(seat.student_id);
+                                  } else if (isOccupied) {
+                                    const foundStudent = detail?.students?.find(s => s.full_name === seat.student_name);
+                                    if (foundStudent) setSelectedStudentId(foundStudent.student_id || foundStudent.id);
+                                  }
                                 }}
-                                title={seat.student_name || "Ghế trống"}
+                                style={{
+                                  border: isSelected ? "2px solid #1d4ed8" : isOccupied ? "1.5px solid #bfdbfe" : "1px solid #e2e8f0",
+                                  background: isSelected ? "#dbeafe" : isOccupied ? "#eff6ff" : "#ffffff",
+                                  borderRadius: "8px",
+                                  padding: "6px 6px",
+                                  minHeight: "56px",
+                                  display: "flex",
+                                  flexDirection: "column",
+                                  justifyContent: "center",
+                                  alignItems: "center",
+                                  textAlign: "center",
+                                  cursor: "pointer",
+                                  transition: "border-color 0.15s ease, background-color 0.15s ease",
+                                }}
+                                title={seat.student_name || `Ghế ${seat?.seat_id || index + 1} (Trống)`}
                               >
-                                {isOccupied ? seat.student_name : "Trống"}
+                                <div style={{ fontSize: "10.5px", fontWeight: 700, color: isOccupied ? "#1d4ed8" : "#94a3b8", lineHeight: 1.1 }}>
+                                  {seat?.seat_id || `S${String(index + 1).padStart(2, "0")}`}
+                                </div>
+
+                                <div
+                                  style={{
+                                    fontSize: "12px",
+                                    fontWeight: isOccupied ? 600 : 400,
+                                    color: isOccupied ? "#14213d" : "#94a3b8",
+                                    marginTop: "3px",
+                                    lineHeight: 1.25,
+                                    whiteSpace: "normal",
+                                    wordBreak: "break-word",
+                                  }}
+                                >
+                                  {isOccupied ? seat.student_name : "Trống"}
+                                </div>
                               </div>
-                            </div>
+                              {hasAisleAfter && <div aria-hidden="true" />}
+                            </Fragment>
                           );
                         })}
                       </div>
-                    </CustomScrollbar>
+                    </div>
 
                     {seatEdit ? (
                       <div style={{ marginTop: "12px", display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
@@ -1325,11 +1390,33 @@ const ClassManagementPanel = () => {
         </div>
       )}
 
-      {/* POP-UP XÁC NHẬN VÔ HIỆU HÓA */}
+      {/* POP-UP CẢNH BÁO THAY ĐỔI KÍCH THƯỚC LỚP HỌC */}
+      {confirmResizeClass && (
+        <ConfirmModal
+          title="Cảnh báo thay đổi kích thước lớp học"
+          message={`Khi chỉnh sửa kích thước lớp "${confirmResizeClass.className}" (${confirmResizeClass.oldRows}×${confirmResizeClass.oldCols} → ${confirmResizeClass.rowCount}×${confirmResizeClass.columnCount}) sẽ làm mất toàn bộ danh sách học sinh hiện tại trong sơ đồ lớp. Bạn có chắc chắn muốn chỉnh sửa không?`}
+          confirmText="Chắc chắn chỉnh sửa"
+          cancelText="Hủy"
+          variant="danger"
+          loading={formLoading}
+          onConfirm={() =>
+            performSubmitClass(
+              confirmResizeClass.rowCount,
+              confirmResizeClass.columnCount,
+            )
+          }
+          onCancel={() => setConfirmResizeClass(null)}
+        />
+      )}
+
+      {/* POP-UP XÁC NHẬN XÓA / VÔ HIỆU HÓA */}
       {confirmDeleteClass && (
         <ConfirmModal
-          title="Vô hiệu hóa lớp học"
-          message={`Bạn có chắc chắn muốn vô hiệu hóa lớp "${confirmDeleteClass.class_name}"? Lớp học sẽ chuyển sang trạng thái Ngừng hoạt động.`}
+          title="Xác nhận xóa lớp học"
+          message={`Bạn có chắc chắn muốn xóa / vô hiệu hóa lớp "${confirmDeleteClass.class_name}" không? Lớp học sẽ chuyển sang trạng thái Ngừng hoạt động.`}
+          confirmText="Xác nhận xóa"
+          cancelText="Hủy"
+          variant="danger"
           onConfirm={deleteClass}
           onCancel={() => setConfirmDeleteClass(null)}
         />

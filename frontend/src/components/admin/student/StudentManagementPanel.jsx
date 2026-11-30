@@ -3,6 +3,9 @@ import {
   Users, UserCheck, UserX, Clock, Search, RefreshCw,
   Plus, Eye, Edit, Trash2, X, CheckCircle, AlertCircle, ChevronLeft, ChevronRight, Upload
 } from 'lucide-react';
+import { SkeletonTable } from '../../common/SkeletonLoader';
+import ConfirmModal from '../../common/ConfirmModal';
+import VietnameseDateInput from '../../common/VietnameseDateInput';
 
 import { getAuthHeaders } from '../../../utils/AuthSession';
 import ImportFileModal from '../ImportFileModal';
@@ -59,6 +62,24 @@ export default function StudentManagementPanel() {
   });
 
   const [notification, setNotification] = useState(null);
+  const [confirmModal, setConfirmModal] = useState({
+    open: false,
+    title: '',
+    message: '',
+    confirmText: 'Xác nhận xóa',
+    variant: 'danger',
+    onConfirm: null,
+  });
+
+  const closeConfirmModal = () =>
+    setConfirmModal({
+      open: false,
+      title: '',
+      message: '',
+      confirmText: 'Xác nhận xóa',
+      variant: 'danger',
+      onConfirm: null,
+    });
 
   const showNotify = useCallback((message, type = 'success') => {
     setNotification({ message, type });
@@ -183,21 +204,33 @@ export default function StudentManagementPanel() {
     }
   };
 
-  const handleDelete = async (studentId) => {
-    if (!window.confirm('Bạn có chắc chắn muốn chuyển trạng thái học sinh này thành thôi học?')) return;
-    try {
-      const res = await fetch(`/api/v1/students/${studentId}`, { method: 'DELETE', headers: await getAuthHeaders() });
-      const result = await res.json();
-      if (result.success) {
-        showNotify('Đã cập nhật trạng thái học sinh');
-        sessionStorage.removeItem(CACHE_KEY);
-        fetchStudents(false);
-      } else {
-        showNotify(result.error, 'error');
-      }
-    } catch {
-      showNotify('Lỗi xóa học sinh', 'error');
-    }
+  const handleDelete = (studentId) => {
+    const targetStudent = students.find((s) => s.id === studentId);
+    const studentLabel = targetStudent?.full_name ? `"${targetStudent.full_name}"` : 'này';
+    setConfirmModal({
+      open: true,
+      title: 'Xác nhận xóa học sinh',
+      message: `Bạn có chắc chắn muốn xóa / chuyển trạng thái học sinh ${studentLabel} thành thôi học không?`,
+      confirmText: 'Xác nhận xóa',
+      variant: 'danger',
+      onConfirm: async () => {
+        try {
+          const res = await fetch(`/api/v1/students/${studentId}`, { method: 'DELETE', headers: await getAuthHeaders() });
+          const result = await res.json();
+          if (result.success) {
+            showNotify('Đã cập nhật trạng thái học sinh');
+            sessionStorage.removeItem(CACHE_KEY);
+            fetchStudents(false);
+          } else {
+            showNotify(result.error || 'Xóa học sinh thất bại', 'error');
+          }
+        } catch {
+          showNotify('Lỗi xóa học sinh', 'error');
+        } finally {
+          closeConfirmModal();
+        }
+      },
+    });
   };
 
   const handleOpenDetail = async (student) => {
@@ -215,27 +248,37 @@ export default function StudentManagementPanel() {
     }
   };
 
-  const handleDeleteReport = async (reportIdx) => {
-    if (!window.confirm('Bạn có chắc muốn xóa ghi chú này?')) return;
-    const note = (selectedStudent.notes || [])[reportIdx];
-    try {
-      // id ghi chú: {session_id}_{seat_id} (ghi chú theo ghế của tiết) hoặc id trong students/{id}/student_note
-      const res = await fetch(
-        `/api/v1/students/${encodeURIComponent(selectedStudent.id)}/reports/${encodeURIComponent(note?.id || '')}`,
-        { method: 'DELETE', headers: await getAuthHeaders() }
-      );
-      const result = await res.json();
-      if (!result.success) {
-        showNotify(result.error || 'Xóa ghi chú thất bại', 'error');
-        return;
-      }
-      const updatedNotes = [...(selectedStudent.notes || [])];
-      updatedNotes.splice(reportIdx, 1);
-      setSelectedStudent({ ...selectedStudent, notes: updatedNotes });
-      showNotify('Đã xóa ghi chú');
-    } catch {
-      showNotify('Lỗi kết nối máy chủ', 'error');
-    }
+  const handleDeleteReport = (reportIdx) => {
+    setConfirmModal({
+      open: true,
+      title: 'Xác nhận xóa ghi chú',
+      message: 'Bạn có chắc chắn muốn xóa ghi chú này không?',
+      confirmText: 'Xác nhận xóa',
+      variant: 'danger',
+      onConfirm: async () => {
+        const note = (selectedStudent.notes || [])[reportIdx];
+        try {
+          // id ghi chú: {session_id}_{seat_id} (ghi chú theo ghế của tiết) hoặc id trong students/{id}/student_note
+          const res = await fetch(
+            `/api/v1/students/${encodeURIComponent(selectedStudent.id)}/reports/${encodeURIComponent(note?.id || '')}`,
+            { method: 'DELETE', headers: await getAuthHeaders() }
+          );
+          const result = await res.json();
+          if (!result.success) {
+            showNotify(result.error || 'Xóa ghi chú thất bại', 'error');
+            return;
+          }
+          const updatedNotes = [...(selectedStudent.notes || [])];
+          updatedNotes.splice(reportIdx, 1);
+          setSelectedStudent({ ...selectedStudent, notes: updatedNotes });
+          showNotify('Đã xóa ghi chú');
+        } catch {
+          showNotify('Lỗi kết nối máy chủ', 'error');
+        } finally {
+          closeConfirmModal();
+        }
+      },
+    });
   };
 
   const parseFullName = (fullName) => {
@@ -284,7 +327,9 @@ export default function StudentManagementPanel() {
         !keyword ||
         (s.full_name && s.full_name.toLowerCase().includes(keyword)) ||
         (s.phone_number && s.phone_number.includes(keyword)) ||
-        (s.parent_phonenumber && s.parent_phonenumber.includes(keyword));
+        (s.parent_phonenumber && s.parent_phonenumber.includes(keyword)) ||
+        (s.parent_email && s.parent_email.toLowerCase().includes(keyword)) ||
+        (s.parent_id && s.parent_id.toLowerCase().includes(keyword));
       
       const matchesClass = 
         !selectedClassFilter || 
@@ -484,20 +529,24 @@ export default function StudentManagementPanel() {
           <table className="student-table">
             <thead>
               <tr>
-                <th style={{ width: '60px', textAlign: 'center' }}>STT</th>
-                <th style={{ width: '22%' }}>Họ và tên</th>
-                <th style={{ width: '13%' }}>Ngày sinh</th>
-                <th style={{ width: '10%' }}>Giới tính</th>
-                <th style={{ width: '12%' }}>Lớp hiện tại</th>
-                <th style={{ width: '13%' }}>Trạng thái</th>
-                <th style={{ width: '16%' }}>Số điện thoại</th>
-                <th style={{ width: '14%' }}>Phụ huynh</th>
-                <th style={{ textAlign: 'center', width: '110px' }}>THAO TÁC</th>
+                <th style={{ width: '5%', textAlign: 'center' }}>STT</th>
+                <th style={{ width: '15%' }}>Họ và tên</th>
+                <th style={{ width: '10%', whiteSpace: 'nowrap' }}>Ngày sinh</th>
+                <th style={{ width: '8%', whiteSpace: 'nowrap' }}>Giới tính</th>
+                <th style={{ width: '12%', whiteSpace: 'nowrap' }}>Lớp</th>
+                <th style={{ width: '11%', whiteSpace: 'nowrap' }}>Trạng thái</th>
+                <th style={{ width: '14%' }}>Phụ huynh &amp; SĐT</th>
+                <th style={{ width: '15%' }}>Gmail phụ huynh</th>
+                <th style={{ textAlign: 'center', width: '10%', minWidth: '132px', whiteSpace: 'nowrap' }}>Thao tác</th>
               </tr>
             </thead>
             <tbody>
               {loading && students.length === 0 ? (
-                <tr><td colSpan="9" style={{ textAlign: 'center', padding: '40px' }}>Đang tải dữ liệu học sinh...</td></tr>
+                <tr>
+                  <td colSpan="9" style={{ padding: '16px 20px' }}>
+                    <SkeletonTable rows={5} columns={9} />
+                  </td>
+                </tr>
               ) : paginatedStudents.length === 0 ? (
                 <tr><td colSpan="9" style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>Không tìm thấy học sinh nào trong cơ sở dữ liệu</td></tr>
               ) : (
@@ -524,7 +573,7 @@ export default function StudentManagementPanel() {
                       </td>
                       <td>{formatDate(student.birthday)}</td>
                       <td>{student.gender}</td>
-                      <td><span className="px-2.5 py-1 bg-blue-50 text-blue-700 rounded-md text-xs font-semibold">{student.current_class}</span></td>
+                      <td style={{ whiteSpace: 'nowrap' }}><span className="px-2.5 py-1 bg-blue-50 text-blue-700 rounded-md text-xs font-semibold">{student.current_class}</span></td>
                       <td>
                         <span className={`student-status ${
                           student.status === 'Đang học' ? 'active' :
@@ -533,8 +582,17 @@ export default function StudentManagementPanel() {
                           {student.status}
                         </span>
                       </td>
-                      <td>{student.phone_number || student.parent_phonenumber || '---'}</td>
-                      <td>{student.parent_name || '---'}</td>
+                      <td>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                          <span style={{ fontWeight: 600, color: '#0f172a' }}>{student.parent_name || '---'}</span>
+                          <small style={{ color: '#64748b', fontSize: '12px' }}>{student.phone_number || student.parent_phonenumber || '---'}</small>
+                        </div>
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        <span style={{ color: student.parent_email ? '#1d4ed8' : '#94a3b8', fontWeight: student.parent_email ? 500 : 400 }}>
+                          {student.parent_email || 'Chưa có Gmail'}
+                        </span>
+                      </td>
                       <td>
                         <div className="row-actions" style={{ justifyContent: 'center', display: 'flex', gap: '6px' }}>
                           <button 
@@ -660,14 +718,14 @@ export default function StudentManagementPanel() {
                 <input type="text" required value={formData.full_name} onChange={(e) => setFormData({...formData, full_name: e.target.value})} placeholder="Nhập họ và tên học sinh" />
               </div>
               <div className="form-group">
-                <label>Email học sinh</label>
-                <input type="email" value={formData['e-mail']} onChange={(e) => setFormData({...formData, 'e-mail': e.target.value})} placeholder="hocsinh@example.com" />
+                <label>Ngày tháng năm sinh</label>
+                <VietnameseDateInput
+                  value={formData.birthday}
+                  onChange={(val) => setFormData({ ...formData, birthday: val })}
+                  minYear={1995}
+                />
               </div>
               <div className="form-row">
-                <div className="form-group">
-                  <label>Ngày sinh</label>
-                  <input type="date" value={formData.birthday} onChange={(e) => setFormData({...formData, birthday: e.target.value})} />
-                </div>
                 <div className="form-group">
                   <label>Giới tính</label>
                   <select value={formData.gender} onChange={(e) => setFormData({...formData, gender: e.target.value})}>
@@ -675,8 +733,6 @@ export default function StudentManagementPanel() {
                     <option value="Nữ">Nữ</option>
                   </select>
                 </div>
-              </div>
-              <div className="form-row">
                 <div className="form-group">
                   <label>Gán vào lớp</label>
                   <select value={formData.class_id} onChange={(e) => setFormData({...formData, class_id: e.target.value})}>
@@ -684,13 +740,13 @@ export default function StudentManagementPanel() {
                     {classList.map(c => (<option key={c.id} value={c.id}>{c.name}</option>))}
                   </select>
                 </div>
-                <div className="form-group">
-                  <label>Trạng thái</label>
-                  <select value={formData.status} onChange={(e) => setFormData({...formData, status: e.target.value})}>
-                    <option value="Đang học">Đang học</option>
-                    <option value="Tạm nghỉ">Tạm nghỉ</option>
-                  </select>
-                </div>
+              </div>
+              <div className="form-group">
+                <label>Trạng thái</label>
+                <select value={formData.status} onChange={(e) => setFormData({...formData, status: e.target.value})}>
+                  <option value="Đang học">Đang học</option>
+                  <option value="Tạm nghỉ">Tạm nghỉ</option>
+                </select>
               </div>
               <div className="form-row">
                 <div className="form-group">
@@ -703,8 +759,8 @@ export default function StudentManagementPanel() {
                 </div>
               </div>
               <div className="form-group">
-                <label>Email phụ huynh (Tự động liên kết / cấp tài khoản Phụ huynh)</label>
-                <input type="email" value={formData.parent_email} onChange={(e) => setFormData({...formData, parent_email: e.target.value})} placeholder="phuhuynh@example.com" />
+                <label>Gmail phụ huynh (Tự động liên kết / cấp quyền tài khoản Phụ huynh)</label>
+                <input type="email" value={formData.parent_email} onChange={(e) => setFormData({...formData, parent_email: e.target.value})} placeholder="phuhuynh@gmail.com" />
               </div>
               <div className="student-modal-actions">
                 <button type="button" onClick={() => setShowAddModal(false)} className="secondary-button">Hủy</button>
@@ -732,14 +788,14 @@ export default function StudentManagementPanel() {
                 <input type="text" required value={formData.full_name} onChange={(e) => setFormData({...formData, full_name: e.target.value})} />
               </div>
               <div className="form-group">
-                <label>Email học sinh</label>
-                <input type="email" value={formData['e-mail']} onChange={(e) => setFormData({...formData, 'e-mail': e.target.value})} />
+                <label>Ngày tháng năm sinh</label>
+                <VietnameseDateInput
+                  value={formData.birthday}
+                  onChange={(val) => setFormData({ ...formData, birthday: val })}
+                  minYear={1995}
+                />
               </div>
               <div className="form-row">
-                <div className="form-group">
-                  <label>Ngày sinh</label>
-                  <input type="date" value={formData.birthday} onChange={(e) => setFormData({...formData, birthday: e.target.value})} />
-                </div>
                 <div className="form-group">
                   <label>Giới tính</label>
                   <select value={formData.gender} onChange={(e) => setFormData({...formData, gender: e.target.value})}>
@@ -747,8 +803,6 @@ export default function StudentManagementPanel() {
                     <option value="Nữ">Nữ</option>
                   </select>
                 </div>
-              </div>
-              <div className="form-row">
                 <div className="form-group">
                   <label>Lớp học</label>
                   <select value={formData.class_id} onChange={(e) => setFormData({...formData, class_id: e.target.value})}>
@@ -756,14 +810,14 @@ export default function StudentManagementPanel() {
                     {classList.map(c => (<option key={c.id} value={c.id}>{c.name}</option>))}
                   </select>
                 </div>
-                <div className="form-group">
-                  <label>Trạng thái</label>
-                  <select value={formData.status} onChange={(e) => setFormData({...formData, status: e.target.value})}>
-                    <option value="Đang học">Đang học</option>
-                    <option value="Tạm nghỉ">Tạm nghỉ</option>
-                    <option value="Đã thôi học">Đã thôi học</option>
-                  </select>
-                </div>
+              </div>
+              <div className="form-group">
+                <label>Trạng thái</label>
+                <select value={formData.status} onChange={(e) => setFormData({...formData, status: e.target.value})}>
+                  <option value="Đang học">Đang học</option>
+                  <option value="Tạm nghỉ">Tạm nghỉ</option>
+                  <option value="Đã thôi học">Đã thôi học</option>
+                </select>
               </div>
               <div className="form-row">
                 <div className="form-group">
@@ -801,14 +855,12 @@ export default function StudentManagementPanel() {
             </div>
             <div className="student-modal-form">
               <div className="detail-item"><span>Họ và tên:</span><strong>{selectedStudent.full_name}</strong></div>
-              <div className="detail-item"><span>Email học sinh:</span><strong>{selectedStudent['e-mail'] || selectedStudent.email || '---'}</strong></div>
               <div className="detail-item"><span>Ngày sinh:</span><strong>{formatDate(selectedStudent.birthday)}</strong></div>
               <div className="detail-item"><span>Giới tính:</span><strong>{selectedStudent.gender}</strong></div>
               <div className="detail-item"><span>Lớp hiện tại:</span><strong className="text-blue-600">{selectedStudent.current_class}</strong></div>
               <div className="detail-item"><span>Họ tên Phụ huynh:</span><strong>{selectedStudent.parent_name || 'Chưa cập nhật'}</strong></div>
               <div className="detail-item"><span>SĐT Phụ huynh:</span><strong>{selectedStudent.parent_phonenumber || selectedStudent.phone_number || '---'}</strong></div>
-              <div className="detail-item"><span>Email Phụ huynh:</span><strong>{selectedStudent.parent_email || '---'}</strong></div>
-              <div className="detail-item"><span>Mã Phụ huynh (parent_id):</span><strong style={{ color: '#6366f1' }}>{selectedStudent.parent_id || '---'}</strong></div>
+              <div className="detail-item"><span>Gmail Phụ huynh:</span><strong>{selectedStudent.parent_email || '---'}</strong></div>
               <div className="detail-item"><span>Trạng thái:</span><strong className="text-green-600">{selectedStudent.status}</strong></div>
               
               <div className="form-group" style={{ marginTop: '16px' }}>
@@ -842,6 +894,17 @@ export default function StudentManagementPanel() {
             </div>
           </div>
         </div>
+      )}
+      {confirmModal.open && (
+        <ConfirmModal
+          title={confirmModal.title}
+          message={confirmModal.message}
+          confirmText={confirmModal.confirmText}
+          cancelText="Hủy"
+          variant={confirmModal.variant}
+          onConfirm={confirmModal.onConfirm}
+          onCancel={closeConfirmModal}
+        />
       )}
     </div>
   );

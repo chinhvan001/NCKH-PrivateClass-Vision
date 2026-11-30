@@ -173,6 +173,16 @@ def heartbeats():
     return nodes
 
 
+def camera_orders():
+    """{camera_id: tiết web đã giao cho camera (session_id, status, ...)} của mọi camera trên máy."""
+    orders = {}
+    for path in sorted((ROOT / "camera_sessions").glob("*.json")):
+        data = read(path)
+        if isinstance(data, dict):
+            orders[path.stem] = data
+    return orders
+
+
 def session_file(session_id, name):
     directory = _session_dir(session_id)
     return read(directory / name) if directory else None

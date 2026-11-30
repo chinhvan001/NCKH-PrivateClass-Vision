@@ -146,3 +146,14 @@ def test_class_and_camera_source_can_be_left_to_the_web_admin():
     assert config.to_capture_config(source).source == source
     with pytest.raises(LocalConfigError):
         config.to_capture_config(None)  # camera chua duoc them tren web
+
+
+def test_a_video_file_as_camera_source_plays_in_real_time(tmp_path):
+    data = valid_config()
+    data["camera"].update(class_id=None, source_env=None)
+    config = LocalPipelineConfig.from_dict(data)
+    video = tmp_path / "lesson.mp4"
+    video.write_bytes(b"")
+    assert config.to_capture_config(str(video)).live_video  # camera gia lap: nhu --video
+    assert not config.to_capture_config("rtsp://10.0.0.5:554/stream1").live_video
+    assert not config.to_capture_config(str(tmp_path / "missing.mp4")).live_video

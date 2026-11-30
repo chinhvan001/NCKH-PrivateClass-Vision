@@ -6,7 +6,7 @@ trong document tiết (phụ huynh đọc được document tiết); bản chố
 dữ liệu camera AI ở services/monitoring_service.py.
 """
 
-from datetime import timezone, timedelta
+from datetime import datetime, timezone, timedelta
 from routes.test_helpers import commit_writes, db, json_value, server_timestamp
 from services import monitoring_service
 
@@ -319,6 +319,22 @@ class SessionRepository:
 # ------------------------------------------------------------------ #
 #  Module-level helpers
 # ------------------------------------------------------------------ #
+
+def lesson_timestamps(session_date, start_time, end_time):
+    """{session_date, start_time, end_time} dạng Timestamp (giờ Việt Nam) như web ghi từ 27/11/2026: session_date là
+    00:00 của ngày học, giờ bắt đầu/kết thúc cùng ngày đó. Nhận chuỗi "YYYY-MM-DD"/"HH:MM" của form hoặc Timestamp đã
+    lưu; giờ không đọc được thì None. None nếu ngày không hợp lệ."""
+    try:
+        day = datetime.strptime(_normalize_date_str(session_date), "%Y-%m-%d").replace(tzinfo=VN_TZ)
+    except ValueError:
+        return None
+
+    def at(value):
+        minutes = _parse_time_minutes(value)
+        return None if minutes is None else day + timedelta(minutes=minutes)
+
+    return {"session_date": day, "start_time": at(start_time), "end_time": at(end_time)}
+
 
 def local_strings(data):
     """session_date "YYYY-MM-DD", start_time/end_time "HH:MM" theo giờ Việt Nam cho tiết lưu Timestamp (dữ liệu

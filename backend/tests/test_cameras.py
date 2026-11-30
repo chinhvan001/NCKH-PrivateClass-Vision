@@ -192,7 +192,59 @@ def test_a_camera_saved_while_urls_were_on_firestore_moves_its_url_to_this_machi
     assert "camera_configs/Camera 201" not in db.docs  # mật khẩu không còn trên Firestore
 
 
-def test_camera_snapshot_is_off_by_default_admin_only_and_never_during_a_session(
+class FakeLiveCamera:
+    """LiveCamera giả: trả lần lượt các JPEG cho trước, rồi None (camera mất hình)."""
+
+    def __init__(self, frames, on_frame=None):
+        self.frames, self.on_frame, self.closed = list(frames), on_frame, False
+
+    def frame_jpeg(self):
+        if self.on_frame:
+            self.on_frame()
+        return self.frames.pop(0) if self.frames else None
+
+    def close(self):
+        self.closed = True
+
+
+def test_live_view_has_the_snapshot_limits_and_works_during_a_lesson(client, db, admin, monkeypatch, edge_files):
+    monkeypatch.delenv("CAMERA_SNAPSHOT", raising=False)
+    monkeypatch.setattr(camera_routes, "LIVE_FPS", 1000)  # test không phải chờ nhịp 5 khung/giây
+    db.document("classes/c1").set({"class_name": "11B2"})
+    assert client.post("/api/admin/cameras", json=CAMERA, headers=admin).status_code == 201
+    url = f"{URL}/live"
+    cameras, opened = [], []
+
+    def open_live(frames):
+        def opener(source):
+            opened.append(source)
+            cameras.append(FakeLiveCamera(frames))
+            return cameras[-1]
+        return opener
+
+    monkeypatch.setattr(camera_routes, "open_live", open_live([b"\xff\xd8one", b"\xff\xd8two"]))
+    assert client.get(url, headers=admin).status_code == 404 and opened == []  # tắt mặc định
+
+    monkeypatch.setenv("CAMERA_SNAPSHOT", "1")
+    assert client.get(url).status_code == 401
+    live = client.get(url, headers=admin)
+    assert (live.status_code, live.mimetype, live.headers["Cache-Control"]) == (200, "multipart/x-mixed-replace", "no-store")
+    part = b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: 5\r\n\r\n"
+    assert live.data == part + b"\xff\xd8one\r\n" + part + b"\xff\xd8two\r\n"
+    assert cameras[-1].closed  # camera mất hình: luồng dừng, camera đóng
+    assert opened == [edge_files.read(CONFIG)["source"]]
+
+    # Trong giờ học vẫn xem được (trưởng nhóm quyết định 30/11/2026, checklist §3.14)
+    db.document("sessions/s1").set({"class_id": "c1", "status": "running"})
+    monkeypatch.setattr(camera_routes, "open_live", open_live([b"\xff\xd8one"] * 3))
+    live = client.get(url, headers=admin)
+    assert live.status_code == 200 and live.data.count(b"--frame") == 3 and cameras[-1].closed
+
+    monkeypatch.setattr(camera_routes, "open_live", lambda source: None)
+    assert client.get(url, headers=admin).status_code == 502  # không mở được camera
+
+
+def test_camera_snapshot_is_off_by_default_and_admin_only(
     client, db, admin, monkeypatch, edge_files
 ):
     monkeypatch.delenv("CAMERA_SNAPSHOT", raising=False)
@@ -217,7 +269,7 @@ def test_camera_snapshot_is_off_by_default_admin_only_and_never_during_a_session
     assert client.get("/api/admin/cameras/missing/snapshot", headers=admin).status_code == 404
 
     db.document("sessions/s1").set({"class_id": "c1", "status": "paused"})
-    assert client.get(url, headers=admin).status_code == 409 and len(opened) == 1  # không mở camera trong giờ học
+    assert client.get(url, headers=admin).status_code == 200 and len(opened) == 2  # trong giờ học vẫn xem được
 
     db.document("sessions/s1").set({"class_id": "c1", "status": "completed"})
     monkeypatch.setattr(camera_routes, "grab_jpeg", lambda source: None)

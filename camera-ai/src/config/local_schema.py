@@ -201,6 +201,8 @@ class LocalPipelineConfig:
             width=self.camera.width,
             height=self.camera.height,
             target_fps=self.sampling.capture_fps,
+            # file video tren may (camera gia lap khi thu): phat theo thoi gian thuc va lap lai, nhu --video
+            live_video=isinstance(source, str) and "://" not in source and os.path.isfile(source),
         )
 
 

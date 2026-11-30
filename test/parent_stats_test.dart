@@ -32,6 +32,27 @@ Future<void> lesson(
 }
 
 void main() {
+  test('tiết web đã kết thúc sớm tính ngay, dù chưa tới giờ kết thúc trên thời khóa biểu', () async {
+    final db = FakeFirebaseFirestore();
+    final now = DateTime.now();
+    final today = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    // 00:00–23:59 hôm nay: theo giờ thì luôn đang diễn ra
+    await lesson(db, 'early', today, {'is_present': true, 'attention_score': 85}, end: '23:59');
+    await lesson(db, 'live', today, {'is_present': true}, end: '23:59', status: 'running');
+
+    final service = ParentService(db: db);
+    final stats = await service.getOverviewStats(studentId: 'an', classIds: ['c1'], period: 'Tháng này');
+    expect(stats.subjects.single.percent, 85); // chỉ tiết đã kết thúc trên web
+    final sessions = await service.getSessionsForStudent(
+      studentId: 'an',
+      classes: [ChildClass(id: 'c1', name: '11B2', schoolYear: '2026-2027')],
+    );
+    final byId = {for (final s in sessions) s.id: s};
+    expect(byId['early']!.stateAt(now), SessionState.ended);
+    expect(byId['early']!.attentionScore, 85);
+    expect(byId['live']!.stateAt(now), SessionState.ongoing);
+  });
+
   test('tiết chưa chấm điểm không bị tính thành 0%', () async {
     final db = FakeFirebaseFirestore();
     final now = DateTime.now();

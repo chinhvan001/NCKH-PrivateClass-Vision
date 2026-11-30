@@ -59,8 +59,8 @@ class ClassSeatData {
   /// Các ghế có student_id trong seat_map.
   final List<SeatEntry> entries;
 
-  /// Roster = các student_id xuất hiện trong seat_map (sắp theo id), kèm tên
-  /// lấy từ `students`.
+  /// Roster = học sinh có `class_id` là lớp và học sinh cũ chưa có class_id
+  /// đang ngồi trong seat_map (sắp theo id), kèm tên lấy từ `students`.
   final List<SeatStudent> roster;
 
   /// Chỉ số ô (theo hàng, từ 0) của các ghế có `status == "locked"`.
@@ -74,8 +74,9 @@ class SeatingManagerRepository {
 
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
-  // Cache họ tên theo student_id để không đọc lại students mỗi lần snapshot.
+  // Cache họ tên, lớp (class_id) theo student_id để không đọc lại students mỗi lần snapshot.
   final Map<String, String?> _nameCache = {};
+  final Map<String, String?> _classCache = {};
 
   DocumentReference<Map<String, dynamic>> _classRef(String classId) =>
       _firestore.collection('classes').doc(classId);
@@ -131,8 +132,26 @@ class SeatingManagerRepository {
     );
 
     final entries = _parseSeatMap(data['seat_map']);
-    final ids = entries.map((e) => e.studentId).toSet().toList()..sort();
-    await _loadNames(ids);
+    // Học sinh có students.class_id là lớp này (web gán lớp) cũng thuộc roster,
+    // kể cả chưa có ghế: giáo viên xếp chỗ cho các em.
+    final classStudents = await _firestore
+        .collection('students')
+        .where('class_id', isEqualTo: doc.id)
+        .get();
+    for (final d in classStudents.docs) {
+      _nameCache[d.id] = d.data()['full_name'] as String?;
+      _classCache[d.id] = doc.id;
+    }
+    await _loadNames(entries.map((e) => e.studentId).toList());
+    // Ghế cũ của học sinh lớp khác (students.class_id quyết định lớp) không thuộc
+    // roster: lưu sơ đồ sẽ bỏ các ghế đó.
+    final ids = {
+      ...entries
+          .map((e) => e.studentId)
+          .where((id) => _classCache[id] == null || _classCache[id] == doc.id),
+      ...classStudents.docs.map((d) => d.id),
+    }.toList()
+      ..sort();
 
     final roster = [
       for (final id in ids) SeatStudent.fromName(id, _nameCache[id]),
@@ -194,6 +213,9 @@ class SeatingManagerRepository {
           .get();
       for (final d in snap.docs) {
         _nameCache[d.id] = d.data()['full_name'] as String?;
+        final classId = d.data()['class_id'];
+        _classCache[d.id] =
+            classId is String && classId.isNotEmpty && classId != 'null' ? classId : null;
       }
       for (final id in chunk) {
         _nameCache.putIfAbsent(id, () => null); // không có doc -> hiện id
