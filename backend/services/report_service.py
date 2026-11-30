@@ -20,11 +20,64 @@ from services.evaluation_service import level, usable
 PENDING = None  # reports_at của tiết đã kết thúc mà chưa tạo báo cáo
 
 
+NOTE_FIELDS = ("id", "session_id", "teacher_name", "subject", "period", "session_date", "start_time", "end_time",
+               "content", "created_at")
+
+
+def class_overview(rows, directory):
+    """Nhận xét của giáo viên gom theo lớp cho trang Báo cáo: mỗi lớp (kể cả lớp chưa có học sinh) có học sinh, mỗi
+    học sinh có các nhận xét của mình. rows: ReportRepository.get_all_reports (mỗi học sinh ít nhất một dòng).
+    Lớp nhiều nhận xét nhất (có thể nhiều lớp bằng nhau) có is_warning."""
+    classes = {
+        class_id: {"class_id": class_id, "class_name": info["class_name"], "teacher_name": info["teacher_name"],
+                   "students": {}}
+        for class_id, info in directory.items()
+    }
+    for row in rows:
+        if row.get("type") != "student_note" or not row.get("student_id"):
+            continue  # sự cố hệ thống, góp ý: không thuộc học sinh nào
+        class_id = row.get("class_id") or ""
+        group = classes.setdefault(class_id, {
+            "class_id": class_id, "class_name": row.get("current_class") or "Chưa phân lớp", "teacher_name": "",
+            "students": {},
+        })
+        student = group["students"].setdefault(row["student_id"], {
+            "student_id": row["student_id"], "full_name": row.get("student_name") or "Chưa rõ",
+            "birthday": row.get("student_birthday") or "", "gender": row.get("student_gender") or "", "reports": [],
+        })
+        if row.get("has_note"):
+            student["reports"].append({key: row.get(key) for key in NOTE_FIELDS})
+
+    result = []
+    for group in classes.values():
+        students = sorted(group.pop("students").values(), key=lambda student: student["full_name"])
+        for student in students:
+            student["report_count"] = len(student["reports"])
+        if not group["class_id"] and not students:
+            continue
+        result.append({
+            **group,
+            "teacher_name": group["teacher_name"] or "Chưa có",
+            "student_count": len(students),
+            "report_count": sum(student["report_count"] for student in students),
+            "students_with_reports": sum(1 for student in students if student["report_count"]),
+            "students": students,
+        })
+    top = max((group["report_count"] for group in result), default=0)
+    for group in result:
+        group["is_warning"] = top > 0 and group["report_count"] == top
+    # Lớp chưa phân lớp xếp cuối
+    return sorted(result, key=lambda group: (not group["class_id"], group["class_name"]))
+
+
 class ReportService:
     @staticmethod
     def get_reports_overview(query_params):
-        raw_reports = ReportRepository.get_all_reports()
-        
+        """Danh sách nhận xét (data, trang cũ) và bản gom theo lớp (classes, trang Báo cáo). refresh=1 bỏ qua cache
+        30 giây của repository."""
+        raw_reports = ReportRepository.get_all_reports(force_refresh=query_params.get("refresh") == "1")
+        classes = class_overview(raw_reports, ReportRepository.get_class_directory())
+
         total = len(raw_reports)
         # Thống kê theo môn học
         subject_stats = {}
@@ -32,12 +85,22 @@ class ReportService:
             subj = r.get('subject', 'Khác')
             subject_stats[subj] = subject_stats.get(subj, 0) + 1
 
+        named = [group for group in classes if group["class_id"]]
         return {
             "success": True,
             "stats": {
                 "total": total,
-                "subjects": subject_stats
+                "subjects": subject_stats,
+                "total_reports": sum(group["report_count"] for group in classes),
+                "total_classes": len(named),
+                "classes_with_reports": sum(1 for group in named if group["report_count"]),
+                "students_with_reports": sum(group["students_with_reports"] for group in classes),
+                "most_reported_classes": [
+                    {key: group[key] for key in ("class_id", "class_name", "report_count", "students_with_reports")}
+                    for group in classes if group["is_warning"]
+                ],
             },
+            "classes": classes,
             "data": raw_reports
         }
 
