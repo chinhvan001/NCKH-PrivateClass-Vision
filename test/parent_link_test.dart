@@ -75,6 +75,25 @@ void main() {
       expect(kids.firstWhere((k) => k.id == 's4').classDisplay, 'Chưa xếp lớp');
     });
 
+    test('lớp của con theo students.class_id khi con chưa có ghế trong seat_map', () async {
+      final db = await seedDb();
+      await db.collection('students').doc('s5').set({'full_name': 'Con Mới', 'parent_id': 'p1', 'class_id': 'c2'});
+      final kids = await ParentService(db: db).watchChildren(uid: 'p1').first;
+      expect(kids.firstWhere((k) => k.id == 's5').classDisplay, '10B2 · Năm học 2026-2027');
+    });
+
+    test('class_id quyết định lớp: ghế cũ ở lớp khác không tính, class_id rỗng là chưa xếp lớp', () async {
+      final db = await seedDb();
+      final service = ParentService(db: db);
+      // s1 ngồi trong seat_map của c1 và c2 (dữ liệu cũ); có class_id thì chỉ lớp đó
+      await db.collection('students').doc('s1').update({'class_id': 'c2'});
+      var kids = await service.watchChildren(uid: 'p1').first;
+      expect(kids.single.classes.map((c) => c.name), ['10B2']);
+      await db.collection('students').doc('s1').update({'class_id': ''});
+      kids = await service.watchChildren(uid: 'p1').first;
+      expect(kids.single.classDisplay, 'Chưa xếp lớp');
+    });
+
     test('đọc được is_active của phụ huynh', () async {
       final db = await seedDb();
       await db.collection('parents').doc('p_locked').set({'name': 'Bị khoá', 'is_active': false});

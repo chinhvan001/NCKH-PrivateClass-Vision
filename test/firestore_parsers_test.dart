@@ -17,4 +17,12 @@ void main() {
     expect(FirestoreParsers.sessionHeld({'status': 'scheduled', 'present_student': 0}), isTrue);
     expect(FirestoreParsers.sessionHeld({'status': 'running', 'started_at': Timestamp.now()}), isTrue);
   });
+
+  test('trạng thái tiết theo web: completed đã kết thúc, running/paused đang diễn ra, còn lại theo giờ', () {
+    expect(FirestoreParsers.webEnded({'status': 'completed'}), isTrue);
+    expect(FirestoreParsers.webEnded({'status': 'running'}), isFalse);
+    expect(FirestoreParsers.webEnded({'status': 'paused'}), isFalse);
+    expect(FirestoreParsers.webEnded({'status': 'scheduled'}), isNull);
+    expect(FirestoreParsers.webEnded({}), isNull);
+  });
 }

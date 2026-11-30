@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -45,6 +46,9 @@ class ClassDetailController extends ChangeNotifier {
   String get searchStudentQuery => _searchStudentQuery;
 
   int get totalEnrolled => _students.length;
+
+  /// Sĩ số: số ghế có học sinh (hoặc class_size) hay số học sinh có class_id của lớp, lấy số lớn hơn.
+  int get _classSize => math.max(_classDetail?.students ?? 0, _students.length);
   int get activeStudentsCount => _students.where((s) => s.isStudying).length;
   int get seatedStudentsCount => _students
       .where(
@@ -210,13 +214,28 @@ class ClassDetailController extends ChangeNotifier {
         }
       }
 
-      final List<String> studentIds = studentSlots.keys.toList();
-      if (studentIds.isEmpty) {
-        _students = [];
-        return;
+      // Học sinh của lớp: students.class_id (web gán lớp, kể cả chưa xếp chỗ)
+      // cộng học sinh cũ chưa có class_id đang ngồi trong seat_map.
+      final List<StudentModel> fetchedStudents = [];
+      StudentModel build(DocumentSnapshot doc) {
+        final slot = studentSlots[doc.id];
+        final active = (doc.data() as Map<String, dynamic>?)?['is_active'];
+        return StudentModel.fromFirestore(
+          doc,
+          row: slot?.row,
+          column: slot?.column,
+          isStudying: active != false && active != 'paused', // web: 'paused' là Tạm nghỉ
+        );
       }
 
-      final List<StudentModel> fetchedStudents = [];
+      final classStudents = await _firestore
+          .collection(FirestoreConstants.students)
+          .where('class_id', isEqualTo: classModel.id)
+          .get();
+      fetchedStudents.addAll(classStudents.docs.map(build));
+      final listed = {for (final doc in classStudents.docs) doc.id};
+      final List<String> studentIds =
+          studentSlots.keys.where((id) => !listed.contains(id)).toList();
 
       for (var i = 0; i < studentIds.length; i += 30) {
         final chunk = studentIds.sublist(
@@ -229,17 +248,11 @@ class ClassDetailController extends ChangeNotifier {
             .where(FieldPath.documentId, whereIn: chunk)
             .get();
 
-        for (var doc in studentsSnap.docs) {
-          final slot = studentSlots[doc.id];
-          fetchedStudents.add(
-            StudentModel.fromFirestore(
-              doc,
-              row: slot?.row,
-              column: slot?.column,
-              isStudying: true,
-            ),
-          );
-        }
+        // Ghế cũ của học sinh lớp khác (students.class_id quyết định lớp): bỏ qua
+        fetchedStudents.addAll(studentsSnap.docs
+            .where((doc) =>
+                FirestoreParsers.cleanId(doc.data()['class_id']) == null)
+            .map(build));
       }
 
       fetchedStudents.sort((a, b) => a.name.compareTo(b.name));
@@ -247,7 +260,7 @@ class ClassDetailController extends ChangeNotifier {
       if (_sessions.isNotEmpty) {
         _sessions = _sessions
             .map((s) => s.copyWith(
-                size: _classDetail?.students ?? _students.length))
+                size: _classSize))
             .toList();
       }
       notifyListeners();
@@ -274,7 +287,7 @@ class ClassDetailController extends ChangeNotifier {
                 SessionModel.fromFirestore(
                   doc,
                   className: _classDetail?.name ?? 'Lớp học',
-                  classSize: _classDetail?.students ?? _students.length,
+                  classSize: _classSize,
                 ),
               );
             }

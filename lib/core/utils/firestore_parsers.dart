@@ -116,6 +116,19 @@ class FirestoreParsers {
   /// Trạng thái tiết đã kết thúc (web ghi `completed`; dữ liệu cũ dùng tên khác).
   static const endedStatuses = ['completed', 'ended', 'finished', 'done', 'closed'];
 
+  /// Trạng thái tiết web đang giám sát (camera AI đang chạy hoặc tạm dừng).
+  static const liveStatuses = ['running', 'paused'];
+
+  /// Trạng thái thật của tiết trên web: true đã kết thúc (kể cả kết thúc sớm),
+  /// false đang giám sát (kể cả bắt đầu sớm hay quá giờ), null chưa bắt đầu:
+  /// khi đó mới theo giờ trên thời khóa biểu.
+  static bool? webEnded(Map<String, dynamic> data) {
+    final status = (data['status'] ?? '').toString().toLowerCase();
+    if (endedStatuses.contains(status)) return true;
+    if (liveStatuses.contains(status)) return false;
+    return null;
+  }
+
   /// Tiết đã thực sự diễn ra: đã kết thúc trên web, đã bắt đầu giám sát
   /// (`started_at`), giáo viên đã điểm danh trên app (`present_student`) hoặc
   /// job báo cáo đã chạy (`reports_at`). Tiết qua giờ mà vẫn `scheduled` là

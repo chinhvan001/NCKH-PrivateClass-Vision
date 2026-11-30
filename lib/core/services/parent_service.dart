@@ -62,7 +62,11 @@ class ParentService {
             sData['name'] ??
             'Học sinh')
         .toString();
-    final classList = await _fetchClassesForStudent(doc.id);
+    final classList = await _fetchClassesForStudent(
+      doc.id,
+      hasClassField: sData.containsKey('class_id'),
+      classId: FirestoreParsers.cleanId(sData['class_id']),
+    );
 
     return LinkedChild(
       id: doc.id,
@@ -76,20 +80,35 @@ class ParentService {
     );
   }
 
-  Future<List<ChildClass>> _fetchClassesForStudent(String studentId) async {
+  /// Lớp của con là students.class_id (rỗng: chưa xếp lớp), chỉ đọc lớp đó;
+  /// seat_map chỉ là chỗ ngồi. Học sinh cũ chưa có field class_id thì tìm lớp
+  /// có con trong seat_map.
+  Future<List<ChildClass>> _fetchClassesForStudent(
+    String studentId, {
+    bool hasClassField = false,
+    String? classId,
+  }) async {
     final List<ChildClass> result = [];
 
     try {
-      final classSnap = await _db.collection('classes').get();
+      final List<DocumentSnapshot<Map<String, dynamic>>> classDocs;
+      if (classId != null) {
+        final doc = await _db.collection('classes').doc(classId).get();
+        classDocs = doc.exists ? [doc] : [];
+      } else if (hasClassField) {
+        classDocs = [];
+      } else {
+        classDocs = (await _db.collection('classes').get()).docs;
+      }
 
-      for (final classDoc in classSnap.docs) {
-        final cData = classDoc.data();
+      for (final classDoc in classDocs) {
+        final cData = classDoc.data() ?? {};
         final rawSeatmap = cData['seat_map'] ?? cData['seatmap'];
         final Map<String, dynamic>? seatmap =
             rawSeatmap != null ? Map<String, dynamic>.from(rawSeatmap as Map) : null;
 
-        bool isEnrolled = false;
-        if (seatmap != null) {
+        bool isEnrolled = classId != null;
+        if (!isEnrolled && seatmap != null) {
           for (final seat in seatmap.values) {
             if (seat is Map && seat['student_id']?.toString() == studentId) {
               isEnrolled = true;
@@ -588,9 +607,8 @@ class ParentService {
             attentionScore: seat?['attention_score'] is num
                 ? (seat!['attention_score'] as num).toDouble()
                 : null,
-            statusEnded: FirestoreParsers.endedStatuses.contains(
-              (data['status'] ?? '').toString().toLowerCase(),
-            ),
+            statusEnded: FirestoreParsers.webEnded(data) == true,
+            statusLive: FirestoreParsers.webEnded(data) == false,
           ),
         );
       }
@@ -683,11 +701,10 @@ class ParentService {
     DateTime now,
   ) {
     if (!FirestoreParsers.sessionHeld(data)) return false;
+    // Trạng thái trên web trước giờ trên thời khóa biểu: kết thúc sớm thì tính ngay
+    final webEnded = FirestoreParsers.webEnded(data);
+    if (webEnded != null) return webEnded;
     if (end != null) return !end.isAfter(now);
-    final status = (data['status'] ?? '').toString().toLowerCase();
-    if (FirestoreParsers.endedStatuses.contains(status)) {
-      return true;
-    }
     if (start != null) {
       final today = DateTime(now.year, now.month, now.day);
       return start.isBefore(today);

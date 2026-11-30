@@ -203,6 +203,9 @@ class StudentSession {
   final double? attentionScore;
   final bool statusEnded;
 
+  /// Web đang giám sát tiết (running/paused), kể cả khi bắt đầu sớm.
+  final bool statusLive;
+
   const StudentSession({
     required this.id,
     required this.classId,
@@ -217,9 +220,14 @@ class StudentSession {
     this.teacherName = '',
     this.attentionScore,
     this.statusEnded = false,
+    this.statusLive = false,
   });
 
+  /// Theo trạng thái thật trên web trước (kết thúc sớm là đã kết thúc ngay),
+  /// chưa bắt đầu thì theo giờ trên thời khóa biểu.
   SessionState stateAt(DateTime now) {
+    if (statusEnded) return SessionState.ended;
+    if (statusLive) return SessionState.ongoing;
     final end = endTime;
     if (end != null) {
       if (!end.isAfter(now)) return SessionState.ended;

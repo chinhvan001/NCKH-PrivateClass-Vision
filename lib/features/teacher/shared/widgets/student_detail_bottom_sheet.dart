@@ -394,7 +394,10 @@ class _StudentDetailBottomSheetState extends State<StudentDetailBottomSheet> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               const Text('Tỷ lệ chuyên cần', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.navy)),
-              Text('${stats.attendanceRate}%', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: stats.attendanceRate >= 80 ? const Color(0xFF137A41) : const Color(0xFFDC2626))),
+              // Chưa học tiết nào: chưa có tỷ lệ (không phải 100%)
+              stats.totalSessions == 0
+                  ? const Text('Chưa có dữ liệu', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.muted))
+                  : Text('${stats.attendanceRate}%', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: stats.attendanceRate >= 80 ? const Color(0xFF137A41) : const Color(0xFFDC2626))),
             ],
           ),
         ],
@@ -404,9 +407,11 @@ class _StudentDetailBottomSheetState extends State<StudentDetailBottomSheet> {
 
   Widget _buildAttentionSection() {
     final score = _profile!.stats.avgAttentionScore;
+    final hasScore = _profile!.stats.scoredSessions > 0; // chưa có tiết có điểm: không hiện 0%
     Color color;
     String ratingStr;
-    if (score >= 80) { color = AppColors.brand; ratingStr = 'Tốt'; }
+    if (!hasScore) { color = AppColors.muted; ratingStr = 'Chưa có dữ liệu'; }
+    else if (score >= 80) { color = AppColors.brand; ratingStr = 'Tốt'; }
     else if (score >= 65) { color = const Color(0xFF2563EB); ratingStr = 'Khá'; }
     else if (score >= 50) { color = const Color(0xFFD9822B); ratingStr = 'Trung bình'; }
     else { color = const Color(0xFFDC2626); ratingStr = 'Cần cải thiện'; }
@@ -419,13 +424,13 @@ class _StudentDetailBottomSheetState extends State<StudentDetailBottomSheet> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text('Đánh giá tích lũy ($ratingStr)', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.navy)),
-              Text('$score%', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: color)),
+              Text(hasScore ? '$score%' : '--', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: color)),
             ],
           ),
           const SizedBox(height: 8),
           ClipRRect(
             borderRadius: BorderRadius.circular(10),
-            child: LinearProgressIndicator(value: (score / 100).clamp(0.0, 1.0), minHeight: 10, backgroundColor: AppColors.appBg, valueColor: AlwaysStoppedAnimation<Color>(color)),
+            child: LinearProgressIndicator(value: hasScore ? (score / 100).clamp(0.0, 1.0) : 0.0, minHeight: 10, backgroundColor: AppColors.appBg, valueColor: AlwaysStoppedAnimation<Color>(color)),
           ),
         ],
       ),

@@ -4,6 +4,7 @@ import '../../../../../core/constants/app_colors.dart';
 import '../../../../core/models/session_student_model.dart';
 import '../controllers/session_detail_controller.dart';
 import 'student_list_screen.dart';
+import '../widgets/live_monitor_card.dart';
 
 
 
@@ -104,6 +105,16 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
     _controller.dispose();
     super.dispose();
   }
+
+  /// Trạng thái theo document tiết (web kết thúc sớm thì đổi ngay), chưa tải xong thì theo màn trước.
+  String get _status => _controller.session?.status ?? widget.status;
+
+  /// Ghế -> tên học sinh theo map ghế của tiết, cho bản trực tiếp (chỉ có seat_id).
+  Map<String, String> get _seatNames => {
+        for (final s in _controller.sessionStudents)
+          if (s.seatId.isNotEmpty)
+            s.seatId: _controller.getStudentInfo(s.studentId)?.name ?? 'Ghế ${s.seatId}',
+      };
 
   int get rows => _controller.classroomRows;
   int get cols => _controller.classroomColumns;
@@ -230,6 +241,10 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
                         absent,
                         distracted,
                       ),
+                      if (_status == 'Đang diễn ra') ...[
+                        const SizedBox(height: 16),
+                        LiveMonitorCard(sessionId: widget.sessionId, seatNames: _seatNames),
+                      ],
                       const SizedBox(height: 16),
                       _buildBulkAttendanceButtons(),
                       const SizedBox(height: 16),
@@ -316,7 +331,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
     int absent,
     int distracted,
   ) {
-    bool isFuture = widget.status == 'Sắp diễn ra';
+    bool isFuture = _status == 'Sắp diễn ra';
 
     return Card(
       elevation: 0,
@@ -368,7 +383,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
                               color: AppColors.navy,
                             ),
                           ),
-                          if (widget.status == 'Đang diễn ra') ...[
+                          if (_status == 'Đang diễn ra') ...[
                             const SizedBox(width: 8),
                             Container(
                               padding: const EdgeInsets.symmetric(
@@ -845,7 +860,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
             MaterialPageRoute(
               builder: (context) => StudentListScreen(
                 seats: seats,
-                status: widget.status,
+                status: _status,
                 classId: widget.classId,
                 onStudentUpdated: (studentId, isPresent, isAttention, note) {
                   _controller.updateStudentSessionData(
@@ -1175,7 +1190,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
                     const SizedBox(height: 24),
 
                     if (student.attention != null &&
-                        widget.status != 'Sắp diễn ra') ...[
+                        _status != 'Sắp diễn ra') ...[
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
@@ -1214,7 +1229,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
                         ),
                       ),
                       const SizedBox(height: 24),
-                    ] else if (widget.status != 'Sắp diễn ra') ...[
+                    ] else if (_status != 'Sắp diễn ra') ...[
                       Container(
                         width: double.infinity,
                         padding: const EdgeInsets.symmetric(

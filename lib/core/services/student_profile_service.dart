@@ -12,6 +12,8 @@ class StudentAttendanceStats {
   final int absentSessions;
   final double attendanceRate;
   final double avgAttentionScore;
+  /// Số tiết có điểm tập trung: 0 thì chưa có dữ liệu (không phải 0%).
+  final int scoredSessions;
   final bool isFrequentlyAbsent;
   final String warningMessage;
 
@@ -21,6 +23,7 @@ class StudentAttendanceStats {
     required this.absentSessions,
     required this.attendanceRate,
     required this.avgAttentionScore,
+    this.scoredSessions = 0,
     required this.isFrequentlyAbsent,
     required this.warningMessage,
   });
@@ -277,6 +280,7 @@ class StudentProfileService {
         absentSessions: absent,
         attendanceRate: double.parse(attendanceRate.toStringAsFixed(1)),
         avgAttentionScore: avgAttention,
+        scoredSessions: attentionCount,
         isFrequentlyAbsent: isFrequentlyAbsent,
         warningMessage: warningMessage,
       );

@@ -89,6 +89,9 @@ class ScheduleItem {
   final DateTime endTime;
   final String teacherId;
 
+  /// Trạng thái thật trên web (FirestoreParsers.webEnded), null: theo giờ.
+  final bool? webEnded;
+
   /// Số học sinh trong phiên (đếm từ `monitored_students`).
   final int studentCount;
 
@@ -104,6 +107,7 @@ class ScheduleItem {
     this.subject = '',
     this.period = 0,
     this.studentCount = 0,
+    this.webEnded,
   });
 
   /// Tương thích code cũ còn dùng `classroomId` (nay là camera của phòng).
@@ -138,6 +142,7 @@ class ScheduleItem {
       startTime: start,
       endTime: end,
       teacherId: (data['teacher_id'] ?? '').toString(),
+      webEnded: FirestoreParsers.webEnded(data),
       studentCount: _countStudents(
         data['monitored_students'] ?? data['monitored_student'],
       ),
@@ -156,6 +161,7 @@ class ScheduleItem {
   }
 
   String get status {
+    if (webEnded != null) return webEnded! ? 'Đã kết thúc' : 'Đang diễn ra';
     final now = DateTime.now();
     if (now.isAfter(endTime)) return 'Đã kết thúc';
     if (now.isBefore(startTime)) return 'Sắp diễn ra';
@@ -294,7 +300,10 @@ class SessionModel {
     final effectiveEnd =
         endAt ?? startAt?.add(const Duration(minutes: 45)); // thiếu end_time
     String status;
-    if (startAt != null && effectiveEnd != null) {
+    final webEnded = FirestoreParsers.webEnded(data);
+    if (webEnded != null) {
+      status = webEnded ? 'Đã kết thúc' : 'Đang diễn ra';
+    } else if (startAt != null && effectiveEnd != null) {
       if (now.isBefore(startAt)) {
         status = 'Sắp diễn ra';
       } else if (now.isAfter(effectiveEnd)) {
