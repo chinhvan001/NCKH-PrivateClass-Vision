@@ -11,6 +11,7 @@ from repositories.session_repository import (
     PERIOD_TIMES,
     SessionRepository,
     _parse_time_minutes,
+    lesson_timestamps,
     local_strings,
     period_times,
 )
@@ -155,11 +156,9 @@ class SessionService:
                     "class_id": class_id,
                     "teacher_id": teacher_id,
                     "subject": subject,
-                    "session_date": session_date,
+                    **lesson_timestamps(session_date, times[0], times[1]),  # Timestamp giờ Việt Nam
                     "session_type": shift,
                     "period": period,
-                    "start_time": times[0],
-                    "end_time": times[1],
                     "room": room,
                     "class_attention_score": 0.0,
                     "note": str(data.get("note") or ""),
@@ -219,7 +218,9 @@ class SessionService:
             if not update_data["teacher_id"] or not SessionRepository.get_teacher_exists(update_data["teacher_id"]):
                 return {"success": False, "message": "Không tìm thấy giáo viên."}, 404
 
-        merged = {**existing_data, **update_data}
+        # Ngày giờ đang lưu là Timestamp: đổi sang chuỗi giờ Việt Nam trước khi ghép giờ mới (không thì chỉ sửa giờ kết
+        # thúc làm giờ bắt đầu thành giờ UTC)
+        merged = {**existing_data, **local_strings(existing_data), **update_data}
         slot_changed = any(key in update_data for key in ("period", "session_type", "start_time", "end_time"))
         if slot_changed:
             times_given = "start_time" in update_data or "end_time" in update_data
@@ -248,6 +249,13 @@ class SessionService:
             )
             if conflict_msg:
                 return {"success": False, "message": conflict_msg}, 409
+
+        if any(key in update_data for key in ("session_date", "start_time", "end_time")):
+            # Timestamp giờ Việt Nam; đổi ngày thì giờ bắt đầu, kết thúc chuyển theo ngày mới
+            stamps = lesson_timestamps(merged.get("session_date"), merged.get("start_time"), merged.get("end_time"))
+            if stamps is None:
+                return {"success": False, "message": "Ngày học không hợp lệ (YYYY-MM-DD)."}, 400
+            update_data.update({key: value for key, value in stamps.items() if value is not None})
 
         SessionRepository.update_session(session_id, update_data)
         return {"success": True, "message": "Cập nhật buổi học thành công."}, 200
@@ -286,6 +294,8 @@ class SessionService:
             edge_store.assign_session(update_data["camera_id"], session_id, session.get("class_id"), size, regions)
         elif not starting:
             monitoring_service.publish_status(session, session_id, new_status)
+        if new_status == "completed":
+            report_service.build_soon(session_id)  # job 10 phút/lần vẫn làm nếu server tắt giữa chừng
         return {"success": True, "data": {"id": updated_doc.id, **json_value(updated_doc.to_dict())}, "status": 200}
 
     @staticmethod

@@ -82,11 +82,23 @@ def seats_ref(session_id):
     return db.collection(SEATS).document(session_id)
 
 
+def clean_seat(entry):
+    """Ghế của map tiết. Ghế trống chỉ giữ vị trí, student_id None (không có mặt, điểm, ghi chú): dữ liệu web cũ lưu
+    chuỗi "null" kèm điểm 0 và vắng mặt."""
+    entry = dict(entry) if isinstance(entry, dict) else {}
+    if entry.get("student_id") in EMPTY_STUDENT_IDS:
+        return {"student_id": None, "row": entry.get("row"), "column": entry.get("column")}
+    return entry
+
+
 def seat_document(seats, student_ids):
-    """Document session_seats: map ghế, và student_ids để Rules chỉ cho giáo viên của tiết ghi bản của học sinh trong
-    tiết. student_ids chỉ lấy từ dữ liệu backend ghi (trusted_student_ids), không từ map ghế: giáo viên sửa được map
-    ghế, Rules không cho sửa student_ids."""
-    return {"monitored_students": seats, "student_ids": sorted(set(student_ids))}
+    """Document session_seats: map ghế (ghế trống theo clean_seat), và student_ids để Rules chỉ cho giáo viên của tiết
+    ghi bản của học sinh trong tiết. student_ids chỉ lấy từ dữ liệu backend ghi (trusted_student_ids), không từ map
+    ghế: giáo viên sửa được map ghế, Rules không cho sửa student_ids."""
+    return {
+        "monitored_students": {seat: clean_seat(entry) for seat, entry in (seats or {}).items()},
+        "student_ids": sorted(set(student_ids)),
+    }
 
 
 def trusted_student_ids(session_id, session):
@@ -224,17 +236,30 @@ def publish_status(session, session_id, status):
     edge_store.set_session_status(session.get("camera_id"), session_id, status)
 
 
+def timetable_end(session):
+    """Giờ kết thúc theo thời khóa biểu: end_time là Timestamp (web ghi từ 27/11) hoặc "HH:MM" của ngày
+    session_date (chuỗi "YYYY-MM-DD" hoặc Timestamp, giờ Việt Nam). None khi thiếu hoặc không đọc được."""
+    end, day = session.get("end_time"), session.get("session_date")
+    if isinstance(end, datetime):
+        return end
+    if isinstance(day, datetime):
+        day = day.astimezone(SCHOOL_TZ).strftime("%Y-%m-%d")
+    try:
+        return datetime.fromisoformat(f"{day}T{end}").replace(tzinfo=SCHOOL_TZ)
+    except (TypeError, ValueError):
+        return None
+
+
 def close_forgotten_sessions():
-    """Kết thúc các tiết còn running/paused quá FORGOTTEN_AFTER_SEC sau end_time của ngày session_date: camera AI
-    tắt camera và chốt kết quả như khi bấm Kết thúc. Tiết thiếu session_date/end_time dạng chuỗi thì bỏ qua.
+    """Kết thúc các tiết còn running/paused quá FORGOTTEN_AFTER_SEC sau giờ kết thúc theo thời khóa biểu: camera AI
+    tắt camera và chốt kết quả như khi bấm Kết thúc. Tiết không có giờ kết thúc thì bỏ qua.
     Trả danh sách ID tiết đã kết thúc."""
     closed = []
     for status in LIVE_STATUSES:
         for doc in db.collection("sessions").where("status", "==", status).stream():
             session = doc.to_dict() or {}
-            try:
-                end = datetime.fromisoformat(f"{session['session_date']}T{session['end_time']}").replace(tzinfo=SCHOOL_TZ)
-            except (KeyError, TypeError, ValueError):
+            end = timetable_end(session)
+            if end is None:
                 continue
             if (utc_now() - end).total_seconds() > FORGOTTEN_AFTER_SEC:
                 db.collection("sessions").document(doc.id).update(
@@ -270,8 +295,8 @@ def freeze_roster(session_id, class_data, session=None):
 
 
 def roster_map(class_data):
-    """Map monitored_students của app giáo viên/phụ huynh (ghế -> học sinh, có mặt, điểm, ghi chú) từ seat_map của
-    lớp: mọi ghế của sơ đồ, ghế trống có student_id None."""
+    """Map monitored_students của app giáo viên (ghế -> học sinh, có mặt, điểm, ghi chú) từ seat_map của lớp: mọi ghế
+    của sơ đồ; ghế trống chỉ có vị trí, student_id None."""
     seat_map = class_data.get("seat_map") or {}
     students = seat_assignments(class_data)
     size = grid_size(class_data)
@@ -279,16 +304,15 @@ def roster_map(class_data):
     seats.update({seat: (seat_map[seat].get("row"), seat_map[seat].get("column")) for seat in students})
     roster = {}
     for seat, (row, column) in seats.items():
-        present = seat in students
-        roster[seat] = {
+        roster[seat] = clean_seat({
             "student_id": students.get(seat),
             "row": row,
             "column": column,
-            "is_present": present,
-            "is_attention": present,
+            "is_present": True,
+            "is_attention": True,
             "attention_score": None,
             "note": "",
-        }
+        })
     return roster
 
 
@@ -311,10 +335,12 @@ def live_view(session_id):
     session_doc = db.collection("sessions").document(session_id).get()
     if not session_doc.exists:
         return None
+    from repositories.session_repository import local_strings  # session_repository import module này
+
     session = session_doc.to_dict() or {}
     result = edge_store.result(session_id)
     return {
-        "session": {"id": session_id, **json_value(session)},
+        "session": {"id": session_id, **json_value(session), **local_strings(session)},
         "edge": edge_status(session_camera(session)),
         "result": json_value(result) if result else None,
         "alerts": recent_alerts(session_id),
@@ -386,6 +412,7 @@ def delete_session(session_id):
     writes.append((db.collection("session_rosters").document(session_id), None))
     writes.append((db.collection("session_results").document(session_id), None))
     writes.append((seats_ref(session_id), None))
+    writes.append((db.collection("session_live").document(session_id), None))  # bản trực tiếp cho app giáo viên
     commit_writes(writes)
     edge_store.delete_session(session_id)
     session_ref.delete()  # xóa sau cùng: lỗi giữa chừng thì tiết vẫn còn để xóa lại

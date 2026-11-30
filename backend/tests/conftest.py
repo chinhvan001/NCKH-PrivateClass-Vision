@@ -129,6 +129,14 @@ class EdgeFiles:
 
 
 @pytest.fixture(autouse=True)
+def no_report_threads(monkeypatch):
+    """Kết thúc tiết tạo báo cáo trên thread nền: tắt trong test (test gọi build_when_final trực tiếp)."""
+    from services import report_service
+
+    monkeypatch.setattr(report_service, "build_soon", lambda session_id: None)
+
+
+@pytest.fixture(autouse=True)
 def edge_files(tmp_path, monkeypatch):
     from services import edge_store
 

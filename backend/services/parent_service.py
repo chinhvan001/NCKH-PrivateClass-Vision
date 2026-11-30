@@ -1,5 +1,5 @@
 from repositories.parent_repository import ParentRepository, clean_email, clean_text
-from routes.test_helpers import set_login_disabled
+from routes.test_helpers import birthday_text, set_login_disabled
 from utils.cache import app_cache
 
 EDITABLE_FIELDS = ('name', 'birthday', 'phone_number')
@@ -20,6 +20,8 @@ class ParentService:
     def _fields(data):
         """Field form được ghi (không nhận field lạ); status trên form -> is_active."""
         fields = {key: clean_text(data[key]) for key in EDITABLE_FIELDS if key in data}
+        if 'birthday' in fields:  # "YYYY-MM-DD"; không hợp lệ thì None, create/update báo lỗi
+            fields['birthday'] = birthday_text(data['birthday'])
         if 'status' in data:
             fields['is_active'] = data['status'] == "Hoạt động"
             fields['status'] = ParentService._parse_status(fields['is_active'])
@@ -84,6 +86,8 @@ class ParentService:
         fields = ParentService._fields(data)
         if not fields.get('name'):
             return {"success": False, "error": "Họ và tên phụ huynh không được để trống", "status": 400}
+        if fields.get('birthday', '') is None:
+            return {"success": False, "error": "Ngày sinh không hợp lệ (ngày/tháng/năm).", "status": 400}
         email = clean_email(data.get('email'))
         if not email:
             return {"success": False, "error": "Email phụ huynh không được để trống", "status": 400}
@@ -118,6 +122,8 @@ class ParentService:
             # email là tài khoản đăng nhập app (parents/{uid}): đổi email phải tạo phụ huynh mới
             return {"success": False, "error": "Không sửa được email: email là tài khoản đăng nhập app của phụ huynh", "status": 400}
         fields = ParentService._fields(data)
+        if fields.get('birthday', '') is None:
+            return {"success": False, "error": "Ngày sinh không hợp lệ (ngày/tháng/năm).", "status": 400}
         if 'name' in fields and not fields['name']:
             return {"success": False, "error": "Họ và tên phụ huynh không được để trống", "status": 400}
         if not ParentRepository.update_parent(parent_id, fields):

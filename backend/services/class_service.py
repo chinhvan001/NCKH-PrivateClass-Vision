@@ -1,7 +1,7 @@
 import time
 from datetime import datetime, timezone
 from threading import Lock
-from routes.test_helpers import json_value, server_timestamp
+from routes.test_helpers import db, json_value, server_timestamp
 from repositories.class_repository import ClassRepository
 from services.monitoring_service import MAX_GRID_SIDE
 from utils.cache import app_cache
@@ -110,8 +110,8 @@ class ClassService:
     @staticmethod
     def format_student_data(student_id, student, member):
         birthday = student.get("birthday")
-        if birthday and not isinstance(birthday, str):
-            birthday = str(birthday)
+        if birthday and not isinstance(birthday, str):  # Timestamp: ISO để trình duyệt đọc theo giờ máy
+            birthday = birthday.isoformat() if hasattr(birthday, "isoformat") else str(birthday)
 
         return {
             "student_id": student_id,
@@ -365,14 +365,21 @@ class ClassService:
         result = []
         student_ids_added = set()
 
+        # Học sinh của lớp: students.class_id, rồi class_members cũ, rồi học sinh đang ngồi trong seat_map
+        for student_id, student in ClassRepository.get_class_students(class_id):
+            result.append(cls.format_student_data(student_id, student, {"status": "active"}))
+            student_ids_added.add(student_id)
+
         members = ClassRepository.get_class_members(class_id)
         for member in members:
             if member.get("status") != "active":
                 continue
             student_id = member.get("student_id")
+            if student_id in student_ids_added:
+                continue
             if student_id and str(student_id).strip() not in ["", "None", "null", "undefined"]:
                 student = ClassRepository.get_student_by_id(student_id)
-                if student:
+                if student and not student.get("class_id"):  # dữ liệu cũ: học sinh chưa có class_id
                     result.append(cls.format_student_data(student_id, student, member))
                     student_ids_added.add(student_id)
 
@@ -382,7 +389,7 @@ class ClassService:
             if student_id and str(student_id).strip() not in ["", "None", "null", "undefined"]:
                 if student_id not in student_ids_added:
                     student = ClassRepository.get_student_by_id(student_id)
-                    if student:
+                    if student and not student.get("class_id"):  # ghế cũ của học sinh lớp khác: bỏ qua
                         mock_member = {"status": "active"}
                         result.append(cls.format_student_data(student_id, student, mock_member))
                         student_ids_added.add(student_id)
@@ -423,6 +430,19 @@ class ClassService:
 
         now = datetime.now(timezone.utc)
         if student_id:
+            # Lớp của học sinh là students.class_id; seat_map chỉ là chỗ ngồi trong lớp đó
+            student_doc = db.collection("students").document(student_id).get()
+            if not student_doc.exists:
+                return {"success": False, "message": "Không tìm thấy học sinh."}, 404
+            member_of = (student_doc.to_dict() or {}).get("class_id")
+            if member_of and member_of != class_id:
+                return {
+                    "success": False,
+                    "message": "Học sinh thuộc lớp khác: đổi lớp ở trang Học sinh trước khi xếp chỗ.",
+                }, 409
+            if not member_of:  # học sinh chưa có lớp: xếp chỗ là cho vào lớp này
+                db.collection("students").document(student_id).update({"class_id": class_id})
+                ClassRepository.invalidate_student_cache(student_id)
             for sid, s_info in seat_map.items():
                 if s_info.get("student_id") == student_id and sid != seat_id:
                     s_info["student_id"] = None

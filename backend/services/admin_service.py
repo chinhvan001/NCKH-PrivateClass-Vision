@@ -17,7 +17,7 @@ FIREBASE_SIGN_IN_URL = (
     "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword"
 )
 
-from routes.test_helpers import set_login_disabled
+from routes.test_helpers import birthday_text, set_login_disabled
 
 
 def new_teacher(name, email, phone_number, subject, is_active=True):
@@ -114,7 +114,7 @@ class AdminService:
         try:
             name = str(data.get("name", "")).strip()
             email = str(data.get("email", "")).strip().lower()
-            birthday = str(data.get("birthday", "")).strip()
+            birthday = birthday_text(data.get("birthday"))  # "YYYY-MM-DD"
             phone_number = str(data.get("phone_number", "")).strip()
             subject = str(data.get("subject", "")).strip()
             is_active = data.get("is_active", True)
@@ -138,6 +138,9 @@ class AdminService:
                     "success": False,
                     "message": "Bộ môn không được để trống."
                 }, 400
+
+            if birthday is None:
+                return {"success": False, "message": "Ngày sinh không hợp lệ (ngày/tháng/năm)."}, 400
 
             if not isinstance(is_active, bool):
                 return {
@@ -284,7 +287,9 @@ class AdminService:
                 update_data["phone_number"] = phone_number
 
             if "birthday" in data:
-                update_data["birthday"] = str(data.get("birthday") or "").strip()
+                update_data["birthday"] = birthday_text(data.get("birthday"))  # "YYYY-MM-DD"
+                if update_data["birthday"] is None:
+                    return {"success": False, "message": "Ngày sinh không hợp lệ (ngày/tháng/năm)."}, 400
 
             if "subject" in data:
                 subject = str(data.get("subject", "")).strip()

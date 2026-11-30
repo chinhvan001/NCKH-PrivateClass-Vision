@@ -229,15 +229,8 @@ def test_seatmap_and_monitored_students_initialization(client, db, admin):
     assert s01["is_present"] is True  # job báo cáo điền theo camera AI hoặc điểm danh của giáo viên
     assert s01["note"] == ""
 
-    # Kiểm tra chi tiết ghế trống S03 (student_id None như seat_map của lớp)
-    s03 = mon["S03"]
-    assert s03["student_id"] is None
-    assert s03["row"] == 1
-    assert s03["column"] == 3
-    assert s03["attention_score"] is None
-    assert s03["is_attention"] is False
-    assert s03["is_present"] is False
-    assert s03["note"] == ""
+    # Ghế trống S03: chỉ vị trí, student_id None (không có mặt, điểm, ghi chú)
+    assert mon["S03"] == {"student_id": None, "row": 1, "column": 3}
 
 
 def test_session_end_preserves_teacher_data_and_calculates_scores(client, db, admin, monkeypatch, edge_files):
@@ -311,10 +304,8 @@ def test_session_end_preserves_teacher_data_and_calculates_scores(client, db, ad
     assert (record["is_present"], record["note"]) == (False, "Nghỉ học có phép") and "avg_concentration" not in record
     assert db.document(f"students/student_01/reports/{session_id}").get().to_dict()["note"] == "Em tích cực phát biểu"
 
-    # S04 (trống)
-    assert mon["S04"]["student_id"] is None
-    assert mon["S04"]["attention_score"] is None
-    assert mon["S04"]["is_attention"] is False
+    # S04 (trống): chỉ vị trí
+    assert mon["S04"]["student_id"] is None and set(mon["S04"]) == {"student_id", "row", "column"}
 
     # Điểm trung bình của lớp tính trên học sinh có mặt (S01: 88, S02: 42 => (88 + 42) / 2 = 65.0)
     assert final_data["class_attention_score"] == 65.0

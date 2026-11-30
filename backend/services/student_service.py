@@ -1,7 +1,10 @@
 import unicodedata
 
+from repositories.class_repository import ClassRepository
 from repositories.student_repository import StudentRepository
 from repositories.parent_repository import ParentRepository
+from services.class_service import ClassService
+from routes.test_helpers import birthday_text
 from utils.cache import app_cache
 
 STUDENTS_OVERVIEW_CACHE_KEY = "students:overview"
@@ -48,10 +51,15 @@ class StudentService:
         paused_count = sum(1 for s in raw_students if s.get('is_active') == 'paused' or s.get('is_active') == "Tạm nghỉ")
         dropped_count = sum(1 for s in raw_students if s.get('is_active') is False or s.get('is_active') == "Đã thôi học")
 
+        class_names = {item["id"]: item["name"] for item in classes}
         result_list = []
         for s in raw_students:
             student_id = s.get('id')
-            class_id, current_class = student_class_map.get(student_id, ('', 'Chưa phân lớp'))
+            if 'class_id' in s:  # lớp là students.class_id (rỗng: chưa phân lớp); seat_map chỉ là chỗ ngồi
+                class_id = s['class_id'] if s['class_id'] in class_names else ''
+                current_class = class_names.get(class_id, 'Chưa phân lớp')
+            else:  # dữ liệu cũ chưa có class_id: theo seat_map, class_members
+                class_id, current_class = student_class_map.get(student_id, ('', 'Chưa phân lớp'))
             
             status_str = StudentService._parse_status(s.get('is_active'))
             parent_id = s.get('parent_id', '') or ''
@@ -118,16 +126,28 @@ class StudentService:
     def create_student(data):
         if not data.get('full_name'):
             return {"success": False, "error": "Họ và tên không được để trống"}
+        if 'birthday' in data:  # ngày sinh lưu "YYYY-MM-DD"
+            data['birthday'] = birthday_text(data['birthday'])
+            if data['birthday'] is None:
+                return {"success": False, "error": "Ngày sinh không hợp lệ (ngày/tháng/năm)."}
         new_id = StudentRepository.create_student(data)
         app_cache.invalidate(STUDENTS_OVERVIEW_CACHE_KEY, "parents:overview", "dashboard:summary")
         return {"success": True, "id": new_id, "message": "Thêm học sinh thành công"}
 
     @staticmethod
     def update_student(student_id, data):
+        class_changed = 'class_id' in data
+        if 'birthday' in data:  # ngày sinh lưu "YYYY-MM-DD"
+            data['birthday'] = birthday_text(data['birthday'])
+            if data['birthday'] is None:
+                return {"success": False, "error": "Ngày sinh không hợp lệ (ngày/tháng/năm)."}
         success = StudentRepository.update_student(student_id, data)
         if not success:
             return {"success": False, "error": "Cập nhật thất bại hoặc không tìm thấy học sinh"}
         app_cache.invalidate(STUDENTS_OVERVIEW_CACHE_KEY, "parents:overview", "dashboard:summary")
+        if class_changed:  # trang lớp: danh sách học sinh, ghế (học sinh rời ghế ở lớp cũ)
+            ClassService._invalidate_classes_cache()
+            ClassRepository.invalidate_student_cache(student_id)
         return {"success": True, "message": "Cập nhật thành công"}
 
     @staticmethod

@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 
 from flask import jsonify, request
 from firebase_admin import auth, firestore
@@ -27,6 +27,25 @@ def account_uid(email, display_name=""):
     except Exception as error:  # Auth lỗi: vẫn lưu được, tài khoản chờ liên kết sau (jobs/link_accounts.py)
         print("Firebase Auth error:", type(error).__name__)
         return None
+
+
+SCHOOL_TZ = timezone(timedelta(hours=7))  # Việt Nam không đổi giờ theo mùa
+
+
+def birthday_text(value):
+    """Ngày sinh "YYYY-MM-DD" (ngày lịch, không giờ: Timestamp đọc theo UTC lệch một ngày). Nhận "YYYY-MM-DD",
+    "dd/mm/yyyy" hoặc Timestamp (ngày theo giờ Việt Nam). "" khi trống, None khi không hợp lệ."""
+    if isinstance(value, datetime):
+        return (value.astimezone(SCHOOL_TZ) if value.tzinfo else value).strftime("%Y-%m-%d")
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    for pattern in ("%Y-%m-%d", "%d/%m/%Y"):
+        try:
+            return datetime.strptime(text, pattern).strftime("%Y-%m-%d")
+        except ValueError:
+            pass
+    return None
 
 
 def set_login_disabled(uid, disabled, role):

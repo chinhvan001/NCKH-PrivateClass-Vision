@@ -1,5 +1,6 @@
 import os
 import re
+import time
 from urllib.parse import quote, urlsplit
 
 from flask import Blueprint, Response, jsonify, request
@@ -21,6 +22,12 @@ CAMERA_CONFIGS = "camera_configs"  # nơi lưu URL trước đây: chỉ còn đ
 # IPv4 hoặc tên máy: không cho chèn "user:pass@", cổng hay đường dẫn vào URL
 HOST = re.compile(r"[A-Za-z0-9.-]{1,253}")
 STREAM_TIMEOUT_MS = 10000  # như camera AI: OpenCV mặc định chờ ~90 s khi camera không trả lời
+# Xem camera trực tiếp (cùng điều kiện với ảnh chụp test): đủ để lắp, chỉnh góc và xem lớp, nhẹ cho CPU và mạng
+LIVE_FPS = 5
+LIVE_WIDTH = 1280  # khung hình thu nhỏ trước khi gửi
+LIVE_MAX_SEC = 300  # tự dừng sau 5 phút: không để quên một luồng mở
+# Giải mã bằng GPU như camera AI (luồng xem chạy song song với camera AI trong tiết); CAMERA_HW_DECODE=0 để tắt
+LIVE_HW_DECODE = os.getenv("CAMERA_HW_DECODE", "1") != "0"
 
 
 def snapshot_enabled():
@@ -45,6 +52,72 @@ def grab_jpeg(source):
         return jpeg.tobytes() if ok else None
     finally:
         capture.release()
+
+
+class LiveCamera:
+    """Camera mở cho xem trực tiếp. frame_jpeg(): một khung hình JPEG thu nhỏ mỗi lần gọi, theo nhịp LIVE_FPS (bỏ qua
+    các khung ở giữa), None khi camera mất hình. Khung hình chỉ trong RAM, bị xóa ngay sau khi mã hóa. Camera giả lập
+    bằng file video trên máy thì phát lại từ đầu khi hết."""
+
+    def __init__(self, source):
+        import cv2  # chỉ cần khi bật CAMERA_SNAPSHOT (opencv-python-headless)
+
+        self._cv2 = cv2
+        params = [cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, STREAM_TIMEOUT_MS, cv2.CAP_PROP_READ_TIMEOUT_MSEC, STREAM_TIMEOUT_MS]
+        if LIVE_HW_DECODE:
+            params += [cv2.CAP_PROP_HW_ACCELERATION, cv2.VIDEO_ACCELERATION_ANY]
+        self._capture = cv2.VideoCapture(source, cv2.CAP_FFMPEG, params)
+        self._file = "://" not in source
+        fps = self._capture.get(cv2.CAP_PROP_FPS) or 25
+        self._skip = max(0, round(fps / LIVE_FPS) - 1)
+
+    def opened(self):
+        return self._capture.isOpened()
+
+    def frame_jpeg(self):
+        cv2 = self._cv2
+        for _ in range(self._skip):
+            self._capture.grab()
+        ok, frame = self._capture.read()
+        if not ok and self._file:
+            self._capture.set(cv2.CAP_PROP_POS_FRAMES, 0)
+            ok, frame = self._capture.read()
+        if not ok or frame is None:
+            return None
+        height, width = frame.shape[:2]
+        small = cv2.resize(frame, (LIVE_WIDTH, round(height * LIVE_WIDTH / width))) if width > LIVE_WIDTH else frame
+        ok, jpeg = cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 75])
+        frame[:] = 0
+        small[:] = 0
+        return jpeg.tobytes() if ok else None
+
+    def close(self):
+        self._capture.release()
+
+
+def open_live(source):
+    """LiveCamera đã mở, hoặc None nếu không mở được camera."""
+    camera = LiveCamera(source)
+    if camera.opened():
+        return camera
+    camera.close()
+    return None
+
+
+def live_parts(camera):
+    """Các phần multipart/x-mixed-replace (mỗi phần một JPEG) tới khi quá LIVE_MAX_SEC, camera mất hình hoặc trình
+    duyệt đóng (Flask đóng generator); camera luôn được đóng."""
+    deadline = time.monotonic() + LIVE_MAX_SEC
+    try:
+        while time.monotonic() < deadline:
+            tick = time.monotonic()
+            jpeg = camera.frame_jpeg()
+            if jpeg is None:
+                break
+            yield b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n" % len(jpeg) + jpeg + b"\r\n"
+            time.sleep(max(0.0, 1 / LIVE_FPS - (time.monotonic() - tick)))
+    finally:
+        camera.close()
 
 
 def rtsp_source(data, current=""):
@@ -368,26 +441,33 @@ def delete_camera(camera_id):
         return error(str(e), 500)
 
 
-@camera_bp.route("/api/admin/cameras/<camera_id>/snapshot", methods=["GET"])
-def camera_snapshot(camera_id):
-    """Một ảnh camera để test kết nối hoặc vẽ ô ghế. Chỉ khi bật CAMERA_SNAPSHOT, chỉ admin, không khi lớp
-    đang có tiết giám sát; ảnh không lưu ở đâu, không cache, URL không bao giờ trả về."""
+def view_source(camera_id):
+    """(URL camera, None) nếu được xem hình camera, hoặc (None, response lỗi): chỉ khi bật CAMERA_SNAPSHOT, chỉ admin.
+    Xem được cả trong giờ học (trưởng nhóm quyết định 30/11/2026, checklist camera-ai §3.14). URL không bao giờ trả về."""
     if not snapshot_enabled():
-        return error("Chưa bật xem ảnh camera (CAMERA_SNAPSHOT=1).", 404)
+        return None, error("Chưa bật xem hình camera (CAMERA_SNAPSHOT=1).", 404)
 
     _, error_response = require_admin()
 
     if error_response:
-        return error_response
+        return None, error_response
 
+    source = (edge_store.camera(camera_id) or {}).get("source") or ""
+
+    if not source or not db.collection(CAMERAS).document(camera_id).get().exists:
+        return None, error("Không tìm thấy camera hoặc camera chưa được thêm.", 404)
+
+    return source, None
+
+
+@camera_bp.route("/api/admin/cameras/<camera_id>/snapshot", methods=["GET"])
+def camera_snapshot(camera_id):
+    """Một ảnh camera để vẽ ô ghế. Ảnh không lưu ở đâu, không cache."""
     try:
-        source = (edge_store.camera(camera_id) or {}).get("source") or ""
+        source, problem = view_source(camera_id)
 
-        if not source or not db.collection(CAMERAS).document(camera_id).get().exists:
-            return error("Không tìm thấy camera hoặc camera chưa được thêm.", 404)
-
-        if class_is_live(camera_class(camera_id)):
-            return error("Lớp đang có tiết giám sát: không xem ảnh camera trong giờ học.", 409)
+        if problem:
+            return problem
 
         image = grab_jpeg(source)
 
@@ -402,6 +482,35 @@ def camera_snapshot(camera_id):
         return error("Không lấy được hình từ camera. Kiểm tra IP, cổng, đường dẫn luồng, tài khoản và mật khẩu.", 502)
 
     return Response(image, mimetype="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+@camera_bp.route("/api/admin/cameras/<camera_id>/live", methods=["GET"])
+def camera_live(camera_id):
+    """Xem camera trực tiếp (lắp đặt, chỉnh góc, xem lớp kể cả trong giờ học): luồng MJPEG khoảng LIVE_FPS khung/giây,
+    rộng tối đa LIVE_WIDTH, cùng điều kiện với ảnh chụp, tự dừng sau LIVE_MAX_SEC. Không lưu, không cache."""
+    try:
+        source, problem = view_source(camera_id)
+
+        if problem:
+            return problem
+
+        camera = open_live(source)
+
+    except ImportError:
+        return error("Máy chủ chưa cài opencv-python-headless.", 501)
+
+    except Exception as e:
+        print("Camera live error:", type(e).__name__)  # không in lỗi: có thể chứa URL kèm mật khẩu
+        camera = None
+
+    if camera is None:
+        return error("Không mở được camera. Kiểm tra IP, cổng, đường dẫn luồng, tài khoản và mật khẩu.", 502)
+
+    return Response(
+        live_parts(camera),
+        mimetype="multipart/x-mixed-replace; boundary=frame",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 # Xác định chỗ ngồi: ô chữ nhật của từng ghế trên ảnh chụp từ camera. Ảnh chỉ hiển thị trong trình duyệt
