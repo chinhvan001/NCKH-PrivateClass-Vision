@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../../core/constants/app_colors.dart';
@@ -13,6 +14,7 @@ class StudentListScreen extends StatefulWidget {
   final List<SeatInfo> seats;
   final String status;
   final String classId;
+  final FirebaseFirestore? firestore;
   final Function(String studentId, bool isPresent, bool isAttention, String note)?
       onStudentUpdated;
 
@@ -21,6 +23,7 @@ class StudentListScreen extends StatefulWidget {
     required this.seats,
     required this.status,
     this.classId = '',
+    this.firestore,
     this.onStudentUpdated,
   });
 
@@ -32,7 +35,7 @@ class _StudentListScreenState extends State<StudentListScreen> {
   @override
   Widget build(BuildContext context) {
     // Lọc bỏ các ghế trống và sắp xếp theo tên ABC
-    final validStudents = widget.seats.where((s) => s.name.isNotEmpty).toList();
+    final validStudents = widget.seats.where((s) => s.id.isNotEmpty).toList();
     validStudents.sort((a, b) => a.name.compareTo(b.name));
 
     return Scaffold(
@@ -55,7 +58,7 @@ class _StudentListScreenState extends State<StudentListScreen> {
               '${validStudents.length} học sinh',
               style: TextStyle(
                 fontSize: 12,
-                color: Colors.white.withOpacity(0.7),
+                color: Colors.white.withValues(alpha: 0.7),
               ),
             ),
           ],
@@ -95,6 +98,7 @@ class _StudentListScreenState extends State<StudentListScreen> {
             classId: widget.classId,
             seatInfo: student,
             sessionStatus: widget.status,
+            firestore: widget.firestore,
             onSessionUpdated: (isPresent, isAttention, note) {
               widget.onStudentUpdated?.call(
                 student.id,
@@ -104,7 +108,7 @@ class _StudentListScreenState extends State<StudentListScreen> {
               );
             },
           );
-          setState(() {});
+          if (mounted) setState(() {});
         },
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -141,20 +145,28 @@ class _StudentListScreenState extends State<StudentListScreen> {
                           width: 8,
                           height: 8,
                           decoration: BoxDecoration(
-                            color: student.present
-                                ? const Color(0xFF20A75A)
-                                : const Color(0xFF94A3B8),
+                            color: !student.present
+                                ? const Color(0xFF94A3B8)
+                                : (student.distracted
+                                    ? const Color(0xFFD9822B)
+                                    : const Color(0xFF20A75A)),
                             shape: BoxShape.circle,
                           ),
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          student.present ? 'Có mặt' : 'Vắng mặt',
+                          !student.present
+                              ? 'Vắng mặt'
+                              : (student.distracted
+                                  ? 'Mất tập trung'
+                                  : 'Có mặt'),
                           style: TextStyle(
                             fontSize: 12,
-                            color: student.present
-                                ? const Color(0xFF137A41)
-                                : AppColors.muted,
+                            color: !student.present
+                                ? AppColors.muted
+                                : (student.distracted
+                                    ? const Color(0xFFD9822B)
+                                    : const Color(0xFF137A41)),
                           ),
                         ),
                       ],

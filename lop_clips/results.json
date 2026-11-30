@@ -1,0 +1,2381 @@
+{
+ "meta": {
+  "video": "lop.mov",
+  "seconds_per_clip": 2.0,
+  "image_size": 1280,
+  "pose_confidence": 0.2,
+  "thresholds": {
+   "head_drop_ratio": 0.4,
+   "face_visibility_back_turn": 0.2,
+   "head_turn_ratio": 0.12,
+   "torso_deviation_deg": 15.0
+  },
+  "seats": 5,
+  "candidate_windows": {
+   "cui_dau": 116,
+   "binh_thuong": 15,
+   "quay_dau": 128,
+   "cui_dau_viet": 30
+  },
+  "predicted": {
+   "binh_thuong": 15,
+   "cui_dau": 40,
+   "cui_dau_viet": 28,
+   "quay_dau": 37
+  }
+ },
+ "clips": [
+  {
+   "id": "001",
+   "file": "clips/001_S02_00m00s.mp4",
+   "seat": "S02",
+   "time": "00:00.0",
+   "predicted": "binh_thuong",
+   "predicted_text": "Ngồi bình thường (ngẩng đầu)",
+   "label_share": 0.77,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.397,
+   "hands_active": false,
+   "head_drop_ratio": 0.493,
+   "face_visibility": 0.962,
+   "head_turn_ratio": -0.069,
+   "torso_deviation_deg": -10.707,
+   "frame_labels": {
+    "binh_thuong": 23,
+    "cui_dau": 7
+   }
+  },
+  {
+   "id": "002",
+   "file": "clips/002_S03_00m02s.mp4",
+   "seat": "S03",
+   "time": "00:02.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.833,
+   "hands_active": false,
+   "head_drop_ratio": 0.308,
+   "face_visibility": 0.98,
+   "head_turn_ratio": -0.05,
+   "torso_deviation_deg": -0.842,
+   "frame_labels": {
+    "cui_dau": 30
+   }
+  },
+  {
+   "id": "003",
+   "file": "clips/003_S02_00m04s.mp4",
+   "seat": "S02",
+   "time": "00:04.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 0.9,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.743,
+   "hands_active": false,
+   "head_drop_ratio": 0.223,
+   "face_visibility": 0.954,
+   "head_turn_ratio": -0.151,
+   "torso_deviation_deg": 0.053,
+   "frame_labels": {
+    "quay_dau": 2,
+    "cui_dau": 27,
+    "binh_thuong": 1
+   }
+  },
+  {
+   "id": "004",
+   "file": "clips/004_S02_00m06s.mp4",
+   "seat": "S02",
+   "time": "00:06.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.721,
+   "hands_active": false,
+   "head_drop_ratio": 0.226,
+   "face_visibility": 0.954,
+   "head_turn_ratio": -0.149,
+   "torso_deviation_deg": 4.919,
+   "frame_labels": {
+    "cui_dau": 30
+   }
+  },
+  {
+   "id": "005",
+   "file": "clips/005_S05_00m07s.mp4",
+   "seat": "S05",
+   "time": "00:07.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.561,
+   "hands_active": false,
+   "head_drop_ratio": 0.308,
+   "face_visibility": 0.926,
+   "head_turn_ratio": -0.28,
+   "torso_deviation_deg": -2.133,
+   "frame_labels": {
+    "cui_dau": 30
+   }
+  },
+  {
+   "id": "006",
+   "file": "clips/006_S02_00m08s.mp4",
+   "seat": "S02",
+   "time": "00:08.0",
+   "predicted": "cui_dau_viet",
+   "predicted_text": "Cúi đầu, tay cử động (hệ thống: viết, tính một phần)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.768,
+   "hands_active": true,
+   "head_drop_ratio": 0.221,
+   "face_visibility": 0.95,
+   "head_turn_ratio": -0.156,
+   "torso_deviation_deg": 3.767,
+   "frame_labels": {
+    "cui_dau": 30
+   }
+  },
+  {
+   "id": "007",
+   "file": "clips/007_S03_00m08s.mp4",
+   "seat": "S03",
+   "time": "00:08.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 0.77,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.846,
+   "hands_active": false,
+   "head_drop_ratio": 0.383,
+   "face_visibility": 0.913,
+   "head_turn_ratio": -0.564,
+   "torso_deviation_deg": -2.354,
+   "frame_labels": {
+    "quay_dau": 7,
+    "cui_dau": 23
+   }
+  },
+  {
+   "id": "008",
+   "file": "clips/008_S04_00m08s.mp4",
+   "seat": "S04",
+   "time": "00:08.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.787,
+   "hands_active": false,
+   "head_drop_ratio": 0.255,
+   "face_visibility": 0.805,
+   "head_turn_ratio": -0.416,
+   "torso_deviation_deg": 4.455,
+   "frame_labels": {
+    "cui_dau": 30
+   }
+  },
+  {
+   "id": "009",
+   "file": "clips/009_S02_00m10s.mp4",
+   "seat": "S02",
+   "time": "00:10.0",
+   "predicted": "cui_dau_viet",
+   "predicted_text": "Cúi đầu, tay cử động (hệ thống: viết, tính một phần)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.775,
+   "hands_active": true,
+   "head_drop_ratio": 0.085,
+   "face_visibility": 0.901,
+   "head_turn_ratio": -0.274,
+   "torso_deviation_deg": 6.229,
+   "frame_labels": {
+    "cui_dau": 30
+   }
+  },
+  {
+   "id": "010",
+   "file": "clips/010_S05_00m11s.mp4",
+   "seat": "S05",
+   "time": "00:11.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 0.77,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.613,
+   "hands_active": true,
+   "head_drop_ratio": 0.673,
+   "face_visibility": 0.833,
+   "head_turn_ratio": -0.166,
+   "torso_deviation_deg": -7.075,
+   "frame_labels": {
+    "quay_dau": 23,
+    "binh_thuong": 7
+   }
+  },
+  {
+   "id": "011",
+   "file": "clips/011_S02_00m14s.mp4",
+   "seat": "S02",
+   "time": "00:14.0",
+   "predicted": "cui_dau_viet",
+   "predicted_text": "Cúi đầu, tay cử động (hệ thống: viết, tính một phần)",
+   "label_share": 0.87,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.76,
+   "hands_active": true,
+   "head_drop_ratio": 0.291,
+   "face_visibility": 0.942,
+   "head_turn_ratio": 0.161,
+   "torso_deviation_deg": 2.873,
+   "frame_labels": {
+    "cui_dau": 26,
+    "quay_dau": 4
+   }
+  },
+  {
+   "id": "012",
+   "file": "clips/012_S03_00m14s.mp4",
+   "seat": "S03",
+   "time": "00:14.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.839,
+   "hands_active": false,
+   "head_drop_ratio": 0.174,
+   "face_visibility": 0.944,
+   "head_turn_ratio": -0.298,
+   "torso_deviation_deg": -1.343,
+   "frame_labels": {
+    "cui_dau": 30
+   }
+  },
+  {
+   "id": "013",
+   "file": "clips/013_S05_00m15s.mp4",
+   "seat": "S05",
+   "time": "00:15.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 0.83,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.554,
+   "hands_active": true,
+   "head_drop_ratio": 0.483,
+   "face_visibility": 0.922,
+   "head_turn_ratio": -0.186,
+   "torso_deviation_deg": -1.455,
+   "frame_labels": {
+    "cui_dau": 3,
+    "quay_dau": 25,
+    "binh_thuong": 2
+   }
+  },
+  {
+   "id": "014",
+   "file": "clips/014_S03_00m16s.mp4",
+   "seat": "S03",
+   "time": "00:16.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.784,
+   "hands_active": false,
+   "head_drop_ratio": 0.211,
+   "face_visibility": 0.863,
+   "head_turn_ratio": -0.408,
+   "torso_deviation_deg": 3.94,
+   "frame_labels": {
+    "cui_dau": 30
+   }
+  },
+  {
+   "id": "015",
+   "file": "clips/015_S04_00m16s.mp4",
+   "seat": "S04",
+   "time": "00:16.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.776,
+   "hands_active": false,
+   "head_drop_ratio": 0.285,
+   "face_visibility": 0.813,
+   "head_turn_ratio": -0.426,
+   "torso_deviation_deg": 3.514,
+   "frame_labels": {
+    "cui_dau": 30
+   }
+  },
+  {
+   "id": "016",
+   "file": "clips/016_S05_00m17s.mp4",
+   "seat": "S05",
+   "time": "00:17.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.477,
+   "hands_active": true,
+   "head_drop_ratio": 0.635,
+   "face_visibility": 0.885,
+   "head_turn_ratio": -0.326,
+   "torso_deviation_deg": 1.835,
+   "frame_labels": {
+    "quay_dau": 30
+   }
+  },
+  {
+   "id": "017",
+   "file": "clips/017_S03_00m18s.mp4",
+   "seat": "S03",
+   "time": "00:18.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.796,
+   "hands_active": false,
+   "head_drop_ratio": 0.323,
+   "face_visibility": 0.966,
+   "head_turn_ratio": -0.165,
+   "torso_deviation_deg": 0.074,
+   "frame_labels": {
+    "cui_dau": 30
+   }
+  },
+  {
+   "id": "018",
+   "file": "clips/018_S02_00m20s.mp4",
+   "seat": "S02",
+   "time": "00:20.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.779,
+   "hands_active": false,
+   "head_drop_ratio": 0.301,
+   "face_visibility": 0.954,
+   "head_turn_ratio": 0.087,
+   "torso_deviation_deg": 1.98,
+   "frame_labels": {
+    "cui_dau": 30
+   }
+  },
+  {
+   "id": "019",
+   "file": "clips/019_S04_00m20s.mp4",
+   "seat": "S04",
+   "time": "00:20.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.787,
+   "hands_active": false,
+   "head_drop_ratio": 0.571,
+   "face_visibility": 0.919,
+   "head_turn_ratio": -0.154,
+   "torso_deviation_deg": 1.994,
+   "frame_labels": {
+    "quay_dau": 30
+   }
+  },
+  {
+   "id": "020",
+   "file": "clips/020_S05_00m23s.mp4",
+   "seat": "S05",
+   "time": "00:23.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.5,
+   "hands_active": true,
+   "head_drop_ratio": 0.687,
+   "face_visibility": 0.874,
+   "head_turn_ratio": -0.494,
+   "torso_deviation_deg": 2.975,
+   "frame_labels": {
+    "quay_dau": 30
+   }
+  },
+  {
+   "id": "021",
+   "file": "clips/021_S04_00m24s.mp4",
+   "seat": "S04",
+   "time": "00:24.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.783,
+   "hands_active": false,
+   "head_drop_ratio": 0.578,
+   "face_visibility": 0.919,
+   "head_turn_ratio": -0.155,
+   "torso_deviation_deg": 1.239,
+   "frame_labels": {
+    "quay_dau": 30
+   }
+  },
+  {
+   "id": "022",
+   "file": "clips/022_S02_00m26s.mp4",
+   "seat": "S02",
+   "time": "00:26.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.735,
+   "hands_active": false,
+   "head_drop_ratio": 0.318,
+   "face_visibility": 0.968,
+   "head_turn_ratio": 0.068,
+   "torso_deviation_deg": 1.13,
+   "frame_labels": {
+    "cui_dau": 30
+   }
+  },
+  {
+   "id": "023",
+   "file": "clips/023_S04_00m26s.mp4",
+   "seat": "S04",
+   "time": "00:26.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.787,
+   "hands_active": false,
+   "head_drop_ratio": 0.574,
+   "face_visibility": 0.92,
+   "head_turn_ratio": -0.162,
+   "torso_deviation_deg": 1.027,
+   "frame_labels": {
+    "quay_dau": 30
+   }
+  },
+  {
+   "id": "024",
+   "file": "clips/024_S03_00m28s.mp4",
+   "seat": "S03",
+   "time": "00:28.0",
+   "predicted": "cui_dau_viet",
+   "predicted_text": "Cúi đầu, tay cử động (hệ thống: viết, tính một phần)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.824,
+   "hands_active": true,
+   "head_drop_ratio": 0.328,
+   "face_visibility": 0.903,
+   "head_turn_ratio": -0.479,
+   "torso_deviation_deg": -0.114,
+   "frame_labels": {
+    "cui_dau": 30
+   }
+  },
+  {
+   "id": "025",
+   "file": "clips/025_S04_00m30s.mp4",
+   "seat": "S04",
+   "time": "00:30.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.772,
+   "hands_active": false,
+   "head_drop_ratio": 0.567,
+   "face_visibility": 0.923,
+   "head_turn_ratio": -0.142,
+   "torso_deviation_deg": 0.999,
+   "frame_labels": {
+    "quay_dau": 30
+   }
+  },
+  {
+   "id": "026",
+   "file": "clips/026_S04_00m32s.mp4",
+   "seat": "S04",
+   "time": "00:32.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 0.77,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.748,
+   "hands_active": true,
+   "head_drop_ratio": 0.586,
+   "face_visibility": 0.916,
+   "head_turn_ratio": -0.151,
+   "torso_deviation_deg": 0.962,
+   "frame_labels": {
+    "quay_dau": 23,
+    "binh_thuong": 7
+   }
+  },
+  {
+   "id": "027",
+   "file": "clips/027_S03_00m33s.mp4",
+   "seat": "S03",
+   "time": "00:33.0",
+   "predicted": "cui_dau_viet",
+   "predicted_text": "Cúi đầu, tay cử động (hệ thống: viết, tính một phần)",
+   "label_share": 0.97,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.847,
+   "hands_active": true,
+   "head_drop_ratio": 0.197,
+   "face_visibility": 0.955,
+   "head_turn_ratio": -0.208,
+   "torso_deviation_deg": -3.114,
+   "frame_labels": {
+    "quay_dau": 1,
+    "cui_dau": 29
+   }
+  },
+  {
+   "id": "028",
+   "file": "clips/028_S02_00m34s.mp4",
+   "seat": "S02",
+   "time": "00:34.0",
+   "predicted": "cui_dau_viet",
+   "predicted_text": "Cúi đầu, tay cử động (hệ thống: viết, tính một phần)",
+   "label_share": 0.93,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.732,
+   "hands_active": true,
+   "head_drop_ratio": 0.358,
+   "face_visibility": 0.949,
+   "head_turn_ratio": 0.232,
+   "torso_deviation_deg": -1.131,
+   "frame_labels": {
+    "cui_dau": 28,
+    "quay_dau": 2
+   }
+  },
+  {
+   "id": "029",
+   "file": "clips/029_S05_00m34s.mp4",
+   "seat": "S05",
+   "time": "00:34.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.572,
+   "hands_active": false,
+   "head_drop_ratio": 0.493,
+   "face_visibility": 0.896,
+   "head_turn_ratio": -0.314,
+   "torso_deviation_deg": 1.242,
+   "frame_labels": {
+    "quay_dau": 30
+   }
+  },
+  {
+   "id": "030",
+   "file": "clips/030_S03_00m35s.mp4",
+   "seat": "S03",
+   "time": "00:35.0",
+   "predicted": "cui_dau_viet",
+   "predicted_text": "Cúi đầu, tay cử động (hệ thống: viết, tính một phần)",
+   "label_share": 0.77,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.778,
+   "hands_active": true,
+   "head_drop_ratio": 0.311,
+   "face_visibility": 0.763,
+   "head_turn_ratio": -0.389,
+   "torso_deviation_deg": -0.757,
+   "frame_labels": {
+    "cui_dau": 23,
+    "quay_dau": 7
+   }
+  },
+  {
+   "id": "031",
+   "file": "clips/031_S02_00m36s.mp4",
+   "seat": "S02",
+   "time": "00:36.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 0.9,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.727,
+   "hands_active": false,
+   "head_drop_ratio": 0.341,
+   "face_visibility": 0.933,
+   "head_turn_ratio": 0.215,
+   "torso_deviation_deg": 2.088,
+   "frame_labels": {
+    "cui_dau": 27,
+    "quay_dau": 3
+   }
+  },
+  {
+   "id": "032",
+   "file": "clips/032_S04_00m37s.mp4",
+   "seat": "S04",
+   "time": "00:37.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 1.0,
+   "frames_with_person": "29/30",
+   "pose_confidence": 0.734,
+   "hands_active": true,
+   "head_drop_ratio": 0.604,
+   "face_visibility": 0.912,
+   "head_turn_ratio": -0.275,
+   "torso_deviation_deg": -0.582,
+   "frame_labels": {
+    "quay_dau": 29
+   }
+  },
+  {
+   "id": "033",
+   "file": "clips/033_S05_00m38s.mp4",
+   "seat": "S05",
+   "time": "00:38.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.616,
+   "hands_active": false,
+   "head_drop_ratio": 0.711,
+   "face_visibility": 0.862,
+   "head_turn_ratio": -0.443,
+   "torso_deviation_deg": -0.215,
+   "frame_labels": {
+    "quay_dau": 30
+   }
+  },
+  {
+   "id": "034",
+   "file": "clips/034_S03_00m39s.mp4",
+   "seat": "S03",
+   "time": "00:39.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 0.9,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.864,
+   "hands_active": false,
+   "head_drop_ratio": 0.357,
+   "face_visibility": 0.881,
+   "head_turn_ratio": -0.602,
+   "torso_deviation_deg": 0.689,
+   "frame_labels": {
+    "quay_dau": 3,
+    "cui_dau": 27
+   }
+  },
+  {
+   "id": "035",
+   "file": "clips/035_S02_00m45s.mp4",
+   "seat": "S02",
+   "time": "00:45.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.802,
+   "hands_active": false,
+   "head_drop_ratio": 0.275,
+   "face_visibility": 0.938,
+   "head_turn_ratio": 0.183,
+   "torso_deviation_deg": 0.842,
+   "frame_labels": {
+    "cui_dau": 30
+   }
+  },
+  {
+   "id": "036",
+   "file": "clips/036_S02_00m47s.mp4",
+   "seat": "S02",
+   "time": "00:47.0",
+   "predicted": "cui_dau_viet",
+   "predicted_text": "Cúi đầu, tay cử động (hệ thống: viết, tính một phần)",
+   "label_share": 0.9,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.79,
+   "hands_active": true,
+   "head_drop_ratio": 0.281,
+   "face_visibility": 0.951,
+   "head_turn_ratio": 0.164,
+   "torso_deviation_deg": -1.801,
+   "frame_labels": {
+    "cui_dau": 27,
+    "quay_dau": 3
+   }
+  },
+  {
+   "id": "037",
+   "file": "clips/037_S02_00m51s.mp4",
+   "seat": "S02",
+   "time": "00:51.0",
+   "predicted": "cui_dau_viet",
+   "predicted_text": "Cúi đầu, tay cử động (hệ thống: viết, tính một phần)",
+   "label_share": 0.89,
+   "frames_with_person": "28/30",
+   "pose_confidence": 0.597,
+   "hands_active": true,
+   "head_drop_ratio": 0.293,
+   "face_visibility": 0.94,
+   "head_turn_ratio": -0.236,
+   "torso_deviation_deg": 1.765,
+   "frame_labels": {
+    "cui_dau": 25,
+    "quay_dau": 3
+   }
+  },
+  {
+   "id": "038",
+   "file": "clips/038_S05_00m51s.mp4",
+   "seat": "S05",
+   "time": "00:51.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.632,
+   "hands_active": false,
+   "head_drop_ratio": 0.474,
+   "face_visibility": 0.942,
+   "head_turn_ratio": -0.281,
+   "torso_deviation_deg": -0.511,
+   "frame_labels": {
+    "quay_dau": 30
+   }
+  },
+  {
+   "id": "039",
+   "file": "clips/039_S04_00m52s.mp4",
+   "seat": "S04",
+   "time": "00:52.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.787,
+   "hands_active": false,
+   "head_drop_ratio": 0.378,
+   "face_visibility": 0.853,
+   "head_turn_ratio": -0.392,
+   "torso_deviation_deg": -0.665,
+   "frame_labels": {
+    "cui_dau": 30
+   }
+  },
+  {
+   "id": "040",
+   "file": "clips/040_S04_00m54s.mp4",
+   "seat": "S04",
+   "time": "00:54.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.788,
+   "hands_active": false,
+   "head_drop_ratio": 0.377,
+   "face_visibility": 0.835,
+   "head_turn_ratio": -0.395,
+   "torso_deviation_deg": -0.545,
+   "frame_labels": {
+    "cui_dau": 30
+   }
+  },
+  {
+   "id": "041",
+   "file": "clips/041_S05_00m55s.mp4",
+   "seat": "S05",
+   "time": "00:55.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.851,
+   "hands_active": false,
+   "head_drop_ratio": 0.494,
+   "face_visibility": 0.928,
+   "head_turn_ratio": -0.373,
+   "torso_deviation_deg": 1.05,
+   "frame_labels": {
+    "quay_dau": 30
+   }
+  },
+  {
+   "id": "042",
+   "file": "clips/042_S02_00m57s.mp4",
+   "seat": "S02",
+   "time": "00:57.0",
+   "predicted": "binh_thuong",
+   "predicted_text": "Ngồi bình thường (ngẩng đầu)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.55,
+   "hands_active": false,
+   "head_drop_ratio": 0.507,
+   "face_visibility": 0.962,
+   "head_turn_ratio": -0.005,
+   "torso_deviation_deg": -7.099,
+   "frame_labels": {
+    "binh_thuong": 30
+   }
+  },
+  {
+   "id": "043",
+   "file": "clips/043_S01_00m58s.mp4",
+   "seat": "S01",
+   "time": "00:58.0",
+   "predicted": "binh_thuong",
+   "predicted_text": "Ngồi bình thường (ngẩng đầu)",
+   "label_share": 0.8,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.834,
+   "hands_active": false,
+   "head_drop_ratio": 0.531,
+   "face_visibility": 0.96,
+   "head_turn_ratio": -0.067,
+   "torso_deviation_deg": -4.092,
+   "frame_labels": {
+    "cui_dau": 2,
+    "binh_thuong": 24,
+    "quay_dau": 4
+   }
+  },
+  {
+   "id": "044",
+   "file": "clips/044_S04_00m58s.mp4",
+   "seat": "S04",
+   "time": "00:58.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.8,
+   "hands_active": false,
+   "head_drop_ratio": 0.382,
+   "face_visibility": 0.843,
+   "head_turn_ratio": -0.396,
+   "torso_deviation_deg": -0.816,
+   "frame_labels": {
+    "cui_dau": 30
+   }
+  },
+  {
+   "id": "045",
+   "file": "clips/045_S03_00m59s.mp4",
+   "seat": "S03",
+   "time": "00:59.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 0.97,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.872,
+   "hands_active": false,
+   "head_drop_ratio": 0.313,
+   "face_visibility": 0.656,
+   "head_turn_ratio": -0.555,
+   "torso_deviation_deg": 2.412,
+   "frame_labels": {
+    "cui_dau": 29,
+    "quay_dau": 1
+   }
+  },
+  {
+   "id": "046",
+   "file": "clips/046_S05_01m01s.mp4",
+   "seat": "S05",
+   "time": "01:01.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 0.87,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.639,
+   "hands_active": true,
+   "head_drop_ratio": 0.419,
+   "face_visibility": 0.94,
+   "head_turn_ratio": -0.248,
+   "torso_deviation_deg": -2.032,
+   "frame_labels": {
+    "quay_dau": 26,
+    "cui_dau": 4
+   }
+  },
+  {
+   "id": "047",
+   "file": "clips/047_S01_01m02s.mp4",
+   "seat": "S01",
+   "time": "01:02.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 0.77,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.827,
+   "hands_active": false,
+   "head_drop_ratio": 0.474,
+   "face_visibility": 0.964,
+   "head_turn_ratio": -0.19,
+   "torso_deviation_deg": -3.228,
+   "frame_labels": {
+    "quay_dau": 23,
+    "binh_thuong": 7
+   }
+  },
+  {
+   "id": "048",
+   "file": "clips/048_S05_01m03s.mp4",
+   "seat": "S05",
+   "time": "01:03.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 0.7,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.743,
+   "hands_active": true,
+   "head_drop_ratio": 0.47,
+   "face_visibility": 0.946,
+   "head_turn_ratio": -0.284,
+   "torso_deviation_deg": -0.644,
+   "frame_labels": {
+    "quay_dau": 21,
+    "cui_dau": 9
+   }
+  },
+  {
+   "id": "049",
+   "file": "clips/049_S02_01m05s.mp4",
+   "seat": "S02",
+   "time": "01:05.0",
+   "predicted": "binh_thuong",
+   "predicted_text": "Ngồi bình thường (ngẩng đầu)",
+   "label_share": 0.9,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.672,
+   "hands_active": false,
+   "head_drop_ratio": 0.497,
+   "face_visibility": 0.977,
+   "head_turn_ratio": -0.033,
+   "torso_deviation_deg": -2.071,
+   "frame_labels": {
+    "binh_thuong": 27,
+    "cui_dau": 2,
+    "quay_dau": 1
+   }
+  },
+  {
+   "id": "050",
+   "file": "clips/050_S03_01m06s.mp4",
+   "seat": "S03",
+   "time": "01:06.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 0.97,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.88,
+   "hands_active": false,
+   "head_drop_ratio": 0.323,
+   "face_visibility": 0.736,
+   "head_turn_ratio": -0.532,
+   "torso_deviation_deg": -0.647,
+   "frame_labels": {
+    "cui_dau": 29,
+    "quay_dau": 1
+   }
+  },
+  {
+   "id": "051",
+   "file": "clips/051_S04_01m06s.mp4",
+   "seat": "S04",
+   "time": "01:06.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 0.93,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.808,
+   "hands_active": false,
+   "head_drop_ratio": 0.621,
+   "face_visibility": 0.894,
+   "head_turn_ratio": -0.322,
+   "torso_deviation_deg": -1.973,
+   "frame_labels": {
+    "cui_dau": 2,
+    "quay_dau": 28
+   }
+  },
+  {
+   "id": "052",
+   "file": "clips/052_S01_01m07s.mp4",
+   "seat": "S01",
+   "time": "01:07.0",
+   "predicted": "cui_dau_viet",
+   "predicted_text": "Cúi đầu, tay cử động (hệ thống: viết, tính một phần)",
+   "label_share": 0.67,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.814,
+   "hands_active": true,
+   "head_drop_ratio": 0.344,
+   "face_visibility": 0.935,
+   "head_turn_ratio": -0.358,
+   "torso_deviation_deg": -0.295,
+   "frame_labels": {
+    "binh_thuong": 2,
+    "quay_dau": 8,
+    "cui_dau": 20
+   }
+  },
+  {
+   "id": "053",
+   "file": "clips/053_S02_01m08s.mp4",
+   "seat": "S02",
+   "time": "01:08.0",
+   "predicted": "binh_thuong",
+   "predicted_text": "Ngồi bình thường (ngẩng đầu)",
+   "label_share": 0.63,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.746,
+   "hands_active": false,
+   "head_drop_ratio": 0.437,
+   "face_visibility": 0.971,
+   "head_turn_ratio": 0.086,
+   "torso_deviation_deg": -2.859,
+   "frame_labels": {
+    "binh_thuong": 19,
+    "cui_dau": 6,
+    "quay_dau": 5
+   }
+  },
+  {
+   "id": "054",
+   "file": "clips/054_S03_01m08s.mp4",
+   "seat": "S03",
+   "time": "01:08.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.881,
+   "hands_active": false,
+   "head_drop_ratio": 0.225,
+   "face_visibility": 0.92,
+   "head_turn_ratio": -0.246,
+   "torso_deviation_deg": -3.035,
+   "frame_labels": {
+    "cui_dau": 30
+   }
+  },
+  {
+   "id": "055",
+   "file": "clips/055_S04_01m08s.mp4",
+   "seat": "S04",
+   "time": "01:08.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 0.9,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.804,
+   "hands_active": false,
+   "head_drop_ratio": 0.542,
+   "face_visibility": 0.907,
+   "head_turn_ratio": -0.223,
+   "torso_deviation_deg": -1.439,
+   "frame_labels": {
+    "quay_dau": 27,
+    "cui_dau": 3
+   }
+  },
+  {
+   "id": "056",
+   "file": "clips/056_S05_01m08s.mp4",
+   "seat": "S05",
+   "time": "01:08.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.766,
+   "hands_active": false,
+   "head_drop_ratio": 0.439,
+   "face_visibility": 0.952,
+   "head_turn_ratio": -0.23,
+   "torso_deviation_deg": 0.643,
+   "frame_labels": {
+    "quay_dau": 30
+   }
+  },
+  {
+   "id": "057",
+   "file": "clips/057_S01_01m12s.mp4",
+   "seat": "S01",
+   "time": "01:12.0",
+   "predicted": "binh_thuong",
+   "predicted_text": "Ngồi bình thường (ngẩng đầu)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.813,
+   "hands_active": false,
+   "head_drop_ratio": 0.548,
+   "face_visibility": 0.974,
+   "head_turn_ratio": -0.043,
+   "torso_deviation_deg": -3.234,
+   "frame_labels": {
+    "binh_thuong": 30
+   }
+  },
+  {
+   "id": "058",
+   "file": "clips/058_S02_01m12s.mp4",
+   "seat": "S02",
+   "time": "01:12.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 0.8,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.659,
+   "hands_active": false,
+   "head_drop_ratio": 0.379,
+   "face_visibility": 0.943,
+   "head_turn_ratio": 0.205,
+   "torso_deviation_deg": -1.396,
+   "frame_labels": {
+    "cui_dau": 24,
+    "quay_dau": 6
+   }
+  },
+  {
+   "id": "059",
+   "file": "clips/059_S01_01m14s.mp4",
+   "seat": "S01",
+   "time": "01:14.0",
+   "predicted": "binh_thuong",
+   "predicted_text": "Ngồi bình thường (ngẩng đầu)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.815,
+   "hands_active": false,
+   "head_drop_ratio": 0.541,
+   "face_visibility": 0.971,
+   "head_turn_ratio": -0.066,
+   "torso_deviation_deg": -2.29,
+   "frame_labels": {
+    "binh_thuong": 30
+   }
+  },
+  {
+   "id": "060",
+   "file": "clips/060_S02_01m14s.mp4",
+   "seat": "S02",
+   "time": "01:14.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 0.97,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.656,
+   "hands_active": false,
+   "head_drop_ratio": 0.385,
+   "face_visibility": 0.971,
+   "head_turn_ratio": 0.147,
+   "torso_deviation_deg": -0.242,
+   "frame_labels": {
+    "cui_dau": 29,
+    "quay_dau": 1
+   }
+  },
+  {
+   "id": "061",
+   "file": "clips/061_S04_01m14s.mp4",
+   "seat": "S04",
+   "time": "01:14.0",
+   "predicted": "cui_dau_viet",
+   "predicted_text": "Cúi đầu, tay cử động (hệ thống: viết, tính một phần)",
+   "label_share": 0.93,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.798,
+   "hands_active": true,
+   "head_drop_ratio": 0.358,
+   "face_visibility": 0.889,
+   "head_turn_ratio": -0.48,
+   "torso_deviation_deg": 0.749,
+   "frame_labels": {
+    "cui_dau": 28,
+    "quay_dau": 2
+   }
+  },
+  {
+   "id": "062",
+   "file": "clips/062_S05_01m14s.mp4",
+   "seat": "S05",
+   "time": "01:14.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.829,
+   "hands_active": false,
+   "head_drop_ratio": 0.488,
+   "face_visibility": 0.951,
+   "head_turn_ratio": -0.224,
+   "torso_deviation_deg": -0.823,
+   "frame_labels": {
+    "quay_dau": 30
+   }
+  },
+  {
+   "id": "063",
+   "file": "clips/063_S01_01m16s.mp4",
+   "seat": "S01",
+   "time": "01:16.0",
+   "predicted": "binh_thuong",
+   "predicted_text": "Ngồi bình thường (ngẩng đầu)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.855,
+   "hands_active": false,
+   "head_drop_ratio": 0.493,
+   "face_visibility": 0.965,
+   "head_turn_ratio": -0.007,
+   "torso_deviation_deg": -0.639,
+   "frame_labels": {
+    "binh_thuong": 30
+   }
+  },
+  {
+   "id": "064",
+   "file": "clips/064_S04_01m16s.mp4",
+   "seat": "S04",
+   "time": "01:16.0",
+   "predicted": "cui_dau_viet",
+   "predicted_text": "Cúi đầu, tay cử động (hệ thống: viết, tính một phần)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.798,
+   "hands_active": true,
+   "head_drop_ratio": 0.346,
+   "face_visibility": 0.878,
+   "head_turn_ratio": -0.494,
+   "torso_deviation_deg": 0.571,
+   "frame_labels": {
+    "cui_dau": 30
+   }
+  },
+  {
+   "id": "065",
+   "file": "clips/065_S05_01m16s.mp4",
+   "seat": "S05",
+   "time": "01:16.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.769,
+   "hands_active": false,
+   "head_drop_ratio": 0.43,
+   "face_visibility": 0.943,
+   "head_turn_ratio": -0.315,
+   "torso_deviation_deg": 0.733,
+   "frame_labels": {
+    "quay_dau": 30
+   }
+  },
+  {
+   "id": "066",
+   "file": "clips/066_S05_01m18s.mp4",
+   "seat": "S05",
+   "time": "01:18.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 0.8,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.797,
+   "hands_active": false,
+   "head_drop_ratio": 0.422,
+   "face_visibility": 0.951,
+   "head_turn_ratio": -0.287,
+   "torso_deviation_deg": 1.119,
+   "frame_labels": {
+    "quay_dau": 24,
+    "cui_dau": 6
+   }
+  },
+  {
+   "id": "067",
+   "file": "clips/067_S02_01m19s.mp4",
+   "seat": "S02",
+   "time": "01:19.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.741,
+   "hands_active": false,
+   "head_drop_ratio": 0.307,
+   "face_visibility": 0.964,
+   "head_turn_ratio": 0.073,
+   "torso_deviation_deg": 0.73,
+   "frame_labels": {
+    "cui_dau": 30
+   }
+  },
+  {
+   "id": "068",
+   "file": "clips/068_S03_01m19s.mp4",
+   "seat": "S03",
+   "time": "01:19.0",
+   "predicted": "cui_dau_viet",
+   "predicted_text": "Cúi đầu, tay cử động (hệ thống: viết, tính một phần)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.808,
+   "hands_active": true,
+   "head_drop_ratio": -0.023,
+   "face_visibility": 0.658,
+   "head_turn_ratio": -0.554,
+   "torso_deviation_deg": 14.452,
+   "frame_labels": {
+    "cui_dau": 30
+   }
+  },
+  {
+   "id": "069",
+   "file": "clips/069_S01_01m20s.mp4",
+   "seat": "S01",
+   "time": "01:20.0",
+   "predicted": "binh_thuong",
+   "predicted_text": "Ngồi bình thường (ngẩng đầu)",
+   "label_share": 0.93,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.813,
+   "hands_active": false,
+   "head_drop_ratio": 0.494,
+   "face_visibility": 0.961,
+   "head_turn_ratio": 0.047,
+   "torso_deviation_deg": -1.28,
+   "frame_labels": {
+    "quay_dau": 2,
+    "binh_thuong": 28
+   }
+  },
+  {
+   "id": "070",
+   "file": "clips/070_S03_01m21s.mp4",
+   "seat": "S03",
+   "time": "01:21.0",
+   "predicted": "cui_dau_viet",
+   "predicted_text": "Cúi đầu, tay cử động (hệ thống: viết, tính một phần)",
+   "label_share": 0.97,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.484,
+   "hands_active": true,
+   "head_drop_ratio": -0.348,
+   "face_visibility": 0.637,
+   "head_turn_ratio": -0.89,
+   "torso_deviation_deg": 44.093,
+   "frame_labels": {
+    "cui_dau": 29,
+    "quay_lung": 1
+   }
+  },
+  {
+   "id": "071",
+   "file": "clips/071_S03_01m23s.mp4",
+   "seat": "S03",
+   "time": "01:23.0",
+   "predicted": "cui_dau_viet",
+   "predicted_text": "Cúi đầu, tay cử động (hệ thống: viết, tính một phần)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.502,
+   "hands_active": true,
+   "head_drop_ratio": -0.552,
+   "face_visibility": 0.406,
+   "head_turn_ratio": -0.703,
+   "torso_deviation_deg": 49.329,
+   "frame_labels": {
+    "cui_dau": 30
+   }
+  },
+  {
+   "id": "072",
+   "file": "clips/072_S01_01m24s.mp4",
+   "seat": "S01",
+   "time": "01:24.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.826,
+   "hands_active": false,
+   "head_drop_ratio": 0.442,
+   "face_visibility": 0.954,
+   "head_turn_ratio": 0.235,
+   "torso_deviation_deg": 0.15,
+   "frame_labels": {
+    "quay_dau": 30
+   }
+  },
+  {
+   "id": "073",
+   "file": "clips/073_S04_01m24s.mp4",
+   "seat": "S04",
+   "time": "01:24.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.782,
+   "hands_active": false,
+   "head_drop_ratio": 0.241,
+   "face_visibility": 0.849,
+   "head_turn_ratio": -0.339,
+   "torso_deviation_deg": -0.214,
+   "frame_labels": {
+    "cui_dau": 30
+   }
+  },
+  {
+   "id": "074",
+   "file": "clips/074_S02_01m25s.mp4",
+   "seat": "S02",
+   "time": "01:25.0",
+   "predicted": "cui_dau_viet",
+   "predicted_text": "Cúi đầu, tay cử động (hệ thống: viết, tính một phần)",
+   "label_share": 0.8,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.605,
+   "hands_active": true,
+   "head_drop_ratio": 0.305,
+   "face_visibility": 0.78,
+   "head_turn_ratio": -0.518,
+   "torso_deviation_deg": 2.002,
+   "frame_labels": {
+    "quay_dau": 6,
+    "cui_dau": 24
+   }
+  },
+  {
+   "id": "075",
+   "file": "clips/075_S03_01m25s.mp4",
+   "seat": "S03",
+   "time": "01:25.0",
+   "predicted": "cui_dau_viet",
+   "predicted_text": "Cúi đầu, tay cử động (hệ thống: viết, tính một phần)",
+   "label_share": 0.83,
+   "frames_with_person": "29/30",
+   "pose_confidence": 0.489,
+   "hands_active": true,
+   "head_drop_ratio": -0.477,
+   "face_visibility": 0.501,
+   "head_turn_ratio": -0.427,
+   "torso_deviation_deg": 54.451,
+   "frame_labels": {
+    "nghieng_nguoi": 5,
+    "cui_dau": 24
+   }
+  },
+  {
+   "id": "076",
+   "file": "clips/076_S04_01m26s.mp4",
+   "seat": "S04",
+   "time": "01:26.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.776,
+   "hands_active": false,
+   "head_drop_ratio": 0.257,
+   "face_visibility": 0.873,
+   "head_turn_ratio": -0.355,
+   "torso_deviation_deg": -0.502,
+   "frame_labels": {
+    "cui_dau": 30
+   }
+  },
+  {
+   "id": "077",
+   "file": "clips/077_S02_01m27s.mp4",
+   "seat": "S02",
+   "time": "01:27.0",
+   "predicted": "cui_dau_viet",
+   "predicted_text": "Cúi đầu, tay cử động (hệ thống: viết, tính một phần)",
+   "label_share": 0.93,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.55,
+   "hands_active": true,
+   "head_drop_ratio": 0.199,
+   "face_visibility": 0.856,
+   "head_turn_ratio": -0.616,
+   "torso_deviation_deg": -5.177,
+   "frame_labels": {
+    "cui_dau": 28,
+    "quay_dau": 2
+   }
+  },
+  {
+   "id": "078",
+   "file": "clips/078_S03_01m29s.mp4",
+   "seat": "S03",
+   "time": "01:29.0",
+   "predicted": "cui_dau_viet",
+   "predicted_text": "Cúi đầu, tay cử động (hệ thống: viết, tính một phần)",
+   "label_share": 0.93,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.395,
+   "hands_active": true,
+   "head_drop_ratio": -0.522,
+   "face_visibility": 0.526,
+   "head_turn_ratio": -0.558,
+   "torso_deviation_deg": 65.388,
+   "frame_labels": {
+    "cui_dau": 28,
+    "quay_dau": 2
+   }
+  },
+  {
+   "id": "079",
+   "file": "clips/079_S01_01m31s.mp4",
+   "seat": "S01",
+   "time": "01:31.0",
+   "predicted": "binh_thuong",
+   "predicted_text": "Ngồi bình thường (ngẩng đầu)",
+   "label_share": 0.87,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.808,
+   "hands_active": false,
+   "head_drop_ratio": 0.523,
+   "face_visibility": 0.96,
+   "head_turn_ratio": -0.101,
+   "torso_deviation_deg": 9.345,
+   "frame_labels": {
+    "quay_dau": 4,
+    "binh_thuong": 26
+   }
+  },
+  {
+   "id": "080",
+   "file": "clips/080_S04_01m31s.mp4",
+   "seat": "S04",
+   "time": "01:31.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 0.97,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.82,
+   "hands_active": false,
+   "head_drop_ratio": 0.526,
+   "face_visibility": 0.78,
+   "head_turn_ratio": -0.785,
+   "torso_deviation_deg": 0.021,
+   "frame_labels": {
+    "cui_dau": 1,
+    "quay_dau": 29
+   }
+  },
+  {
+   "id": "081",
+   "file": "clips/081_S02_01m33s.mp4",
+   "seat": "S02",
+   "time": "01:33.0",
+   "predicted": "cui_dau_viet",
+   "predicted_text": "Cúi đầu, tay cử động (hệ thống: viết, tính một phần)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.763,
+   "hands_active": true,
+   "head_drop_ratio": 0.319,
+   "face_visibility": 0.943,
+   "head_turn_ratio": 0.155,
+   "torso_deviation_deg": 0.911,
+   "frame_labels": {
+    "cui_dau": 30
+   }
+  },
+  {
+   "id": "082",
+   "file": "clips/082_S01_01m34s.mp4",
+   "seat": "S01",
+   "time": "01:34.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 0.73,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.854,
+   "hands_active": false,
+   "head_drop_ratio": 0.386,
+   "face_visibility": 0.976,
+   "head_turn_ratio": 0.037,
+   "torso_deviation_deg": -3.885,
+   "frame_labels": {
+    "binh_thuong": 8,
+    "cui_dau": 22
+   }
+  },
+  {
+   "id": "083",
+   "file": "clips/083_S03_01m34s.mp4",
+   "seat": "S03",
+   "time": "01:34.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 0.73,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.819,
+   "hands_active": true,
+   "head_drop_ratio": 0.504,
+   "face_visibility": 0.878,
+   "head_turn_ratio": -0.973,
+   "torso_deviation_deg": -0.487,
+   "frame_labels": {
+    "quay_dau": 22,
+    "cui_dau": 8
+   }
+  },
+  {
+   "id": "084",
+   "file": "clips/084_S02_01m35s.mp4",
+   "seat": "S02",
+   "time": "01:35.0",
+   "predicted": "cui_dau_viet",
+   "predicted_text": "Cúi đầu, tay cử động (hệ thống: viết, tính một phần)",
+   "label_share": 0.97,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.71,
+   "hands_active": true,
+   "head_drop_ratio": 0.305,
+   "face_visibility": 0.912,
+   "head_turn_ratio": 0.339,
+   "torso_deviation_deg": 1.629,
+   "frame_labels": {
+    "cui_dau": 29,
+    "quay_dau": 1
+   }
+  },
+  {
+   "id": "085",
+   "file": "clips/085_S01_01m36s.mp4",
+   "seat": "S01",
+   "time": "01:36.0",
+   "predicted": "binh_thuong",
+   "predicted_text": "Ngồi bình thường (ngẩng đầu)",
+   "label_share": 0.83,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.864,
+   "hands_active": false,
+   "head_drop_ratio": 0.418,
+   "face_visibility": 0.97,
+   "head_turn_ratio": -0.031,
+   "torso_deviation_deg": -0.884,
+   "frame_labels": {
+    "cui_dau": 4,
+    "binh_thuong": 25,
+    "quay_dau": 1
+   }
+  },
+  {
+   "id": "086",
+   "file": "clips/086_S02_01m37s.mp4",
+   "seat": "S02",
+   "time": "01:37.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.782,
+   "hands_active": false,
+   "head_drop_ratio": 0.182,
+   "face_visibility": 0.954,
+   "head_turn_ratio": -0.092,
+   "torso_deviation_deg": 2.906,
+   "frame_labels": {
+    "cui_dau": 30
+   }
+  },
+  {
+   "id": "087",
+   "file": "clips/087_S03_01m38s.mp4",
+   "seat": "S03",
+   "time": "01:38.0",
+   "predicted": "cui_dau_viet",
+   "predicted_text": "Cúi đầu, tay cử động (hệ thống: viết, tính một phần)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.834,
+   "hands_active": true,
+   "head_drop_ratio": 0.105,
+   "face_visibility": 0.938,
+   "head_turn_ratio": -0.297,
+   "torso_deviation_deg": 1.96,
+   "frame_labels": {
+    "cui_dau": 30
+   }
+  },
+  {
+   "id": "088",
+   "file": "clips/088_S02_01m39s.mp4",
+   "seat": "S02",
+   "time": "01:39.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.785,
+   "hands_active": false,
+   "head_drop_ratio": 0.128,
+   "face_visibility": 0.955,
+   "head_turn_ratio": -0.178,
+   "torso_deviation_deg": 3.703,
+   "frame_labels": {
+    "cui_dau": 30
+   }
+  },
+  {
+   "id": "089",
+   "file": "clips/089_S04_01m39s.mp4",
+   "seat": "S04",
+   "time": "01:39.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.791,
+   "hands_active": false,
+   "head_drop_ratio": 0.505,
+   "face_visibility": 0.923,
+   "head_turn_ratio": -0.247,
+   "torso_deviation_deg": 0.154,
+   "frame_labels": {
+    "quay_dau": 30
+   }
+  },
+  {
+   "id": "090",
+   "file": "clips/090_S01_01m41s.mp4",
+   "seat": "S01",
+   "time": "01:41.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 0.9,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.783,
+   "hands_active": false,
+   "head_drop_ratio": 0.346,
+   "face_visibility": 0.955,
+   "head_turn_ratio": -0.081,
+   "torso_deviation_deg": 1.382,
+   "frame_labels": {
+    "cui_dau": 27,
+    "binh_thuong": 2,
+    "quay_dau": 1
+   }
+  },
+  {
+   "id": "091",
+   "file": "clips/091_S02_01m41s.mp4",
+   "seat": "S02",
+   "time": "01:41.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.797,
+   "hands_active": false,
+   "head_drop_ratio": 0.123,
+   "face_visibility": 0.955,
+   "head_turn_ratio": -0.115,
+   "torso_deviation_deg": 4.029,
+   "frame_labels": {
+    "cui_dau": 30
+   }
+  },
+  {
+   "id": "092",
+   "file": "clips/092_S04_01m44s.mp4",
+   "seat": "S04",
+   "time": "01:44.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.804,
+   "hands_active": false,
+   "head_drop_ratio": 0.31,
+   "face_visibility": 0.919,
+   "head_turn_ratio": -0.352,
+   "torso_deviation_deg": -1.594,
+   "frame_labels": {
+    "cui_dau": 30
+   }
+  },
+  {
+   "id": "093",
+   "file": "clips/093_S01_01m45s.mp4",
+   "seat": "S01",
+   "time": "01:45.0",
+   "predicted": "cui_dau_viet",
+   "predicted_text": "Cúi đầu, tay cử động (hệ thống: viết, tính một phần)",
+   "label_share": 0.83,
+   "frames_with_person": "24/30",
+   "pose_confidence": 0.808,
+   "hands_active": true,
+   "head_drop_ratio": 0.32,
+   "face_visibility": 0.947,
+   "head_turn_ratio": 0.281,
+   "torso_deviation_deg": -5.088,
+   "frame_labels": {
+    "quay_dau": 3,
+    "cui_dau": 20,
+    "binh_thuong": 1
+   }
+  },
+  {
+   "id": "094",
+   "file": "clips/094_S01_01m47s.mp4",
+   "seat": "S01",
+   "time": "01:47.0",
+   "predicted": "cui_dau_viet",
+   "predicted_text": "Cúi đầu, tay cử động (hệ thống: viết, tính một phần)",
+   "label_share": 0.87,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.853,
+   "hands_active": true,
+   "head_drop_ratio": 0.308,
+   "face_visibility": 0.963,
+   "head_turn_ratio": 0.247,
+   "torso_deviation_deg": -3.188,
+   "frame_labels": {
+    "cui_dau": 26,
+    "binh_thuong": 4
+   }
+  },
+  {
+   "id": "095",
+   "file": "clips/095_S05_01m47s.mp4",
+   "seat": "S05",
+   "time": "01:47.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.719,
+   "hands_active": false,
+   "head_drop_ratio": 0.686,
+   "face_visibility": 0.808,
+   "head_turn_ratio": -0.63,
+   "torso_deviation_deg": 3.157,
+   "frame_labels": {
+    "quay_dau": 30
+   }
+  },
+  {
+   "id": "096",
+   "file": "clips/096_S04_01m48s.mp4",
+   "seat": "S04",
+   "time": "01:48.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.828,
+   "hands_active": false,
+   "head_drop_ratio": 0.273,
+   "face_visibility": 0.903,
+   "head_turn_ratio": -0.334,
+   "torso_deviation_deg": -1.99,
+   "frame_labels": {
+    "cui_dau": 30
+   }
+  },
+  {
+   "id": "097",
+   "file": "clips/097_S01_01m54s.mp4",
+   "seat": "S01",
+   "time": "01:54.0",
+   "predicted": "cui_dau_viet",
+   "predicted_text": "Cúi đầu, tay cử động (hệ thống: viết, tính một phần)",
+   "label_share": 0.7,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.791,
+   "hands_active": true,
+   "head_drop_ratio": 0.341,
+   "face_visibility": 0.946,
+   "head_turn_ratio": -0.4,
+   "torso_deviation_deg": 7.17,
+   "frame_labels": {
+    "quay_dau": 9,
+    "cui_dau": 21
+   }
+  },
+  {
+   "id": "098",
+   "file": "clips/098_S02_01m55s.mp4",
+   "seat": "S02",
+   "time": "01:55.0",
+   "predicted": "cui_dau_viet",
+   "predicted_text": "Cúi đầu, tay cử động (hệ thống: viết, tính một phần)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.637,
+   "hands_active": true,
+   "head_drop_ratio": 0.269,
+   "face_visibility": 0.865,
+   "head_turn_ratio": -0.551,
+   "torso_deviation_deg": -0.333,
+   "frame_labels": {
+    "cui_dau": 30
+   }
+  },
+  {
+   "id": "099",
+   "file": "clips/099_S05_01m55s.mp4",
+   "seat": "S05",
+   "time": "01:55.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 0.7,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.625,
+   "hands_active": false,
+   "head_drop_ratio": 0.396,
+   "face_visibility": 0.931,
+   "head_turn_ratio": -0.198,
+   "torso_deviation_deg": 0.513,
+   "frame_labels": {
+    "quay_dau": 9,
+    "cui_dau": 21
+   }
+  },
+  {
+   "id": "100",
+   "file": "clips/100_S01_01m56s.mp4",
+   "seat": "S01",
+   "time": "01:56.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.781,
+   "hands_active": false,
+   "head_drop_ratio": 0.268,
+   "face_visibility": 0.937,
+   "head_turn_ratio": -0.481,
+   "torso_deviation_deg": 11.074,
+   "frame_labels": {
+    "cui_dau": 30
+   }
+  },
+  {
+   "id": "101",
+   "file": "clips/101_S02_01m59s.mp4",
+   "seat": "S02",
+   "time": "01:59.0",
+   "predicted": "cui_dau_viet",
+   "predicted_text": "Cúi đầu, tay cử động (hệ thống: viết, tính một phần)",
+   "label_share": 0.7,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.715,
+   "hands_active": true,
+   "head_drop_ratio": 0.251,
+   "face_visibility": 0.899,
+   "head_turn_ratio": -0.084,
+   "torso_deviation_deg": 0.977,
+   "frame_labels": {
+    "quay_dau": 7,
+    "binh_thuong": 2,
+    "cui_dau": 21
+   }
+  },
+  {
+   "id": "102",
+   "file": "clips/102_S04_02m02s.mp4",
+   "seat": "S04",
+   "time": "02:02.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 0.93,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.818,
+   "hands_active": false,
+   "head_drop_ratio": 0.645,
+   "face_visibility": 0.949,
+   "head_turn_ratio": -0.287,
+   "torso_deviation_deg": -0.996,
+   "frame_labels": {
+    "quay_dau": 28,
+    "cui_dau": 2
+   }
+  },
+  {
+   "id": "103",
+   "file": "clips/103_S05_02m04s.mp4",
+   "seat": "S05",
+   "time": "02:04.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 0.63,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.718,
+   "hands_active": false,
+   "head_drop_ratio": 0.383,
+   "face_visibility": 0.939,
+   "head_turn_ratio": -0.275,
+   "torso_deviation_deg": -1.465,
+   "frame_labels": {
+    "cui_dau": 19,
+    "quay_dau": 11
+   }
+  },
+  {
+   "id": "104",
+   "file": "clips/104_S05_02m08s.mp4",
+   "seat": "S05",
+   "time": "02:08.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.619,
+   "hands_active": false,
+   "head_drop_ratio": 0.491,
+   "face_visibility": 0.93,
+   "head_turn_ratio": -0.304,
+   "torso_deviation_deg": -1.819,
+   "frame_labels": {
+    "quay_dau": 30
+   }
+  },
+  {
+   "id": "105",
+   "file": "clips/105_S02_02m11s.mp4",
+   "seat": "S02",
+   "time": "02:11.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 0.9,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.784,
+   "hands_active": false,
+   "head_drop_ratio": 0.343,
+   "face_visibility": 0.925,
+   "head_turn_ratio": -0.316,
+   "torso_deviation_deg": -0.723,
+   "frame_labels": {
+    "cui_dau": 27,
+    "quay_dau": 3
+   }
+  },
+  {
+   "id": "106",
+   "file": "clips/106_S04_02m11s.mp4",
+   "seat": "S04",
+   "time": "02:11.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.812,
+   "hands_active": false,
+   "head_drop_ratio": 0.494,
+   "face_visibility": 0.946,
+   "head_turn_ratio": -0.277,
+   "torso_deviation_deg": 0.917,
+   "frame_labels": {
+    "quay_dau": 30
+   }
+  },
+  {
+   "id": "107",
+   "file": "clips/107_S02_02m16s.mp4",
+   "seat": "S02",
+   "time": "02:16.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 0.83,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.689,
+   "hands_active": false,
+   "head_drop_ratio": 0.377,
+   "face_visibility": 0.947,
+   "head_turn_ratio": 0.209,
+   "torso_deviation_deg": -1.425,
+   "frame_labels": {
+    "quay_dau": 5,
+    "cui_dau": 25
+   }
+  },
+  {
+   "id": "108",
+   "file": "clips/108_S04_02m19s.mp4",
+   "seat": "S04",
+   "time": "02:19.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.826,
+   "hands_active": false,
+   "head_drop_ratio": 0.604,
+   "face_visibility": 0.954,
+   "head_turn_ratio": -0.278,
+   "torso_deviation_deg": 0.555,
+   "frame_labels": {
+    "quay_dau": 30
+   }
+  },
+  {
+   "id": "109",
+   "file": "clips/109_S01_02m20s.mp4",
+   "seat": "S01",
+   "time": "02:20.0",
+   "predicted": "binh_thuong",
+   "predicted_text": "Ngồi bình thường (ngẩng đầu)",
+   "label_share": 0.7,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.824,
+   "hands_active": false,
+   "head_drop_ratio": 0.538,
+   "face_visibility": 0.967,
+   "head_turn_ratio": -0.064,
+   "torso_deviation_deg": 8.45,
+   "frame_labels": {
+    "quay_dau": 9,
+    "binh_thuong": 21
+   }
+  },
+  {
+   "id": "110",
+   "file": "clips/110_S05_02m21s.mp4",
+   "seat": "S05",
+   "time": "02:21.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.65,
+   "hands_active": false,
+   "head_drop_ratio": 0.615,
+   "face_visibility": 0.939,
+   "head_turn_ratio": -0.314,
+   "torso_deviation_deg": 0.166,
+   "frame_labels": {
+    "quay_dau": 30
+   }
+  },
+  {
+   "id": "111",
+   "file": "clips/111_S01_02m22s.mp4",
+   "seat": "S01",
+   "time": "02:22.0",
+   "predicted": "binh_thuong",
+   "predicted_text": "Ngồi bình thường (ngẩng đầu)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.814,
+   "hands_active": false,
+   "head_drop_ratio": 0.49,
+   "face_visibility": 0.967,
+   "head_turn_ratio": -0.043,
+   "torso_deviation_deg": 9.734,
+   "frame_labels": {
+    "binh_thuong": 30
+   }
+  },
+  {
+   "id": "112",
+   "file": "clips/112_S02_02m22s.mp4",
+   "seat": "S02",
+   "time": "02:22.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 1.0,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.664,
+   "hands_active": false,
+   "head_drop_ratio": 0.166,
+   "face_visibility": 0.624,
+   "head_turn_ratio": -0.302,
+   "torso_deviation_deg": 1.872,
+   "frame_labels": {
+    "cui_dau": 30
+   }
+  },
+  {
+   "id": "113",
+   "file": "clips/113_S01_02m24s.mp4",
+   "seat": "S01",
+   "time": "02:24.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 0.7,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.825,
+   "hands_active": false,
+   "head_drop_ratio": 0.451,
+   "face_visibility": 0.945,
+   "head_turn_ratio": -0.44,
+   "torso_deviation_deg": 7.943,
+   "frame_labels": {
+    "binh_thuong": 9,
+    "quay_dau": 21
+   }
+  },
+  {
+   "id": "114",
+   "file": "clips/114_S01_02m29s.mp4",
+   "seat": "S01",
+   "time": "02:29.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 0.9,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.784,
+   "hands_active": false,
+   "head_drop_ratio": 0.491,
+   "face_visibility": 0.956,
+   "head_turn_ratio": -0.382,
+   "torso_deviation_deg": 6.71,
+   "frame_labels": {
+    "binh_thuong": 3,
+    "quay_dau": 27
+   }
+  },
+  {
+   "id": "115",
+   "file": "clips/115_S01_02m31s.mp4",
+   "seat": "S01",
+   "time": "02:31.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 0.7,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.789,
+   "hands_active": false,
+   "head_drop_ratio": 0.498,
+   "face_visibility": 0.959,
+   "head_turn_ratio": -0.264,
+   "torso_deviation_deg": 6.158,
+   "frame_labels": {
+    "quay_dau": 21,
+    "binh_thuong": 7,
+    "cui_dau": 2
+   }
+  },
+  {
+   "id": "116",
+   "file": "clips/116_S01_02m33s.mp4",
+   "seat": "S01",
+   "time": "02:33.0",
+   "predicted": "binh_thuong",
+   "predicted_text": "Ngồi bình thường (ngẩng đầu)",
+   "label_share": 0.77,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.819,
+   "hands_active": false,
+   "head_drop_ratio": 0.464,
+   "face_visibility": 0.959,
+   "head_turn_ratio": 0.043,
+   "torso_deviation_deg": 2.902,
+   "frame_labels": {
+    "binh_thuong": 23,
+    "quay_dau": 7
+   }
+  },
+  {
+   "id": "117",
+   "file": "clips/117_S02_02m33s.mp4",
+   "seat": "S02",
+   "time": "02:33.0",
+   "predicted": "cui_dau_viet",
+   "predicted_text": "Cúi đầu, tay cử động (hệ thống: viết, tính một phần)",
+   "label_share": 0.9,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.757,
+   "hands_active": true,
+   "head_drop_ratio": 0.317,
+   "face_visibility": 0.952,
+   "head_turn_ratio": -0.184,
+   "torso_deviation_deg": 0.711,
+   "frame_labels": {
+    "cui_dau": 27,
+    "quay_dau": 3
+   }
+  },
+  {
+   "id": "118",
+   "file": "clips/118_S04_02m34s.mp4",
+   "seat": "S04",
+   "time": "02:34.0",
+   "predicted": "quay_dau",
+   "predicted_text": "Quay đầu sang bên (thành phần của nói chuyện riêng)",
+   "label_share": 0.93,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.834,
+   "hands_active": false,
+   "head_drop_ratio": 0.564,
+   "face_visibility": 0.941,
+   "head_turn_ratio": -0.341,
+   "torso_deviation_deg": -0.826,
+   "frame_labels": {
+    "quay_dau": 28,
+    "cui_dau": 2
+   }
+  },
+  {
+   "id": "119",
+   "file": "clips/119_S01_02m35s.mp4",
+   "seat": "S01",
+   "time": "02:35.0",
+   "predicted": "binh_thuong",
+   "predicted_text": "Ngồi bình thường (ngẩng đầu)",
+   "label_share": 0.7,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.81,
+   "hands_active": false,
+   "head_drop_ratio": 0.447,
+   "face_visibility": 0.959,
+   "head_turn_ratio": -0.087,
+   "torso_deviation_deg": 1.914,
+   "frame_labels": {
+    "binh_thuong": 21,
+    "quay_dau": 8,
+    "cui_dau": 1
+   }
+  },
+  {
+   "id": "120",
+   "file": "clips/120_S02_02m35s.mp4",
+   "seat": "S02",
+   "time": "02:35.0",
+   "predicted": "cui_dau",
+   "predicted_text": "Cúi đầu, tay yên (hệ thống: buồn ngủ)",
+   "label_share": 0.97,
+   "frames_with_person": "30/30",
+   "pose_confidence": 0.702,
+   "hands_active": false,
+   "head_drop_ratio": 0.164,
+   "face_visibility": 0.758,
+   "head_turn_ratio": 0.044,
+   "torso_deviation_deg": 3.011,
+   "frame_labels": {
+    "quay_dau": 1,
+    "cui_dau": 29
+   }
+  }
+ ]
+}

@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -13,6 +14,8 @@ class StudentDetailBottomSheet extends StatefulWidget {
   final SeatInfo? seatInfo;
   final String? sessionStatus;
   final Function(bool isPresent, bool isAttention, String note)? onSessionUpdated;
+  final FirebaseFirestore? firestore;
+  final StudentProfileService? profileService;
 
   const StudentDetailBottomSheet({
     super.key,
@@ -22,6 +25,8 @@ class StudentDetailBottomSheet extends StatefulWidget {
     this.seatInfo,
     this.sessionStatus,
     this.onSessionUpdated,
+    this.firestore,
+    this.profileService,
   });
 
   static Future<void> show({
@@ -32,6 +37,8 @@ class StudentDetailBottomSheet extends StatefulWidget {
     SeatInfo? seatInfo,
     String? sessionStatus,
     Function(bool isPresent, bool isAttention, String note)? onSessionUpdated,
+    FirebaseFirestore? firestore,
+    StudentProfileService? profileService,
   }) {
     return showModalBottomSheet(
       context: context,
@@ -44,6 +51,8 @@ class StudentDetailBottomSheet extends StatefulWidget {
         seatInfo: seatInfo,
         sessionStatus: sessionStatus,
         onSessionUpdated: onSessionUpdated,
+        firestore: firestore,
+        profileService: profileService,
       ),
     );
   }
@@ -54,10 +63,13 @@ class StudentDetailBottomSheet extends StatefulWidget {
 }
 
 class _StudentDetailBottomSheetState extends State<StudentDetailBottomSheet> {
-  final StudentProfileService _service = StudentProfileService();
+  late final StudentProfileService _service;
   bool _isLoading = true;
   StudentFullProfile? _profile;
 
+  late bool _initialPresent;
+  late bool _initialDistracted;
+  late String _initialNote;
   late bool _currentPresent;
   late bool _currentDistracted;
   late TextEditingController _noteController;
@@ -65,10 +77,14 @@ class _StudentDetailBottomSheetState extends State<StudentDetailBottomSheet> {
   @override
   void initState() {
     super.initState();
-    _currentPresent = widget.seatInfo?.present ?? true;
-    _currentDistracted = widget.seatInfo?.distracted ?? false;
-    _noteController =
-        TextEditingController(text: widget.seatInfo?.note ?? '');
+    _service = widget.profileService ??
+        StudentProfileService(firestore: widget.firestore);
+    _initialPresent = widget.seatInfo?.present ?? true;
+    _initialDistracted = widget.seatInfo?.distracted ?? false;
+    _initialNote = widget.seatInfo?.note ?? '';
+    _currentPresent = _initialPresent;
+    _currentDistracted = _initialDistracted;
+    _noteController = TextEditingController(text: _initialNote);
     _loadData();
   }
 
@@ -79,17 +95,49 @@ class _StudentDetailBottomSheetState extends State<StudentDetailBottomSheet> {
   }
 
   Future<void> _loadData() async {
-    final profile = await _service.getStudentFullProfile(
-      studentId: widget.studentId,
-      classId: widget.classId,
-      initialStudentModel: widget.studentModel,
-    );
+    StudentFullProfile? profile;
+    try {
+      profile = await _service.getStudentFullProfile(
+        studentId: widget.studentId,
+        classId: widget.classId,
+        initialStudentModel: widget.studentModel,
+      );
+    } catch (_) {
+      try {
+        profile = await _service.getStudentFullProfile(
+          studentId: widget.studentId,
+          classId: widget.classId,
+          initialStudentModel: widget.studentModel,
+          forceServer: false,
+        );
+      } catch (e) {
+        debugPrint('Lỗi tải hồ sơ học sinh: $e');
+      }
+    }
     if (mounted) {
       setState(() {
-        _profile = profile;
+        _profile = profile ??
+            StudentFullProfile(
+              student: widget.studentModel ??
+                  StudentModel(
+                    id: widget.studentId,
+                    name: widget.seatInfo?.fullName ?? 'Học sinh',
+                    short: widget.seatInfo?.name ?? 'HS',
+                  ),
+              isParentLinked: false,
+              parentDisplayName: 'Chưa liên kết tài khoản',
+              parentPhone: widget.seatInfo?.parentPhone ?? 'Chưa cập nhật',
+              parentEmail: 'Chưa có email',
+              stats: StudentAttendanceStats.empty(),
+            );
         _isLoading = false;
       });
     }
+  }
+
+  bool _hasValidPhone(String phone) {
+    final clean = phone.trim();
+    return clean.isNotEmpty && !clean.toLowerCase().contains('chưa');
   }
 
   void _copyToClipboard(String text, String label) {
@@ -173,14 +221,21 @@ class _StudentDetailBottomSheetState extends State<StudentDetailBottomSheet> {
               ),
               onPressed: () {
                 if (widget.seatInfo != null) {
-                  widget.seatInfo!.present = _currentPresent;
-                  widget.seatInfo!.distracted = _currentDistracted;
-                  widget.seatInfo!.note = _noteController.text;
-                  widget.onSessionUpdated?.call(
-                    _currentPresent,
-                    !_currentDistracted,
-                    _noteController.text,
-                  );
+                  final effectiveDistracted =
+                      _currentPresent ? _currentDistracted : false;
+                  final changed = _currentPresent != _initialPresent ||
+                      effectiveDistracted != _initialDistracted ||
+                      _noteController.text != _initialNote;
+                  if (changed) {
+                    widget.seatInfo!.present = _currentPresent;
+                    widget.seatInfo!.distracted = effectiveDistracted;
+                    widget.seatInfo!.note = _noteController.text;
+                    widget.onSessionUpdated?.call(
+                      _currentPresent,
+                      _currentPresent && !effectiveDistracted,
+                      _noteController.text,
+                    );
+                  }
                 }
                 Navigator.pop(context);
               },
@@ -298,7 +353,7 @@ class _StudentDetailBottomSheetState extends State<StudentDetailBottomSheet> {
                   stats.warningMessage,
                   style: const TextStyle(fontSize: 12, color: Color(0xFF7F1D1D), height: 1.3),
                 ),
-                if (_profile!.parentPhone.isNotEmpty && _profile!.parentPhone != 'Chưa cập nhật') ...[
+                if (_hasValidPhone(_profile!.parentPhone)) ...[
                   const SizedBox(height: 8),
                   InkWell(
                     onTap: () => _copyToClipboard(_profile!.parentPhone, 'SĐT Phụ huynh'),
@@ -349,20 +404,31 @@ class _StudentDetailBottomSheetState extends State<StudentDetailBottomSheet> {
               const Icon(Icons.phone_outlined, size: 18, color: AppColors.muted),
               const SizedBox(width: 10),
               const Text('SĐT Phụ huynh', style: TextStyle(fontSize: 13, color: AppColors.muted)),
-              const Spacer(),
-              InkWell(
-                onTap: p.parentPhone != 'Chưa cập nhật' ? () => _copyToClipboard(p.parentPhone, 'SĐT Phụ huynh') : null,
-                child: Row(
-                  children: [
-                    Text(
-                      p.parentPhone,
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: p.parentPhone != 'Chưa cập nhật' ? AppColors.brand : AppColors.navy),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: InkWell(
+                    onTap: _hasValidPhone(p.parentPhone) ? () => _copyToClipboard(p.parentPhone, 'SĐT Phụ huynh') : null,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            p.parentPhone,
+                            textAlign: TextAlign.end,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _hasValidPhone(p.parentPhone) ? AppColors.brand : AppColors.navy),
+                          ),
+                        ),
+                        if (_hasValidPhone(p.parentPhone)) ...[
+                          const SizedBox(width: 6),
+                          const Icon(Icons.copy, size: 13, color: AppColors.brand),
+                        ],
+                      ],
                     ),
-                    if (p.parentPhone != 'Chưa cập nhật') ...[
-                      const SizedBox(width: 6),
-                      const Icon(Icons.copy, size: 13, color: AppColors.brand),
-                    ],
-                  ],
+                  ),
                 ),
               ),
             ],
@@ -403,13 +469,27 @@ class _StudentDetailBottomSheetState extends State<StudentDetailBottomSheet> {
   }
 
   Widget _buildAttentionSection() {
-    final score = _profile!.stats.avgAttentionScore;
+    final stats = _profile!.stats;
+    final hasData = stats.hasAttentionData;
+    final score = stats.avgAttentionScore;
     Color color;
     String ratingStr;
-    if (score >= 80) { color = AppColors.brand; ratingStr = 'Tốt'; }
-    else if (score >= 65) { color = const Color(0xFF2563EB); ratingStr = 'Khá'; }
-    else if (score >= 50) { color = const Color(0xFFD9822B); ratingStr = 'Trung bình'; }
-    else { color = const Color(0xFFDC2626); ratingStr = 'Cần cải thiện'; }
+    if (!hasData) {
+      color = AppColors.muted;
+      ratingStr = 'Chưa có dữ liệu';
+    } else if (score >= 80) {
+      color = AppColors.brand;
+      ratingStr = 'Tốt';
+    } else if (score >= 65) {
+      color = const Color(0xFF2563EB);
+      ratingStr = 'Khá';
+    } else if (score >= 50) {
+      color = const Color(0xFFD9822B);
+      ratingStr = 'Trung bình';
+    } else {
+      color = const Color(0xFFDC2626);
+      ratingStr = 'Cần cải thiện';
+    }
 
     return _buildCardWrapper(
       title: 'MỨC ĐỘ TẬP TRUNG TRUNG BÌNH',
@@ -419,13 +499,13 @@ class _StudentDetailBottomSheetState extends State<StudentDetailBottomSheet> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text('Đánh giá tích lũy ($ratingStr)', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.navy)),
-              Text('$score%', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: color)),
+              Text(hasData ? '$score%' : '--', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: color)),
             ],
           ),
           const SizedBox(height: 8),
           ClipRRect(
             borderRadius: BorderRadius.circular(10),
-            child: LinearProgressIndicator(value: (score / 100).clamp(0.0, 1.0), minHeight: 10, backgroundColor: AppColors.appBg, valueColor: AlwaysStoppedAnimation<Color>(color)),
+            child: LinearProgressIndicator(value: hasData ? (score / 100).clamp(0.0, 1.0) : 0.0, minHeight: 10, backgroundColor: AppColors.appBg, valueColor: AlwaysStoppedAnimation<Color>(color)),
           ),
         ],
       ),
@@ -463,13 +543,17 @@ class _StudentDetailBottomSheetState extends State<StudentDetailBottomSheet> {
           ),
           if (_currentPresent) ...[
             const SizedBox(height: 12),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              title: const Text('Mất tập trung trong phiên này'),
-              value: _currentDistracted,
-              activeColor: const Color(0xFFD9822B),
-              onChanged: (val) => setState(() => _currentDistracted = val ?? false),
+            Material(
+              color: Colors.transparent,
+              child: CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: const Text('Mất tập trung trong phiên này'),
+                value: _currentDistracted,
+                activeColor: const Color(0xFFD9822B),
+                onChanged: (val) =>
+                    setState(() => _currentDistracted = val ?? false),
+              ),
             ),
           ],
           const SizedBox(height: 12),
@@ -505,7 +589,7 @@ class _StudentDetailBottomSheetState extends State<StudentDetailBottomSheet> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(title, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.muted, letterSpacing: 0.5)),
-              if (trailingWidget != null) trailingWidget,
+              ?trailingWidget,
             ],
           ),
           const SizedBox(height: 12),
@@ -537,8 +621,16 @@ class _StudentDetailBottomSheetState extends State<StudentDetailBottomSheet> {
         Icon(icon, size: 18, color: AppColors.muted),
         const SizedBox(width: 10),
         Text(label, style: const TextStyle(fontSize: 13, color: AppColors.muted)),
-        const Spacer(),
-        Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.navy)),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.navy),
+          ),
+        ),
       ],
     );
   }

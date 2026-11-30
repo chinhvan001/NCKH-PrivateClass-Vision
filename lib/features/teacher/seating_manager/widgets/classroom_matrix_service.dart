@@ -1,62 +1,67 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../../../core/constants/firestore_constants.dart';
+import '../../../../core/utils/firestore_fresh.dart';
+import '../../../../core/utils/firestore_parsers.dart';
+import '../../../../core/utils/seat_map_parser.dart';
 
 class ClassroomMatrixService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
-  /// Lấy thông tin kích thước ma trận phòng học từ classes document
-  /// (row_count / column_count đã nằm trong classes, không cần collection riêng)
-  Future<Map<String, dynamic>?> getClassroomMatrixInfo(
-    String classId,
-  ) async {
-    final doc =
-        await _firestore.collection(FirestoreConstants.classes).doc(classId).get();
-
-    if (doc.exists) {
-      final data = doc.data()!;
-      return {
-        'classroom_id': doc.id,
-        'classroom_name': data['class_name'] ?? 'Chưa cập nhật',
-        'camera_name': data['camera_id'] ?? '',
-        'rows': (data['row_count'] as num?)?.toInt() ??
-            (data['rows'] as num?)?.toInt() ??
-            5,
-        'cols': (data['column_count'] as num?)?.toInt() ??
-            (data['columns'] as num?)?.toInt() ??
-            8,
-        'status': data['status'] ?? 'offline',
-      };
-    }
-
+  Map<String, dynamic> _extractMatrix(String classId, Map<String, dynamic> data) {
+    final parsed = SeatMapParser.parse(
+      data['seat_map'] ?? data['seatmap'],
+      explicitRows: FirestoreParsers.integer(data, ['row_count', 'rows']),
+      explicitCols: FirestoreParsers.integer(data, ['column_count', 'columns']),
+    );
     return {
       'classroom_id': classId,
-      'classroom_name': 'Phòng học mặc định',
-      'rows': 5,
-      'cols': 8,
+      'classroom_name': FirestoreParsers.string(data, ['class_name'], 'Chưa cập nhật'),
+      'camera_name': FirestoreParsers.string(data, ['camera_id']),
+      'rows': parsed.rows,
+      'cols': parsed.cols,
+      'total_seats': parsed.totalSeats,
+      'grid_item_count': parsed.gridItemCount,
+      'status': FirestoreParsers.string(data, ['status'], 'offline'),
     };
   }
 
-  /// Stream lắng nghe thay đổi từ classes document
+  /// Lấy kích thước ma trận động hoàn toàn từ `classes/{classId}` (không hardcode 5x8).
+  Future<Map<String, dynamic>?> getClassroomMatrixInfo(
+    String classId, {
+    bool forceServer = false,
+  }) async {
+    final opts = FirestoreFresh.options(forceServer: forceServer);
+    DocumentSnapshot<Map<String, dynamic>> doc;
+    try {
+      doc = await _firestore
+          .collection(FirestoreConstants.classes)
+          .doc(classId)
+          .get(opts);
+    } catch (_) {
+      if (!forceServer) rethrow;
+      doc = await _firestore
+          .collection(FirestoreConstants.classes)
+          .doc(classId)
+          .get();
+    }
+
+    if (doc.exists && doc.data() != null) {
+      return _extractMatrix(doc.id, doc.data()!);
+    }
+
+    return null;
+  }
+
+  /// Stream lắng nghe thay đổi kích thước ma trận từ `classes/{classId}`.
   Stream<Map<String, dynamic>?> getClassroomMatrixStream(String classId) {
     return _firestore
         .collection(FirestoreConstants.classes)
         .doc(classId)
         .snapshots()
         .map((doc) {
-      if (!doc.exists) return null;
-      final data = doc.data()!;
-      return {
-        'classroom_id': doc.id,
-        'classroom_name': data['class_name'] ?? '',
-        'rows': (data['row_count'] as num?)?.toInt() ??
-            (data['rows'] as num?)?.toInt() ??
-            5,
-        'cols': (data['column_count'] as num?)?.toInt() ??
-            (data['columns'] as num?)?.toInt() ??
-            8,
-        'status': data['status'] ?? 'offline',
-      };
+      if (!doc.exists || doc.data() == null) return null;
+      return _extractMatrix(doc.id, doc.data()!);
     });
   }
 }

@@ -52,6 +52,8 @@ class SeatingSaveValidator {
     required List<String?> draftSeats,
     required List<SeatStudent> roster,
     int lockedCount = 0,
+    Set<int>? validCellIndices,
+    Set<int> lockedCells = const {},
   }) {
     if (roster.isEmpty) {
       return const SeatingValidationResult(
@@ -63,8 +65,15 @@ class SeatingSaveValidator {
       );
     }
 
+    final effectiveLockedCount =
+        lockedCells.isNotEmpty ? lockedCells.length : lockedCount;
+
     // Số ghế không đủ cho cả lớp -> không thể xếp hết, báo rõ nguyên nhân.
-    final usableSeats = draftSeats.length - lockedCount;
+    final totalAvailableCells =
+        (validCellIndices != null && validCellIndices.isNotEmpty)
+            ? validCellIndices.length
+            : draftSeats.length;
+    final usableSeats = totalAvailableCells - effectiveLockedCount;
     if (usableSeats < roster.length) {
       return SeatingValidationResult(
         canSave: false,
@@ -76,12 +85,29 @@ class SeatingSaveValidator {
       );
     }
 
-    // Chỉ tính các id thật sự thuộc roster (bỏ qua id lạ nếu có).
+    // Chỉ tính các id thật sự thuộc roster ở các ô KHÔNG bị khóa; chặn trùng 1 HS ở 2 ghế.
     final rosterIds = roster.map((s) => s.id).toSet();
-    final seatedIds = <String>{
-      for (final id in draftSeats)
-        if (id != null && rosterIds.contains(id)) id,
-    };
+    final seatedIds = <String>{};
+    final duplicateIds = <String>{};
+    for (var i = 0; i < draftSeats.length; i++) {
+      if (lockedCells.contains(i)) continue;
+      final id = draftSeats[i];
+      if (id == null || !rosterIds.contains(id)) continue;
+      if (!seatedIds.add(id)) {
+        duplicateIds.add(id);
+      }
+    }
+
+    if (duplicateIds.isNotEmpty) {
+      return SeatingValidationResult(
+        canSave: false,
+        message: 'Phát hiện ${duplicateIds.length} học sinh bị gán trùng nhiều ghế. '
+            'Vui lòng kiểm tra lại trước khi lưu.',
+        missingStudents: const [],
+        totalStudents: roster.length,
+        assignedCount: seatedIds.length,
+      );
+    }
 
     final missing =
         roster.where((s) => !seatedIds.contains(s.id)).toList(growable: false);
@@ -108,15 +134,22 @@ class SeatingSaveValidator {
 
   /// Kiểm tra theo danh sách id bắt buộc (dùng trong repository, nơi chỉ có
   /// các student_id của classes.seat_map mà không có SeatStudent).
-  /// Ném [IncompleteSeatingException] nếu còn id chưa có chỗ.
+  /// Ném [IncompleteSeatingException] nếu còn id chưa có chỗ, hoặc [StateError]
+  /// nếu phát hiện trùng 1 học sinh ở nhiều ghế.
   static void ensureAllAssigned({
     required List<String?> draftSeats,
     required Iterable<String> requiredStudentIds,
+    Set<int> lockedCells = const {},
   }) {
-    final seatedIds = <String>{
-      for (final id in draftSeats)
-        if (id != null) id,
-    };
+    final seatedIds = <String>{};
+    for (var i = 0; i < draftSeats.length; i++) {
+      if (lockedCells.contains(i)) continue;
+      final id = draftSeats[i];
+      if (id == null) continue;
+      if (!seatedIds.add(id)) {
+        throw StateError('Học sinh "$id" bị gán trùng nhiều hơn 1 ghế.');
+      }
+    }
     final missing =
         requiredStudentIds.where((id) => !seatedIds.contains(id)).toList();
     if (missing.isNotEmpty) {

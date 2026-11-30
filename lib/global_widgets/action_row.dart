@@ -6,18 +6,20 @@ class ActionRow extends StatelessWidget {
   final IconData icon;
   final String label;
   final String? hint;
+  final VoidCallback? onTap;
 
   const ActionRow({
     super.key,
     required this.icon,
     required this.label,
     this.hint,
+    this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      onTap: () {},
+      onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Row(

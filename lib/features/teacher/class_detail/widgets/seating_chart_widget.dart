@@ -11,37 +11,38 @@ class SeatingChartWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    int rows = controller.classroomRows;
-    int cols = controller.classroomColumns;
+    final parsed = controller.parsedSeatMap;
+    final int rows = controller.classroomRows;
+    final int cols = controller.classroomColumns;
     final List<StudentModel> roster = controller.students;
+    final bool hasMatrix = rows > 0 && cols > 0;
+    final int itemCount = !hasMatrix
+        ? 0
+        : (parsed.gridItemCount > 0 ? parsed.gridItemCount : rows * cols);
+    final Set<int> validIndices = parsed.validCellIndices;
 
-    // Tự động mở rộng grid nếu có học sinh ngồi ngoài phạm vi mặc định
-    for (final student in roster) {
-      final r = student.row ?? 0;
-      final c = student.column ?? 0;
-      if (r > rows) rows = r;
-      if (c > cols) cols = c;
-    }
-
-    final List<StudentModel?> seats = List.filled(rows * cols, null);
+    final List<StudentModel?> seats =
+        itemCount > 0 ? List.filled(itemCount, null) : const [];
     int assignedCount = 0;
 
-    for (final student in roster) {
-      final r = student.row ?? 0;
-      final c = student.column ?? 0;
+    if (itemCount > 0) {
+      for (final student in roster) {
+        final r = student.row ?? 0;
+        final c = student.column ?? 0;
 
-      if (r > 0 && c > 0) {
-        final index = (r - 1) * cols + (c - 1);
-        if (index >= 0 && index < seats.length) {
-          // Nếu chỗ này chưa có ai ngồi thì mới tăng biến đếm (tránh đếm trùng nếu 2 HS cùng toạ độ)
-          if (seats[index] == null) {
-            assignedCount++;
+        if (r > 0 && c > 0 && r <= rows && c <= cols) {
+          final index = (r - 1) * cols + (c - 1);
+          if (index >= 0 && index < seats.length) {
+            if (seats[index] == null) {
+              assignedCount++;
+            }
+            seats[index] = student;
           }
-          // Học sinh được load sau sẽ ghi đè lên học sinh trước nếu trùng toạ độ
-          seats[index] = student;
         }
       }
     }
+
+    final int totalSeats = controller.totalConfiguredSeats;
 
     return SingleChildScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -84,7 +85,7 @@ class SeatingChartWidget extends StatelessWidget {
                       style: TextStyle(fontSize: 12, color: AppColors.muted),
                     ),
                     Text(
-                      '$assignedCount/${rows * cols} chỗ',
+                      '$assignedCount/$totalSeats chỗ',
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
@@ -97,7 +98,34 @@ class SeatingChartWidget extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          Container(
+          if (!hasMatrix)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(28),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.hair),
+              ),
+              child: const Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.grid_off_outlined,
+                    size: 36,
+                    color: AppColors.muted,
+                  ),
+                  SizedBox(height: 8),
+                  Text(
+                    'Lớp học chưa được cấu hình sơ đồ chỗ ngồi trên hệ thống.',
+                    style: TextStyle(fontSize: 13, color: AppColors.muted),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
+            )
+          else
+            Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: Colors.white,
@@ -134,8 +162,12 @@ class SeatingChartWidget extends StatelessWidget {
                     mainAxisSpacing: 4,
                     childAspectRatio: 1.0,
                   ),
-                  itemCount: rows * cols,
+                  itemCount: itemCount,
                   itemBuilder: (context, index) {
+                    if (validIndices.isNotEmpty &&
+                        !validIndices.contains(index)) {
+                      return const SizedBox.shrink();
+                    }
                     final student = seats[index];
                     final bool hasStudent = student != null;
 

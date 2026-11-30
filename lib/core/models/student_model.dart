@@ -8,6 +8,8 @@ class StudentModel {
   final String short;
   final int? row;
   final int? column;
+  final String classId;
+  final String email;
   final String gender;
   final String birthday;
   final String parentId;
@@ -24,6 +26,8 @@ class StudentModel {
     required this.short,
     this.row,
     this.column,
+    this.classId = '',
+    this.email = '',
     this.gender = '',
     this.birthday = '',
     this.parentId = '',
@@ -35,7 +39,8 @@ class StudentModel {
     this.status = 'active',
   });
 
-  /// Factory constructor parsing document from `students` collection.
+  /// Factory constructor parsing document from `students` collection
+  /// (synced with `doc/firestore_schema.json`, including hyphenated `e-mail`).
   factory StudentModel.fromFirestore(
     DocumentSnapshot doc, {
     int? row,
@@ -44,17 +49,20 @@ class StudentModel {
   }) {
     final data = doc.data() as Map<String, dynamic>? ?? {};
 
-    // Typo-safe full-name with fallback chain
+    // Typo-safe full-name with fallback chain (schema: `full_name`)
     final String fullName = FirestoreParsers.string(
       data,
-      ['fullname', 'full_name', 'student_name', 'name'],
+      ['full_name', 'fullname', 'student_name', 'name'],
       'Học sinh',
     );
 
-    // Auto calculate short name if not provided
-    final String shortName =
-        data['short_name']?.toString() ??
-        (fullName.trim().isNotEmpty ? fullName.trim().split(' ').last : 'HS');
+    // Auto calculate short name if not provided or empty
+    final String rawShort = FirestoreParsers.string(data, ['short_name']).trim();
+    final String shortName = rawShort.isNotEmpty
+        ? rawShort
+        : (fullName.trim().isNotEmpty
+            ? fullName.trim().split(RegExp(r'\s+')).last
+            : 'HS');
 
     final birthdayStr = FirestoreParsers.displayDate(data['birthday'] ?? data['dob']);
 
@@ -64,10 +72,12 @@ class StudentModel {
       short: shortName,
       row: row ?? (data['row'] as num?)?.toInt(),
       column: column ?? (data['column'] as num?)?.toInt(),
-      gender: data['gender']?.toString() ?? 'Chưa rõ',
+      classId: FirestoreParsers.string(data, ['class_id']),
+      email: FirestoreParsers.string(data, ['e-mail', 'email']),
+      gender: FirestoreParsers.string(data, ['gender'], 'Chưa rõ'),
       birthday: birthdayStr,
-      parentId: data['parent_id']?.toString() ?? '',
-      parentEmail: data['parent_email']?.toString() ?? '',
+      parentId: FirestoreParsers.cleanId(data['parent_id']) ?? '',
+      parentEmail: FirestoreParsers.string(data, ['parent_email']),
       parentName: FirestoreParsers.string(data, ['parent_name']),
       parentPhone: FirestoreParsers.string(
         data,
@@ -75,7 +85,7 @@ class StudentModel {
       ),
       isStudying: isStudying,
       isActive: data['is_active'] != false,
-      status: data['status']?.toString() ?? 'active',
+      status: FirestoreParsers.string(data, ['status'], 'active'),
     );
   }
 
@@ -86,6 +96,8 @@ class StudentModel {
     String? short,
     int? row,
     int? column,
+    String? classId,
+    String? email,
     String? gender,
     String? birthday,
     String? parentId,
@@ -102,6 +114,8 @@ class StudentModel {
       short: short ?? this.short,
       row: row ?? this.row,
       column: column ?? this.column,
+      classId: classId ?? this.classId,
+      email: email ?? this.email,
       gender: gender ?? this.gender,
       birthday: birthday ?? this.birthday,
       parentId: parentId ?? this.parentId,

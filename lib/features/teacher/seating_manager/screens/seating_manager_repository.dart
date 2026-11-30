@@ -1,5 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../../../../core/constants/firestore_constants.dart';
+import '../../../../core/utils/firestore_fresh.dart';
+import '../../../../core/utils/firestore_parsers.dart';
+import '../../../../core/utils/seat_map_parser.dart';
 import 'seat_models.dart';
 import 'seating_save_validator.dart';
 
@@ -40,8 +44,8 @@ class ClassInfo {
   static const fallback = ClassInfo(
     className: 'Lớp học',
     roomName: 'Chưa cập nhật',
-    rows: 5,
-    cols: 8,
+    rows: 0,
+    cols: 0,
   );
 }
 
@@ -52,6 +56,11 @@ class ClassSeatData {
     required this.entries,
     required this.roster,
     required this.lockedCells,
+    this.totalSeats = 0,
+    this.gridItemCount = 0,
+    this.validCellIndices = const {},
+    this.seatKeysByIndex = const {},
+    this.hasSeatMapEntries = false,
   });
 
   final ClassInfo info;
@@ -59,37 +68,87 @@ class ClassSeatData {
   /// Các ghế có student_id trong seat_map.
   final List<SeatEntry> entries;
 
-  /// Roster = các student_id xuất hiện trong seat_map (sắp theo id), kèm tên
-  /// lấy từ `students`.
+  /// Roster = các student_id xuất hiện trong seat_map + students.class_id (sắp theo id),
+  /// kèm tên lấy từ `students`.
   final List<SeatStudent> roster;
 
   /// Chỉ số ô (theo hàng, từ 0) của các ghế có `status == "locked"`.
   /// Ghế khóa không xếp được học sinh và được giữ nguyên khi lưu.
   final Set<int> lockedCells;
+
+  /// Tổng số chỗ ngồi thực tế có trong `classes.seat_map` (bao gồm cả ghế trống `student_id == null`).
+  final int totalSeats;
+
+  /// Số ô cần dựng cho `GridView` (vd: 64 phần tử -> 64, 65 phần tử -> 65, không sinh ô dư).
+  final int gridItemCount;
+
+  /// Tập chỉ số ô hợp lệ (0-based) tương ứng với các phần tử thật trong `seat_map`.
+  final Set<int> validCellIndices;
+
+  /// Ánh xạ chỉ số ô (0-based) -> key gốc trong `classes.seat_map` (vd: `"S01"`).
+  final Map<int, String> seatKeysByIndex;
+
+  /// true khi `classes.seat_map` có ít nhất 1 phần tử (kể cả ghế trống `student_id == null`).
+  final bool hasSeatMapEntries;
 }
 
 /// Gom toàn bộ thao tác Firestore của màn hình Sơ đồ chỗ ngồi.
 class SeatingManagerRepository {
-  SeatingManagerRepository();
+  SeatingManagerRepository({FirebaseFirestore? firestore})
+      : _injectedFirestore = firestore;
 
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final FirebaseFirestore? _injectedFirestore;
 
-  // Cache họ tên theo student_id để không đọc lại students mỗi lần snapshot.
+  FirebaseFirestore get _firestore =>
+      _injectedFirestore ?? FirebaseFirestore.instance;
+
+  // Cache họ tên theo student_id - xóa trắng khi reload từ server.
   final Map<String, String?> _nameCache = {};
 
-  DocumentReference<Map<String, dynamic>> _classRef(String classId) =>
-      _firestore.collection('classes').doc(classId);
+  void clearCache() => _nameCache.clear();
 
-  Future<String> findClassIdByTeacher(String teacherId) async {
-    final snap = await _firestore
-        .collection('classes')
-        .where('teacher_id', isEqualTo: teacherId)
-        .get();
+  DocumentReference<Map<String, dynamic>> _classRef(String classId) =>
+      _firestore.collection(FirestoreConstants.classes).doc(classId);
+
+  Future<String> findClassIdByTeacher(
+    String teacherId, {
+    bool forceServer = false,
+  }) async {
+    final opts = FirestoreFresh.options(forceServer: forceServer);
+    QuerySnapshot<Map<String, dynamic>> snap;
+    try {
+      snap = await _firestore
+          .collection(FirestoreConstants.classes)
+          .where('teacher_id', isEqualTo: teacherId)
+          .get(opts);
+    } catch (_) {
+      if (!forceServer) rethrow;
+      snap = await _firestore
+          .collection(FirestoreConstants.classes)
+          .where('teacher_id', isEqualTo: teacherId)
+          .get();
+    }
 
     if (snap.docs.isEmpty) throw const NoClassFoundException();
 
     final ids = snap.docs.map((d) => d.id).toList()..sort();
     return ids.first;
+  }
+
+  /// Ép lấy lại dữ liệu lớp + `seat_map` + tên học sinh từ server (`Source.server`),
+  /// có fallback về cache nếu thiết bị đang offline.
+  Future<ClassSeatData> fetchClassSeatFromServer(
+    String classId, {
+    required String teacherId,
+  }) async {
+    _nameCache.clear();
+    DocumentSnapshot<Map<String, dynamic>> doc;
+    try {
+      doc = await _classRef(classId).get(FirestoreFresh.serverOnly);
+    } catch (_) {
+      doc = await _classRef(classId).get();
+    }
+    return _resolve(doc, teacherId, forceServer: true);
   }
 
   /// Stream dữ liệu lớp + sơ đồ. [teacherId] PHẢI khớp `teacher_id`, nếu không
@@ -105,8 +164,9 @@ class SeatingManagerRepository {
 
   Future<ClassSeatData> _resolve(
     DocumentSnapshot<Map<String, dynamic>> doc,
-    String teacherId,
-  ) async {
+    String teacherId, {
+    bool forceServer = false,
+  }) async {
     final data = doc.data();
     if (!doc.exists || data == null) {
       return const ClassSeatData(
@@ -118,21 +178,121 @@ class SeatingManagerRepository {
     }
 
     // Thiếu teacher_id -> mặc định TỪ CHỐI.
-    final classTeacherId = data['teacher_id'] as String?;
+    final classTeacherId = FirestoreParsers.cleanId(data['teacher_id']);
     if (classTeacherId == null || classTeacherId != teacherId) {
       throw ClassAccessDeniedException(doc.id);
     }
 
-    final info = ClassInfo(
-      className: (data['class_name'] ?? 'Lớp học').toString(),
-      roomName: (data['room'] ?? 'Chưa cập nhật').toString(),
-      rows: _asInt(data['row_count']) ?? ClassInfo.fallback.rows,
-      cols: _asInt(data['column_count']) ?? ClassInfo.fallback.cols,
+    final explicitRows = FirestoreParsers.integer(data, ['row_count', 'rows']);
+    final explicitCols = FirestoreParsers.integer(data, ['column_count', 'columns']);
+    int cameraRows = 0;
+    int cameraCols = 0;
+    String roomName = FirestoreParsers.string(data, ['room']);
+
+    final camId = FirestoreParsers.string(data, ['camera_id', 'classroom_id']);
+    if (camId.isNotEmpty) {
+      try {
+        final opts = FirestoreFresh.options(forceServer: forceServer);
+        DocumentSnapshot<Map<String, dynamic>> camDoc;
+        try {
+          camDoc = await _firestore
+              .collection(FirestoreConstants.cameras)
+              .doc(camId)
+              .get(opts);
+        } catch (_) {
+          if (!forceServer) rethrow;
+          camDoc = await _firestore
+              .collection(FirestoreConstants.cameras)
+              .doc(camId)
+              .get();
+        }
+        if (camDoc.exists && camDoc.data() != null) {
+          final camData = camDoc.data()!;
+          cameraRows = FirestoreParsers.integer(camData, ['row_number']);
+          cameraCols = FirestoreParsers.integer(camData, ['column_number']);
+          final camRoom = FirestoreParsers.string(
+            camData,
+            ['room_name', 'camera_name'],
+          );
+          if (camRoom.isNotEmpty) {
+            roomName = camRoom;
+          }
+        }
+      } catch (_) {
+        // giữ nguyên giá trị đọc được từ `classes`
+      }
+    }
+
+    // Parse TOÀN BỘ phần tử trong `classes.seat_map` (bao gồm cả ghế trống `student_id == null`).
+    final rawSeatMap = data['seat_map'] ?? data['seatmap'];
+    final parsed = SeatMapParser.parse(
+      rawSeatMap,
+      explicitRows: explicitRows,
+      explicitCols: explicitCols,
+      cameraRows: cameraRows,
+      cameraCols: cameraCols,
     );
 
-    final entries = _parseSeatMap(data['seat_map']);
-    final ids = entries.map((e) => e.studentId).toSet().toList()..sort();
-    await _loadNames(ids);
+    final info = ClassInfo(
+      className: FirestoreParsers.string(data, ['class_name', 'name'], 'Lớp học'),
+      roomName: roomName.isNotEmpty ? roomName : 'Chưa cập nhật',
+      rows: parsed.rows,
+      cols: parsed.cols,
+    );
+
+    final entries = <SeatEntry>[];
+    final lockedCells = <int>{};
+    for (final slot in parsed.slots) {
+      if (slot.isLocked) {
+        if (parsed.cols > 0) {
+          final idx = (slot.row - 1) * parsed.cols + (slot.column - 1);
+          if (idx >= 0) lockedCells.add(idx);
+        }
+        continue;
+      }
+      if (slot.hasStudent) {
+        entries.add(
+          SeatEntry(
+            studentId: slot.studentId!,
+            row: slot.row,
+            column: slot.column,
+          ),
+        );
+      }
+    }
+    final idSet = <String>{for (final e in entries) e.studentId};
+
+    // Hợp nhất danh sách học sinh thuộc lớp từ collection `students` (`class_id == doc.id`)
+    // để đảm bảo sĩ số và roster luôn đủ kể cả khi `seat_map` còn trống.
+    try {
+      final opts = FirestoreFresh.options(forceServer: forceServer);
+      QuerySnapshot<Map<String, dynamic>> classStudentsSnap;
+      try {
+        classStudentsSnap = await _firestore
+            .collection(FirestoreConstants.students)
+            .where('class_id', isEqualTo: doc.id)
+            .get(opts);
+      } catch (_) {
+        if (!forceServer) rethrow;
+        classStudentsSnap = await _firestore
+            .collection(FirestoreConstants.students)
+            .where('class_id', isEqualTo: doc.id)
+            .get();
+      }
+      for (final d in classStudentsSnap.docs) {
+        idSet.add(d.id);
+        final fullName = FirestoreParsers.string(
+          d.data(),
+          ['full_name', 'fullname', 'student_name', 'name'],
+        );
+        _nameCache[d.id] = fullName.isNotEmpty ? fullName : null;
+      }
+    } catch (_) {
+      // fallback về danh sách id có sẵn trong seat_map nếu offline
+    }
+
+    final ids = idSet.toList()..sort();
+    await _loadNames(ids, forceServer: forceServer);
 
     final roster = [
       for (final id in ids) SeatStudent.fromName(id, _nameCache[id]),
@@ -141,59 +301,48 @@ class SeatingManagerRepository {
       info: info,
       entries: entries,
       roster: roster,
-      lockedCells: _parseLocked(data['seat_map'], info.rows, info.cols),
+      lockedCells: lockedCells,
+      totalSeats: parsed.totalSeats,
+      gridItemCount: parsed.gridItemCount,
+      validCellIndices: parsed.validCellIndices,
+      seatKeysByIndex: parsed.seatKeysByIndex,
+      hasSeatMapEntries: parsed.slots.isNotEmpty,
     );
   }
 
-  List<SeatEntry> _parseSeatMap(dynamic raw) {
-    if (raw is! Map) return const [];
-    final entries = <SeatEntry>[];
-    for (final value in raw.values) {
-      if (value is! Map) continue;
-      final studentId = value['student_id'];
-      // Dữ liệu cũ có thể lưu chuỗi "null" thay vì null thật -> bỏ qua.
-      if (studentId is! String || studentId.isEmpty || studentId == 'null') {
-        continue;
-      }
-      if (value['status'] == 'locked') continue;
-      entries.add(
-        SeatEntry(
-          studentId: studentId,
-          row: _asInt(value['row']) ?? 0,
-          column: _asInt(value['column']) ?? 0,
-        ),
-      );
-    }
-    return entries;
-  }
-
-  Set<int> _parseLocked(dynamic raw, int rows, int cols) {
-    if (raw is! Map) return {};
-    final locked = <int>{};
-    for (final value in raw.values) {
-      if (value is! Map || value['status'] != 'locked') continue;
-      final r = _asInt(value['row']) ?? 0;
-      final c = _asInt(value['column']) ?? 0;
-      if (r < 1 || c < 1 || r > rows || c > cols) continue;
-      locked.add((r - 1) * cols + (c - 1));
-    }
-    return locked;
-  }
-
-  Future<void> _loadNames(List<String> ids) async {
-    final missing = ids.where((id) => !_nameCache.containsKey(id)).toList();
+  Future<void> _loadNames(
+    List<String> ids, {
+    bool forceServer = false,
+  }) async {
+    final missing = forceServer
+        ? ids
+        : ids.where((id) => !_nameCache.containsKey(id)).toList();
+    final opts = FirestoreFresh.options(forceServer: forceServer);
     // whereIn tối đa 30 giá trị mỗi truy vấn.
     for (var i = 0; i < missing.length; i += 30) {
       final chunk = missing.sublist(
         i,
         i + 30 > missing.length ? missing.length : i + 30,
       );
-      final snap = await _firestore
-          .collection('students')
-          .where(FieldPath.documentId, whereIn: chunk)
-          .get();
+      QuerySnapshot<Map<String, dynamic>> snap;
+      try {
+        snap = await _firestore
+            .collection(FirestoreConstants.students)
+            .where(FieldPath.documentId, whereIn: chunk)
+            .get(opts);
+      } catch (_) {
+        if (!forceServer) rethrow;
+        snap = await _firestore
+            .collection(FirestoreConstants.students)
+            .where(FieldPath.documentId, whereIn: chunk)
+            .get();
+      }
       for (final d in snap.docs) {
-        _nameCache[d.id] = d.data()['full_name'] as String?;
+        final fullName = FirestoreParsers.string(
+          d.data(),
+          ['full_name', 'fullname', 'student_name', 'name'],
+        );
+        _nameCache[d.id] = fullName.isNotEmpty ? fullName : null;
       }
       for (final id in chunk) {
         _nameCache.putIfAbsent(id, () => null); // không có doc -> hiện id
@@ -201,36 +350,37 @@ class SeatingManagerRepository {
     }
   }
 
-  int? _asInt(dynamic value) => value is num ? value.toInt() : null;
-
   /// Lưu sơ đồ: ghi đè toàn bộ map `seat_map` của `classes/{classId}` trong
-  /// MỘT lần ghi (nguyên tử, không cần batch). Mỗi ô là một ghế
-  /// (S01, S02, ...); ô trống có student_id = null, status = 'empty'.
+  /// MỘT lần ghi (đúng rule `hasOnly(['seat_map', 'updated_at'])`).
+  /// Giữ đúng tập chỉ số ô thật (`validCellIndices`) và key ghế gốc (`seatKeysByIndex`)
+  /// để không mất ghế trống (`student_id: null`) và không tự sinh ghế ảo.
   Future<void> saveSeats({
     required String classId,
     required List<String?> draftSeats,
     required int cols,
     required Iterable<String> requiredStudentIds,
     Set<int> lockedCells = const {},
+    Set<int> validCellIndices = const {},
+    Map<int, String> seatKeysByIndex = const {},
   }) async {
     SeatingSaveValidator.ensureAllAssigned(
       draftSeats: draftSeats,
       requiredStudentIds: requiredStudentIds,
+      lockedCells: lockedCells,
     );
 
-    // Lớp chặn cuối: chỉ ghi các id thuộc roster, không bao giờ ghi lại học
-    // sinh đã bị xóa khỏi seat_map ở nơi khác.
-    final allowedIds = requiredStudentIds.toSet();
+    final indices = validCellIndices.isNotEmpty
+        ? (validCellIndices
+            .where((i) => i >= 0 && i < draftSeats.length)
+            .toList()
+          ..sort())
+        : List<int>.generate(draftSeats.length, (i) => i);
 
     final seatMap = <String, dynamic>{};
-    for (var i = 0; i < draftSeats.length; i++) {
-      final seatId = seatIdForIndex(i);
+    for (final i in indices) {
+      final seatId = seatKeysByIndex[i] ?? seatIdForIndex(i);
       final isLocked = lockedCells.contains(i);
-      final draftId = draftSeats[i];
-      final studentId =
-          (isLocked || draftId == null || !allowedIds.contains(draftId))
-              ? null
-              : draftId;
+      final studentId = isLocked ? null : draftSeats[i];
       seatMap[seatId] = {
         'seat_id': seatId,
         'row': (i ~/ cols) + 1,

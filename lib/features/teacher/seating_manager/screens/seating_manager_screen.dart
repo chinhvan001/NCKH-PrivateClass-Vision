@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_privateclass_vision/features/teacher/seating_manager/screens/seating_grid.dart';
@@ -6,6 +7,8 @@ import 'package:flutter_privateclass_vision/features/teacher/seating_manager/scr
 import 'package:flutter_privateclass_vision/features/teacher/seating_manager/screens/student_picker_sheet.dart';
 
 import '../../../../../core/constants/app_colors.dart';
+import '../../../../core/utils/firestore_fresh.dart';
+import '../../classes/screens/classroom_service.dart';
 import 'seat_models.dart';
 import '../widgets/seating_components.dart';
 import 'seating_manager_repository.dart';
@@ -23,29 +26,48 @@ class _NotLoggedInException implements Exception {
 
 class SeatingManagerScreen extends StatefulWidget {
   final String? classId;
+  final FirebaseFirestore? firestore;
+  final String? teacherId;
+  final SeatingManagerRepository? repository;
+  final ClassroomService? classroomService;
 
-  const SeatingManagerScreen({super.key, this.classId});
+  const SeatingManagerScreen({
+    super.key,
+    this.classId,
+    this.firestore,
+    this.teacherId,
+    this.repository,
+    this.classroomService,
+  });
 
   @override
-  State<SeatingManagerScreen> createState() => _SeatingManagerScreenState();
+  State<SeatingManagerScreen> createState() => SeatingManagerScreenState();
 }
 
-class _SeatingManagerScreenState extends State<SeatingManagerScreen> {
+class SeatingManagerScreenState extends State<SeatingManagerScreen> {
   String? _targetClassId;
   // Một stream duy nhất từ classes: thông tin lớp + seat_map + roster.
   Stream<ClassSeatData>? _classSeatStream;
-  late final Future<void> _resolveFuture;
+  ClassSeatData? _serverData;
+  late Future<void> _resolveFuture;
+  bool _isRefreshing = false;
 
-  // Kích thước ma trận phòng học - lấy động từ classes.row_count/column_count,
-  // giá trị dưới đây chỉ là mặc định tạm dùng trước khi dữ liệu về.
-  int _rows = ClassInfo.fallback.rows;
-  int _cols = ClassInfo.fallback.cols;
+  // Kích thước ma trận phòng học - lấy 100% động từ toàn bộ phần tử trong `classes.seat_map`
+  // (bao gồm cả ghế trống `student_id == null`), fallback sang `row_count`/`column_count` / `cameras`.
+  int _rows = 0;
+  int _cols = 0;
+  int _totalSeats = 0;
+  int _gridItemCount = 0;
+  Set<int> _validCellIndices = {};
+  Map<int, String> _seatKeysByIndex = {};
+  bool _hasSeatMapEntries = false;
 
-  final SeatingManagerRepository _repository = SeatingManagerRepository();
+  late final SeatingManagerRepository _repository;
 
   ManagerMode _mode = ManagerMode.view;
   bool _isSaving = false;
   String? _lastRosterSignature;
+  String? _pendingSavedSignature;
   late final String? _teacherId;
 
   Set<int> _lockedCells = {};
@@ -57,65 +79,132 @@ class _SeatingManagerScreenState extends State<SeatingManagerScreen> {
   @override
   void initState() {
     super.initState();
-    _teacherId = FirebaseAuth.instance.currentUser?.uid;
-    _savedSeats = List.filled(_rows * _cols, null);
-    _draftSeats = List.filled(_rows * _cols, null);
-    _resolveFuture = _resolveClass();
+    _repository = widget.repository ??
+        SeatingManagerRepository(firestore: widget.firestore);
+    _teacherId = widget.teacherId ?? FirebaseAuth.instance.currentUser?.uid;
+    _savedSeats = [];
+    _draftSeats = [];
+    _resolveFuture = _resolveClass(forceServer: true);
   }
 
-  Future<void> _resolveClass() async {
+  Future<void> _resolveClass({bool forceServer = false}) async {
     final teacherId = _teacherId;
     if (teacherId == null) throw const _NotLoggedInException();
 
-    final classId =
-        widget.classId ?? await _repository.findClassIdByTeacher(teacherId);
+    final classId = widget.classId ??
+        await _repository.findClassIdByTeacher(
+          teacherId,
+          forceServer: forceServer,
+        );
 
     _targetClassId = classId;
+    if (forceServer) {
+      _serverData = await _repository.fetchClassSeatFromServer(
+        classId,
+        teacherId: teacherId,
+      );
+      _lastRosterSignature = null;
+      _pendingSavedSignature = null;
+    }
     _classSeatStream = _repository.classSeatStream(
       classId,
       teacherId: teacherId,
     );
   }
 
-  // Cập nhật lại kích thước ma trận khi classes.row_count/column_count
-  // thay đổi (hoặc lần đầu tải xong). Khi kích thước đổi, làm mới toàn bộ
-  // mảng ghế và buộc khởi tạo lại sơ đồ từ classes.seat_map.
-  void _updateMatrixDimensions(int newRows, int newCols) {
-    if (_rows == newRows && _cols == newCols) return;
+  /// Ép tải lại dữ liệu sơ đồ mới nhất từ server (`Source.server`).
+  Future<void> reload({bool silent = false}) async {
+    if (_isRefreshing || _isSaving) return;
+    if (silent && _mode == ManagerMode.edit) return;
+    _isRefreshing = true;
+    try {
+      final nextFuture = _resolveClass(forceServer: true);
+      await nextFuture;
+      if (!mounted) return;
+      setState(() {
+        _resolveFuture = Future.value();
+      });
+    } catch (e) {
+      if (mounted && !silent) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(FirestoreFresh.friendlyError(e)),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    } finally {
+      _isRefreshing = false;
+    }
+  }
+
+  // Cập nhật lại kích thước ma trận & tập ô thật từ `classes.seat_map`.
+  // Khi số ghế (vd: 64 -> 65) hoặc kích thước hàng/cột đổi, làm mới mảng ghế
+  // và buộc khởi tạo lại sơ đồ từ `classes.seat_map`.
+  void _updateMatrixDimensions(ClassSeatData data) {
+    if (_mode == ManagerMode.edit && _draftSeats.isNotEmpty) return;
+
+    final newRows = data.info.rows;
+    final newCols = data.info.cols;
+    final newGridItemCount =
+        data.gridItemCount > 0 ? data.gridItemCount : (newRows * newCols);
+    final newTotalSeats =
+        data.totalSeats > 0 ? data.totalSeats : newGridItemCount;
+
+    final validChanged =
+        _validCellIndices.length != data.validCellIndices.length ||
+            !_validCellIndices.containsAll(data.validCellIndices);
+
+    _totalSeats = newTotalSeats;
+    _validCellIndices = data.validCellIndices;
+    _seatKeysByIndex = data.seatKeysByIndex;
+    _hasSeatMapEntries = data.hasSeatMapEntries;
+    _lockedCells = data.lockedCells;
+
+    if (_rows == newRows &&
+        _cols == newCols &&
+        _gridItemCount == newGridItemCount &&
+        !validChanged) {
+      return;
+    }
     _rows = newRows;
     _cols = newCols;
-    _savedSeats = List.filled(_rows * _cols, null);
-    _draftSeats = List.filled(_rows * _cols, null);
+    _gridItemCount = newGridItemCount;
+    _savedSeats = List.filled(_gridItemCount, null);
+    _draftSeats = List.filled(_gridItemCount, null);
     _lastRosterSignature = null;
   }
 
-  // Dựng lại sơ đồ từ classes.seat_map khi dữ liệu thật sự đổi.
+  // Dựng lại sơ đồ từ classes.seat_map khi dữ liệu thật sự đổi (kể cả khi thêm/bớt ghế trống).
   void _syncSeats(ClassSeatData data) {
     if (_mode == ManagerMode.edit) return; // đang sửa thì không ghi đè
-    final signature = SeatingLayoutBuilder.signature(data.entries);
+    final signature =
+        '$_rows:$_cols:$_gridItemCount:$_totalSeats|${SeatingLayoutBuilder.signature(data.entries)}';
+    if (_pendingSavedSignature != null) {
+      if (signature == _pendingSavedSignature) {
+        _pendingSavedSignature = null;
+        _lastRosterSignature = signature;
+      }
+      return; // chờ snapshot mới khớp sau khi lưu để tránh nháy về dữ liệu cũ
+    }
     if (signature == _lastRosterSignature) return; // dữ liệu chưa đổi
     _lastRosterSignature = signature;
 
-    final layout = SeatingLayoutBuilder.fromEntries(
-      data.entries,
-      rows: _rows,
-      cols: _cols,
-    );
+    final layout = (_rows > 0 && _cols > 0 && _gridItemCount > 0)
+        ? SeatingLayoutBuilder.fromEntries(
+            data.entries,
+            rows: _rows,
+            cols: _cols,
+            itemCount: _gridItemCount,
+          )
+        : const SeatingLayout(
+            seats: [],
+            placedCount: 0,
+            outOfRangeIds: [],
+            conflictIds: [],
+          );
     _savedSeats = List.of(layout.seats);
     _draftSeats = List.of(layout.seats);
-  }
-
-  // Loại khỏi bản nháp và bản đã lưu những id không còn thuộc roster (ví dụ ai
-  // đó đặt student_id = null / xóa học sinh trên Firestore trong lúc đang sửa).
-  // Nhờ vậy ô tự trống, chạm được, và không ghi ngược "học sinh ma" khi lưu.
-  void _pruneGhostSeats() {
-    bool hasGhost(List<String?> seats) =>
-        seats.any((s) => s != null && !_rosterIds.contains(s));
-    List<String?> clean(List<String?> seats) => [
-          for (final s in seats) (s != null && _rosterIds.contains(s)) ? s : null,
-        ];
-    if (hasGhost(_draftSeats)) _draftSeats = clean(_draftSeats);
-    if (hasGhost(_savedSeats)) _savedSeats = clean(_savedSeats);
   }
 
   int get _assignedCount =>
@@ -142,15 +231,73 @@ class _SeatingManagerScreenState extends State<SeatingManagerScreen> {
   }
 
   void _onTapCell(int index, List<SeatStudent> roster) {
-    if (_mode != ManagerMode.edit || _draftSeats[index] != null) return;
+    if (_isSaving ||
+        _mode != ManagerMode.edit ||
+        index < 0 ||
+        index >= _draftSeats.length ||
+        _lockedCells.contains(index)) {
+      return;
+    }
+    final currentId = _draftSeats[index];
+    if (currentId != null && _rosterIds.contains(currentId)) {
+      SeatStudent? currentStudent;
+      for (final s in roster) {
+        if (s.id == currentId) {
+          currentStudent = s;
+          break;
+        }
+      }
+      final displayName = currentStudent?.name ?? currentId;
+      showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(displayName),
+          content: const Text(
+            'Bạn muốn gỡ học sinh này khỏi ghế hiện tại để xếp lại vị trí khác?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Hủy'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text(
+                'Gỡ khỏi ghế này',
+                style: TextStyle(color: Colors.red),
+              ),
+            ),
+          ],
+        ),
+      ).then((confirm) {
+        if (confirm == true && mounted && !_isSaving) {
+          setState(() => _draftSeats[index] = null);
+        }
+      });
+      return;
+    }
     showStudentPickerSheet(
       context,
       unassignedStudents: _unassignedStudents(roster),
-      onSelect: (student) => setState(() => _draftSeats[index] = student.id),
+      onSelect: (student) {
+        if (!_isSaving && mounted) {
+          setState(() => _draftSeats[index] = student.id);
+        }
+      },
     );
   }
 
   void _onSwapSeats(int fromIndex, int toIndex) {
+    if (_isSaving ||
+        fromIndex == toIndex ||
+        fromIndex < 0 ||
+        fromIndex >= _draftSeats.length ||
+        toIndex < 0 ||
+        toIndex >= _draftSeats.length ||
+        _lockedCells.contains(fromIndex) ||
+        _lockedCells.contains(toIndex)) {
+      return;
+    }
     setState(() {
       final temp = _draftSeats[toIndex];
       _draftSeats[toIndex] = _draftSeats[fromIndex];
@@ -186,15 +333,18 @@ class _SeatingManagerScreenState extends State<SeatingManagerScreen> {
       ),
     );
     if (ok != true || !mounted) return;
-    setState(() => _draftSeats = List.filled(_rows * _cols, null));
+    setState(() => _draftSeats = List.filled(_gridItemCount, null));
   }
 
   // Lưu sơ đồ: toàn bộ logic Firestore nằm trong SeatingManagerRepository.
   Future<void> _save(List<SeatStudent> roster) async {
+    if (_isSaving) return;
     final check = SeatingSaveValidator.validate(
       draftSeats: _draftSeats,
       roster: roster,
       lockedCount: _lockedCells.length,
+      validCellIndices: _validCellIndices,
+      lockedCells: _lockedCells,
     );
     if (!check.canSave) {
       ScaffoldMessenger.of(context)
@@ -209,13 +359,24 @@ class _SeatingManagerScreenState extends State<SeatingManagerScreen> {
         cols: _cols,
         requiredStudentIds: roster.map((s) => s.id),
         lockedCells: _lockedCells,
+        validCellIndices: _validCellIndices,
+        seatKeysByIndex: _seatKeysByIndex,
+      );
+      // Xóa cache phòng/sĩ số và nạp lại dữ liệu mới nhất trực tiếp từ server
+      (widget.classroomService ?? ClassroomService()).clearCache();
+      final freshData = await _repository.fetchClassSeatFromServer(
+        _targetClassId!,
+        teacherId: _teacherId!,
       );
       if (!mounted) return;
+      final savedSig =
+          '$_rows:$_cols:$_gridItemCount:$_totalSeats|${SeatingLayoutBuilder.signatureAfterSave(_draftSeats, _cols)}';
       setState(() {
+        _serverData = freshData;
         _savedSeats = List.from(_draftSeats);
-        // Báo trước chữ ký sau khi lưu để snapshot cũ không ghi đè sơ đồ.
-        _lastRosterSignature =
-            SeatingLayoutBuilder.signatureAfterSave(_draftSeats, _cols);
+        // Chặn snapshot cũ của stream ghi đè ngược về sơ đồ trước khi lưu.
+        _lastRosterSignature = savedSig;
+        _pendingSavedSignature = savedSig;
         _mode = ManagerMode.view;
         _isSaving = false;
       });
@@ -247,10 +408,21 @@ class _SeatingManagerScreenState extends State<SeatingManagerScreen> {
             body: Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
-                child: Text(
-                  _accessErrorMessage(snap.error),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.red),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _accessErrorMessage(snap.error),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.red),
+                    ),
+                    const SizedBox(height: 12),
+                    ElevatedButton.icon(
+                      onPressed: reload,
+                      icon: const Icon(Icons.refresh, size: 18),
+                      label: const Text('Thử lại'),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -266,15 +438,27 @@ class _SeatingManagerScreenState extends State<SeatingManagerScreen> {
       backgroundColor: AppColors.appBg,
       body: StreamBuilder<ClassSeatData>(
         stream: _classSeatStream,
+        initialData: _serverData,
         builder: (context, snapshot) {
-          if (snapshot.hasError) {
+          if (snapshot.hasError && snapshot.data == null) {
             return Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
-                child: Text(
-                  _accessErrorMessage(snapshot.error),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.red),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _accessErrorMessage(snapshot.error),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.red),
+                    ),
+                    const SizedBox(height: 12),
+                    ElevatedButton.icon(
+                      onPressed: reload,
+                      icon: const Icon(Icons.refresh, size: 18),
+                      label: const Text('Thử lại'),
+                    ),
+                  ],
                 ),
               ),
             );
@@ -288,10 +472,8 @@ class _SeatingManagerScreenState extends State<SeatingManagerScreen> {
           final classInfo = data.info;
           final roster = data.roster;
           _rosterIds = roster.map((s) => s.id).toSet();
-          _lockedCells = data.lockedCells;
-          _updateMatrixDimensions(classInfo.rows, classInfo.cols);
+          _updateMatrixDimensions(data);
           _syncSeats(data);
-          _pruneGhostSeats();
 
           return Column(
             children: [
@@ -310,7 +492,11 @@ class _SeatingManagerScreenState extends State<SeatingManagerScreen> {
                     ),
                     child: _mode == ManagerMode.edit
                         ? _buildEditMode(roster)
-                        : _buildViewMode(roster, classInfo),
+                        : RefreshIndicator(
+                            onRefresh: reload,
+                            color: AppColors.brand,
+                            child: _buildViewMode(roster, classInfo),
+                          ),
                   ),
                 ),
               ),
@@ -343,10 +529,12 @@ class _SeatingManagerScreenState extends State<SeatingManagerScreen> {
         children: [
           if (_mode == ManagerMode.edit)
             InkWell(
-              onTap: () => setState(() {
-                _draftSeats = List.from(_savedSeats);
-                _mode = ManagerMode.view;
-              }),
+              onTap: _isSaving
+                  ? null
+                  : () => setState(() {
+                        _draftSeats = List.from(_savedSeats);
+                        _mode = ManagerMode.view;
+                      }),
               child: Container(
                 width: 36,
                 height: 36,
@@ -396,6 +584,8 @@ class _SeatingManagerScreenState extends State<SeatingManagerScreen> {
       draftSeats: _draftSeats,
       roster: roster,
       lockedCount: _lockedCells.length,
+      validCellIndices: _validCellIndices,
+      lockedCells: _lockedCells,
     );
     return Column(
       children: [
@@ -407,9 +597,7 @@ class _SeatingManagerScreenState extends State<SeatingManagerScreen> {
               children: [
                 CountCard(
                   assignedCount: _assignedCount,
-                  totalSize: roster.isNotEmpty
-                      ? roster.length
-                      : (_rows * _cols),
+                  totalSize: roster.length,
                 ),
                 if (!validation.canSave) ...[
                   const SizedBox(height: 12),
@@ -420,7 +608,7 @@ class _SeatingManagerScreenState extends State<SeatingManagerScreen> {
                 ],
                 const SizedBox(height: 12),
                 const Text(
-                  '• Chạm ô trống: Thêm học sinh.\n• Nhấn giữ và Kéo thả: Di chuyển / Đổi chỗ.',
+                  '• Chạm ô trống: Thêm học sinh.\n• Chạm ô đã có học sinh: Gỡ khỏi ghế.\n• Nhấn giữ và Kéo thả: Di chuyển / Đổi chỗ.',
                   style: TextStyle(
                     fontSize: 13,
                     color: AppColors.muted,
@@ -449,6 +637,8 @@ class _SeatingManagerScreenState extends State<SeatingManagerScreen> {
                 SeatingGrid(
                   rows: _rows,
                   cols: _cols,
+                  itemCount: _gridItemCount,
+                  validCellIndices: _validCellIndices,
                   seats: _draftSeats,
                   homeroomRoster: roster,
                   isEdit: true,
@@ -479,12 +669,16 @@ class _SeatingManagerScreenState extends State<SeatingManagerScreen> {
     };
 
     return SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
       child: Column(
         children: [
           HomeroomInfoCard(info: homeroomInfo),
           const SizedBox(height: 20),
-          if (_assignedCount > 0)
+          if ((_assignedCount > 0 || _hasSeatMapEntries) &&
+              _rows > 0 &&
+              _cols > 0 &&
+              _gridItemCount > 0)
             ..._buildAssignedView(roster)
           else
             ..._buildEmptyView(roster),
@@ -497,18 +691,20 @@ class _SeatingManagerScreenState extends State<SeatingManagerScreen> {
     return [
       CountCard(
         assignedCount: _assignedCount,
-        totalSize: roster.isNotEmpty ? roster.length : (_rows * _cols),
+        totalSize: roster.length,
       ),
       const SizedBox(height: 16),
       SeatingGrid(
         rows: _rows,
         cols: _cols,
+        itemCount: _gridItemCount,
+        validCellIndices: _validCellIndices,
         seats: _savedSeats,
         homeroomRoster: roster,
         isEdit: false,
         lockedCells: _lockedCells,
         onTapCell: (_) {},
-        onSwapSeats: (_, __) {},
+        onSwapSeats: (_, _) {},
       ),
       const SizedBox(height: 16),
       SizedBox(
@@ -541,6 +737,7 @@ class _SeatingManagerScreenState extends State<SeatingManagerScreen> {
   }
 
   List<Widget> _buildEmptyView(List<SeatStudent> roster) {
+    final bool hasMatrix = _rows > 0 && _cols > 0 && _gridItemCount > 0;
     return [
       Card(
         elevation: 0,
@@ -576,36 +773,40 @@ class _SeatingManagerScreenState extends State<SeatingManagerScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Hệ thống đã chuẩn bị sẵn sơ đồ $_rows x$_cols với ${roster.length} học sinh. Nhấn để gán học sinh vào vị trí.',
+                hasMatrix
+                    ? 'Hệ thống đã cấu hình sơ đồ ${_rows}x$_cols ($_totalSeats chỗ) với ${roster.length} học sinh. Nhấn để gán học sinh vào vị trí.'
+                    : 'Lớp học chưa được cấu hình kích thước sơ đồ chỗ ngồi trên hệ thống.',
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 13, color: AppColors.muted),
               ),
-              const SizedBox(height: 20),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.brand,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+              if (hasMatrix) ...[
+                const SizedBox(height: 20),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.brand,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 12,
+                    ),
                   ),
-                  elevation: 0,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 12,
+                  onPressed: () => setState(() {
+                    _draftSeats = List.filled(_gridItemCount, null);
+                    _mode = ManagerMode.edit;
+                  }),
+                  icon: const Icon(Icons.add, size: 18, color: Colors.white),
+                  label: const Text(
+                    'Thiết lập sơ đồ ngay',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
-                onPressed: () => setState(() {
-                  _draftSeats = List.filled(_rows * _cols, null);
-                  _mode = ManagerMode.edit;
-                }),
-                icon: const Icon(Icons.add, size: 18, color: Colors.white),
-                label: const Text(
-                  'Thiết lập sơ đồ ngay',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
+              ],
             ],
           ),
         ),

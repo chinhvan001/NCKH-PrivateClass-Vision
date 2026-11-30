@@ -6,12 +6,34 @@ import '../controllers/class_detail_controller.dart';
 import '../../shared/widgets/student_detail_bottom_sheet.dart';
 
 
-class StudentListWidget extends StatelessWidget {
+class StudentListWidget extends StatefulWidget {
   final ClassDetailController controller;
   const StudentListWidget({super.key, required this.controller});
 
   @override
+  State<StudentListWidget> createState() => _StudentListWidgetState();
+}
+
+class _StudentListWidgetState extends State<StudentListWidget> {
+  late final TextEditingController _searchController;
+
+  @override
+  void initState() {
+    super.initState();
+    _searchController = TextEditingController(
+      text: widget.controller.searchStudentQuery,
+    );
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final controller = widget.controller;
     final students = controller.filteredStudents;
 
     return Column(
@@ -24,10 +46,11 @@ class StudentListWidget extends StatelessWidget {
             border: Border.all(color: AppColors.hair),
           ),
           child: TextField(
+            controller: _searchController,
             onChanged: controller.setSearchStudentQuery,
             decoration: const InputDecoration(
               icon: Icon(Icons.search, color: AppColors.muted, size: 20),
-              hintText: 'Tìm kiếm tên hoặc email...',
+              hintText: 'Tìm kiếm tên, email hoặc mã...',
               hintStyle: TextStyle(fontSize: 13, color: AppColors.muted),
               border: InputBorder.none,
               isDense: true,
@@ -47,9 +70,12 @@ class StudentListWidget extends StatelessWidget {
                 color: AppColors.navy,
               ),
             ),
-            if (controller.searchStudentQuery.isNotEmpty)
+            if (controller.searchStudentQuery.trim().isNotEmpty)
               GestureDetector(
-                onTap: () => controller.setSearchStudentQuery(''),
+                onTap: () {
+                  _searchController.clear();
+                  controller.setSearchStudentQuery('');
+                },
                 child: const Text(
                   'Xóa tìm kiếm',
                   style: TextStyle(
@@ -84,7 +110,7 @@ class StudentListWidget extends StatelessWidget {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          controller.searchStudentQuery.isNotEmpty
+                          controller.searchStudentQuery.trim().isNotEmpty
                               ? 'Không tìm thấy học sinh phù hợp.'
                               : 'Chưa có học sinh nào trong lớp học.',
                           style: const TextStyle(
@@ -126,8 +152,9 @@ class StudentListWidget extends StatelessWidget {
           StudentDetailBottomSheet.show(
             context: context,
             studentId: s.id,
-            classId: controller.classId,
+            classId: widget.controller.classId,
             studentModel: s,
+            firestore: widget.controller.firestore,
           );
         },
         child: Padding(

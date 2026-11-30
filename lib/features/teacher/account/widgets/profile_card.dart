@@ -5,8 +5,9 @@ import '../../../../core/models/teacher_model.dart';
 
 class ProfileCard extends StatelessWidget {
   final TeacherModel user;
+  final VoidCallback? onEditProfile;
 
-  const ProfileCard({super.key, required this.user});
+  const ProfileCard({super.key, required this.user, this.onEditProfile});
 
   @override
   Widget build(BuildContext context) {
@@ -27,15 +28,18 @@ class ProfileCard extends StatelessWidget {
                   backgroundColor: AppColors.lightBlue,
                   child: Icon(Icons.person, size: 40, color: AppColors.brand),
                 ),
-                Container(
-                  width: 28,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    color: AppColors.brand,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 2),
+                GestureDetector(
+                  onTap: onEditProfile,
+                  child: Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: AppColors.brand,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 2),
+                    ),
+                    child: const Icon(Icons.edit, size: 14, color: Colors.white),
                   ),
-                  child: const Icon(Icons.edit, size: 14, color: Colors.white),
                 ),
               ],
             ),
@@ -59,7 +63,7 @@ class ProfileCard extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             OutlinedButton.icon(
-              onPressed: () {},
+              onPressed: onEditProfile,
               icon: const Icon(Icons.edit, size: 17, color: AppColors.navy),
               label: const Text(
                 'Chỉnh sửa hồ sơ',

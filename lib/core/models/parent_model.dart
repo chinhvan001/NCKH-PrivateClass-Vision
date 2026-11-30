@@ -130,24 +130,6 @@ class SessionInfo {
   }
 }
 
-class StudentSessionResult {
-  final String sessionId;
-  final String seatId;
-  final int concentration;
-  final int interaction;
-  final String status;
-  final DateTime? capturedAt;
-
-  const StudentSessionResult({
-    required this.sessionId,
-    required this.seatId,
-    this.concentration = 0,
-    this.interaction = 0,
-    this.status = 'unknown',
-    this.capturedAt,
-  });
-}
-
 class AttendanceSummary {
   final int totalSessions;
   final int attendedSessions;

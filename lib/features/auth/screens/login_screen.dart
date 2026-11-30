@@ -24,11 +24,15 @@ class _LoginScreenState extends State<LoginScreen> {
       await prefs.setString('selected_login_role', _selectedRole);
 
       final GoogleSignIn googleSignIn = GoogleSignIn();
-      await googleSignIn.signOut();
+      try {
+        await googleSignIn.signOut();
+      } catch (_) {}
 
       final GoogleSignInAccount? googleUser = await googleSignIn.signIn();
       if (googleUser == null) {
-        setState(() => _isLoading = false);
+        if (mounted) {
+          setState(() => _isLoading = false);
+        }
         return;
       }
 
@@ -147,13 +151,16 @@ class _LoginScreenState extends State<LoginScreen> {
                       children: [
                         Expanded(
                           child: GestureDetector(
-                            onTap: () =>
-                                setState(() => _selectedRole = 'teacher'),
+                            onTap: _isLoading
+                                ? null
+                                : () =>
+                                    setState(() => _selectedRole = 'teacher'),
                             child: Container(
                               padding: const EdgeInsets.symmetric(vertical: 12),
                               decoration: BoxDecoration(
                                 color: _selectedRole == 'teacher'
-                                    ? const Color(0xFF2563EB).withOpacity(0.1)
+                                    ? const Color(0xFF2563EB)
+                                        .withValues(alpha: 0.1)
                                     : Colors.grey.shade100,
                                 borderRadius: BorderRadius.circular(12),
                                 border: Border.all(
@@ -189,13 +196,16 @@ class _LoginScreenState extends State<LoginScreen> {
                         const SizedBox(width: 12),
                         Expanded(
                           child: GestureDetector(
-                            onTap: () =>
-                                setState(() => _selectedRole = 'parent'),
+                            onTap: _isLoading
+                                ? null
+                                : () =>
+                                    setState(() => _selectedRole = 'parent'),
                             child: Container(
                               padding: const EdgeInsets.symmetric(vertical: 12),
                               decoration: BoxDecoration(
                                 color: _selectedRole == 'parent'
-                                    ? const Color(0xFF2563EB).withOpacity(0.1)
+                                    ? const Color(0xFF2563EB)
+                                        .withValues(alpha: 0.1)
                                     : Colors.grey.shade100,
                                 borderRadius: BorderRadius.circular(12),
                                 border: Border.all(

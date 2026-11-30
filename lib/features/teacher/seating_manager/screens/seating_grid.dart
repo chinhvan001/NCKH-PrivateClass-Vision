@@ -17,6 +17,8 @@ class SeatingGrid extends StatelessWidget {
     required this.onTapCell,
     required this.onSwapSeats,
     this.lockedCells = const {},
+    this.itemCount,
+    this.validCellIndices,
   });
 
   final int rows;
@@ -30,6 +32,13 @@ class SeatingGrid extends StatelessWidget {
   /// Các ô ghế bị khóa (không xếp được, không kéo thả vào).
   final Set<int> lockedCells;
 
+  /// Số ô thực tế cần render (theo số phần tử thật trong `classes.seat_map`,
+  /// vd: 65 ghế trên 8 cột -> 65 ô, không tự sinh 7 ô dư ở hàng 9).
+  final int? itemCount;
+
+  /// Tập chỉ số ô hợp lệ (0-based). Ô không nằm trong tập này sẽ không hiển thị.
+  final Set<int>? validCellIndices;
+
   SeatStudent? _studentFor(String? id) {
     if (id == null) return null;
     try {
@@ -41,6 +50,17 @@ class SeatingGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final effectiveItemCount = itemCount ?? (rows * cols);
+    if (rows <= 0 || cols <= 0 || effectiveItemCount <= 0) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 16),
+        child: Text(
+          'Chưa có cấu hình sơ đồ chỗ ngồi.',
+          style: TextStyle(fontSize: 13, color: AppColors.muted),
+          textAlign: TextAlign.center,
+        ),
+      );
+    }
     return Column(
       children: [
         _buildPodium(),
@@ -53,7 +73,7 @@ class SeatingGrid extends StatelessWidget {
             mainAxisSpacing: 4,
             childAspectRatio: 1.0,
           ),
-          itemCount: rows * cols,
+          itemCount: effectiveItemCount,
           itemBuilder: (context, index) => _buildCell(context, index),
         ),
       ],
@@ -127,6 +147,14 @@ class SeatingGrid extends StatelessWidget {
   }
 
   Widget _buildCell(BuildContext context, int index) {
+    if (validCellIndices != null &&
+        validCellIndices!.isNotEmpty &&
+        !validCellIndices!.contains(index)) {
+      return const SizedBox.shrink();
+    }
+    if (index < 0 || index >= seats.length) {
+      return const SizedBox.shrink();
+    }
     if (lockedCells.contains(index)) return _buildLockedCell();
 
     // Ô chỉ được coi là có người khi id khớp một học sinh trong roster;
@@ -169,7 +197,11 @@ class SeatingGrid extends StatelessWidget {
               borderRadius: BorderRadius.circular(6),
             ),
           ),
-          child: cellContent,
+          child: InkWell(
+            onTap: () => onTapCell(index),
+            borderRadius: BorderRadius.circular(6),
+            child: cellContent,
+          ),
         );
       },
     );

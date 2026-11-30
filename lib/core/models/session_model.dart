@@ -221,7 +221,7 @@ class SessionModel {
     this.held = true,
   });
 
-  bool get isEnded => status == 'Đã kết thúc';
+  bool get isEnded => status == 'Đã kết thúc' || status == 'Đã diễn ra';
 
   SessionModel copyWith({
     String? id,
@@ -282,38 +282,63 @@ class SessionModel {
     int classSize = 0,
   }) {
     final data = doc.data() as Map<String, dynamic>? ?? {};
+    return SessionModel.fromMap(
+      doc.id,
+      data,
+      className: className,
+      classSize: classSize,
+    );
+  }
 
+  factory SessionModel.fromMap(
+    String id,
+    Map<String, dynamic> data, {
+    String className = 'Lớp học',
+    int classSize = 0,
+  }) {
     // ── Ngày giờ ────────────────────────────────────────────────
     final sessionDate = SessionTimeParser.dateTime(data['session_date']);
     final startAt = SessionTimeParser.resolve(data['start_time'], sessionDate);
     final endAt = SessionTimeParser.resolve(data['end_time'], sessionDate);
     final dateAt = startAt ?? sessionDate ?? endAt;
 
-    // ── Trạng thái ──────────────────────────────────────────────
-    final now = DateTime.now();
-    final effectiveEnd =
-        endAt ?? startAt?.add(const Duration(minutes: 45)); // thiếu end_time
+    // ── Trạng thái (ưu tiên trường `status` thực tế từ Backend/Firestore) ──
+    final String rawStatus = (data['status'] ?? '').toString().trim().toLowerCase();
+    final bool isExplicitlyEnded =
+        FirestoreParsers.endedStatuses.contains(rawStatus);
+    final bool isExplicitlyRunning =
+        rawStatus == 'running' || rawStatus == 'in_progress' || rawStatus == 'paused';
+
     String status;
-    if (startAt != null && effectiveEnd != null) {
-      if (now.isBefore(startAt)) {
-        status = 'Sắp diễn ra';
-      } else if (now.isAfter(effectiveEnd)) {
-        status = 'Đã kết thúc';
-      } else {
-        status = 'Đang diễn ra';
-      }
-    } else if (dateAt != null) {
-      final today = DateTime(now.year, now.month, now.day);
-      final day = DateTime(dateAt.year, dateAt.month, dateAt.day);
-      if (day.isBefore(today)) {
-        status = 'Đã kết thúc';
-      } else if (day.isAfter(today)) {
-        status = 'Sắp diễn ra';
-      } else {
-        status = 'Hôm nay';
-      }
+    if (isExplicitlyEnded) {
+      status = 'Đã diễn ra';
+    } else if (isExplicitlyRunning) {
+      status = 'Đang diễn ra';
     } else {
-      status = 'Chưa rõ';
+      final now = DateTime.now();
+      final effectiveEnd =
+          endAt ?? startAt?.add(const Duration(minutes: 45)); // thiếu end_time
+      if (startAt != null && effectiveEnd != null) {
+        if (now.isBefore(startAt)) {
+          status = 'Sắp diễn ra';
+        } else if (now.isAfter(effectiveEnd)) {
+          status = 'Đã kết thúc';
+        } else {
+          status = 'Đang diễn ra';
+        }
+      } else if (dateAt != null) {
+        final today = DateTime(now.year, now.month, now.day);
+        final day = DateTime(dateAt.year, dateAt.month, dateAt.day);
+        if (day.isBefore(today)) {
+          status = 'Đã kết thúc';
+        } else if (day.isAfter(today)) {
+          status = 'Sắp diễn ra';
+        } else {
+          status = 'Hôm nay';
+        }
+      } else {
+        status = 'Chưa rõ';
+      }
     }
 
     // ── Học sinh trong phiên (map hoặc list, chấp nhận sai chính tả) ──
@@ -359,7 +384,7 @@ class SessionModel {
     }
 
     return SessionModel(
-      id: doc.id,
+      id: id,
       classId: data['class_id']?.toString() ?? '',
       teacherId: data['teacher_id']?.toString() ?? '',
       classroomId: data['classroom_id']?.toString() ?? '',
@@ -380,7 +405,7 @@ class SessionModel {
       subject: firstText(['subject']),
       period: firstText(['period']),
       sessionType: firstText(['sesion_type', 'session_type']),
-      held: FirestoreParsers.sessionHeld(data),
+      held: isExplicitlyEnded || FirestoreParsers.sessionHeld(data),
     );
   }
 }

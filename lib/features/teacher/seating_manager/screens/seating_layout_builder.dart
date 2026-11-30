@@ -9,7 +9,7 @@ class SeatingLayout {
     required this.conflictIds,
   });
 
-  /// Danh sách id học sinh theo từng ô (null = ô trống), độ dài = rows * cols.
+  /// Danh sách id học sinh theo từng ô (null = ô trống), độ dài = gridItemCount (hoặc rows * cols).
   final List<String?> seats;
 
   /// Số học sinh đã được đặt lên sơ đồ.
@@ -31,23 +31,35 @@ class SeatingLayoutBuilder {
     List<SeatEntry> entries, {
     required int rows,
     required int cols,
+    int? itemCount,
   }) {
-    final seats = List<String?>.filled(rows * cols, null);
+    final totalLength = itemCount ?? (rows * cols);
+    final seats = List<String?>.filled(totalLength, null);
     final outOfRange = <String>[];
     final conflicts = <String>[];
+    final seenStudentIds = <String>{};
     var placed = 0;
 
     for (final e in entries) {
+      if (seenStudentIds.contains(e.studentId)) {
+        conflicts.add(e.studentId);
+        continue;
+      }
       if (e.row <= 0 || e.column <= 0 || e.row > rows || e.column > cols) {
         outOfRange.add(e.studentId);
         continue;
       }
       final index = (e.row - 1) * cols + (e.column - 1);
+      if (index < 0 || index >= totalLength) {
+        outOfRange.add(e.studentId);
+        continue;
+      }
       if (seats[index] != null) {
         conflicts.add(e.studentId);
         continue;
       }
       seats[index] = e.studentId;
+      seenStudentIds.add(e.studentId);
       placed++;
     }
 

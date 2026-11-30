@@ -6,6 +6,7 @@
 *firebase-adminsdk*.json
 *service-account*.json
 *service_account*.json
+firebase-adminsdk.json
 # Local instructions for Claude Code: never committed
 /CLAUDE.md
 # Camera AI settings files are per machine (camera-ai/config/README.md)
@@ -104,4 +105,6 @@ serviceAccountKey.json
 .clinerules
 .antigravityrules
 GEMINI.md
-lop_clips/
+lop_clips/.agent/
+.agents/
+output_clips/

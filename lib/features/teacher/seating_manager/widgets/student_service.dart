@@ -1,11 +1,12 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../../../core/constants/firestore_constants.dart';
+import '../../../../core/utils/firestore_parsers.dart';
 
 class ClassService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
-  // Lấy danh sách các lớp học do giáo viên hiện tại phụ trách (from classes)
+  // Lấy danh sách các lớp học do giáo viên hiện tại phụ trách (từ `classes`)
   Stream<List<Map<String, dynamic>>> getClassesByTeacherStream(
     String teacherId,
   ) {
@@ -18,20 +19,23 @@ class ClassService {
             final data = doc.data();
             return {
               'class_id': doc.id,
-              'class_name': data['class_name'] ?? '',
-              'class_size': data['class_size'] ?? 0,
-              'classroom_id': data['classroom_id'] ?? '',
-              'camera_id': data['camera_id'] ?? '',
-              'school_year': data['school_year'] ?? '',
-              'teacher_id': data['teacher_id'] ?? '',
-              'row_count': data['row_count'] ?? data['rows'] ?? 5,
-              'column_count': data['column_count'] ?? data['columns'] ?? 8,
+              'class_name': FirestoreParsers.string(data, ['class_name']),
+              'class_size': FirestoreParsers.integer(data, ['class_size']),
+              'room': FirestoreParsers.string(data, ['room']),
+              'camera_id': FirestoreParsers.string(data, ['camera_id']),
+              'school_year': FirestoreParsers.string(data, ['school_year']),
+              'teacher_id': FirestoreParsers.string(data, ['teacher_id']),
+              'row_count': FirestoreParsers.integer(data, ['row_count', 'rows']),
+              'column_count': FirestoreParsers.integer(
+                data,
+                ['column_count', 'columns'],
+              ),
             };
           }).toList();
         });
   }
 
-  // Lấy một lớp cụ thể theo classId (from classes)
+  // Lấy một lớp cụ thể theo classId (từ `classes`)
   Future<Map<String, dynamic>?> getClassDetail(String classId) async {
     final doc = await _firestore
         .collection(FirestoreConstants.classes)
