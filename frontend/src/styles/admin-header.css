@@ -1,23 +1,23 @@
 .admin-header {
-  min-height: 88px;
+  min-height: 60px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 18px 0 20px;
+  padding: 8px 0 12px;
   border-bottom: 1px solid var(--border);
   background: transparent;
 }
 
 .admin-header h1 {
   margin: 0;
-  font-size: 20px;
+  font-size: 19px;
   font-weight: 800;
   letter-spacing: -0.03em;
   color: var(--text-primary);
 }
 
 .admin-header p {
-  margin: 7px 0 0;
+  margin: 4px 0 0;
   color: var(--text-secondary);
   font-size: 12px;
 }

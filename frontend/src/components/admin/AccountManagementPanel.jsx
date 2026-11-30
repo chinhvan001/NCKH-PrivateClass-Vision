@@ -37,7 +37,7 @@ const AccountManagementPanel = ({
     onConfirm: null,
   });
 
-  const TEACHERS_PER_PAGE = 10;
+  const TEACHERS_PER_PAGE = 20;
 
   const SUBJECT_OPTIONS = [
     "Toán",

@@ -10,12 +10,12 @@ const LoginBrandPanel = () => {
         <div className="brand-logo">
           <img
             src={logo}
-            alt="EduTrack"
+            alt="EduTrack Vision"
             className="brand-logo-image"
           />
 
           <div className="brand-logo-text">
-            <h1>EduTrack</h1>
+            <h1>EduTrack Vision</h1>
             <span>CỔNG QUẢN TRỊ</span>
           </div>
         </div>
