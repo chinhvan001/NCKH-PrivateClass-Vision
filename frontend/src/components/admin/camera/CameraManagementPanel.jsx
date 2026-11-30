@@ -11,7 +11,7 @@ import {
 } from "../../../services/CameraService";
 
 import AddCameraForm from "./AddCameraForm";
-import CameraSnapshotModal from "./CameraSnapshotModal";
+import CameraLiveModal from "./CameraLiveModal";
 import SeatRegionModal from "./SeatRegionModal";
 
 // Trạng thái trong heartbeat của camera AI (edge-data/edge_nodes/{camera_id}.json, backend đọc)
@@ -42,7 +42,7 @@ const CameraManagementPanel = () => {
   const [adding, setAdding] = useState(false);
   const [editCamera, setEditCamera] = useState(null);
   const [seatCamera, setSeatCamera] = useState(null);
-  const [snapshotCamera, setSnapshotCamera] = useState(null);
+  const [liveCamera, setLiveCamera] = useState(null);
   const [menu, setMenu] = useState(null); // menu chuột phải: { camera, x, y }
 
   const [deletingCameraId, setDeletingCameraId] = useState(null);
@@ -477,9 +477,9 @@ const CameraManagementPanel = () => {
                           <button
                             type="button"
                             className="configure-camera-button"
-                            onClick={() => setSnapshotCamera(camera)}
+                            onClick={() => setLiveCamera(camera)}
                           >
-                            Xem hình
+                            Xem trực tiếp
                           </button>
                         )}
 
@@ -571,8 +571,8 @@ const CameraManagementPanel = () => {
         <SeatRegionModal camera={seatCamera} onClose={() => setSeatCamera(null)} />
       )}
 
-      {snapshotCamera && (
-        <CameraSnapshotModal camera={snapshotCamera} onClose={() => setSnapshotCamera(null)} />
+      {liveCamera && (
+        <CameraLiveModal camera={liveCamera} onClose={() => setLiveCamera(null)} />
       )}
 
       {menu && (
@@ -590,9 +590,9 @@ const CameraManagementPanel = () => {
           </button>
 
           {menu.camera.snapshot && (
-            <button type="button" role="menuitem" onClick={() => setSnapshotCamera(menu.camera)}>
+            <button type="button" role="menuitem" onClick={() => setLiveCamera(menu.camera)}>
               <Icon name="eye" size={16} />
-              <span>Xem hình camera</span>
+              <span>Xem trực tiếp camera</span>
             </button>
           )}
 
