@@ -114,6 +114,12 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['monitored_students', 'updated_at']);
     }
 
+    // Bản trực tiếp 30 s/lần (trạng thái theo ghế, cảnh báo; không tên hay mã học sinh) chỉ cho giáo viên của tiết;
+    // chỉ backend ghi (services/live_sync.py). Document chưa có thì đọc được (app nghe trước khi tiết có kết quả).
+    match /session_live/{sessionId} {
+      allow read: if isTeacher() && (resource == null || resource.data.teacher_id == request.auth.uid);
+    }
+
     match /cameras/{cameraId} {
       allow read: if isTeacher();
     }
