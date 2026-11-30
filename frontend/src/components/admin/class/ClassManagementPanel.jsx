@@ -8,11 +8,24 @@ const API_URL = "http://127.0.0.1:5000";
 
 const CLASSES_API = `${API_URL}/api/admin/classes`;
 const TEACHERS_API = `${API_URL}/api/admin/users`;
+const CAMERAS_API = `${API_URL}/api/admin/cameras`;
+
+const normalizeRoomKey = (value) => {
+  const s = String(value || "").trim().toLowerCase();
+  for (const prefix of ["phòng ", "phong ", "p"]) {
+    if (s.startsWith(prefix) && s.length > prefix.length) {
+      return s.slice(prefix.length).trim();
+    }
+  }
+  return s;
+};
 
 const emptyForm = {
   class_name: "",
   teacher_id: "",
   school_year: "2026-2027",
+  room: "",
+  camera_id: "",
   row_count: 2,
   column_count: 2,
   status: "active",
@@ -165,6 +178,7 @@ const buildSeatGrid = (classItem, seats = [], students = []) => {
 const ClassManagementPanel = () => {
   const [classes, setClasses] = useState([]);
   const [teachers, setTeachers] = useState([]);
+  const [cameras, setCameras] = useState([]);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -245,6 +259,59 @@ const ClassManagementPanel = () => {
     };
   }, []);
 
+  // Camera cho ô chọn camera của lớp: tải một lần
+  useEffect(() => {
+    let ignore = false;
+    (async () => {
+      try {
+        const data = await request(CAMERAS_API);
+        if (!ignore) setCameras(Array.isArray(data.cameras) ? data.cameras : []);
+      } catch (loadError) {
+        console.error("Load cameras error:", loadError);
+      }
+    })();
+    return () => {
+      ignore = true;
+    };
+  }, []);
+
+  const findCameraByRoom = (roomValue) => {
+    const trimmed = String(roomValue || "").trim();
+    if (!trimmed) return null;
+    const lower = trimmed.toLowerCase();
+    const norm = normalizeRoomKey(trimmed);
+
+    const exact = cameras.find(
+      (cam) => String(cam.room_name || "").trim().toLowerCase() === lower,
+    );
+    if (exact) return exact;
+
+    return (
+      cameras.find((cam) => {
+        const camRoom = String(cam.room_name || "").trim();
+        return camRoom && normalizeRoomKey(camRoom) === norm;
+      }) || null
+    );
+  };
+
+  const handleRoomChange = (roomValue) => {
+    const matchedCamera = findCameraByRoom(roomValue);
+    setFormData((prev) => ({
+      ...prev,
+      room: roomValue,
+      camera_id: matchedCamera ? matchedCamera.id : "",
+    }));
+  };
+
+  const handleCameraChange = (cameraId) => {
+    const selectedCam = cameras.find((cam) => cam.id === cameraId);
+    setFormData((prev) => ({
+      ...prev,
+      camera_id: cameraId,
+      room: selectedCam?.room_name ? selectedCam.room_name : prev.room,
+    }));
+  };
+
   const getTeacherName = (teacherId, classItem = null) => {
     if (classItem?.teacher_name) {
       return classItem.teacher_name;
@@ -316,6 +383,8 @@ const ClassManagementPanel = () => {
       class_name: classItem.class_name || "",
       teacher_id: classItem.teacher_id || "",
       school_year: classItem.school_year || "",
+      room: classItem.room || "",
+      camera_id: classItem.camera_id || "",
       row_count: Number(classItem.row_count) > 0 ? Number(classItem.row_count) : 2,
       column_count: Number(classItem.column_count) > 0 ? Number(classItem.column_count) : 2,
       status: classItem.status || "active",
@@ -339,6 +408,8 @@ const ClassManagementPanel = () => {
           class_name: formData.class_name.trim(),
           teacher_id: formData.teacher_id,
           school_year: formData.school_year.trim(),
+          room: (formData.room || "").trim(),
+          camera_id: (formData.camera_id || "").trim(),
           row_count: rowCount,
           column_count: columnCount,
           ...(editingClass ? { status: formData.status } : {}),
@@ -527,7 +598,7 @@ const ClassManagementPanel = () => {
     const keyword = studentSearch.trim().toLowerCase();
     if (!keyword) return detailStudents;
     return detailStudents.filter((student) =>
-      [student.full_name, student.parent_phone, student.gender].some((val) =>
+      [student.full_name, student.gender].some((val) =>
         String(val || "").toLowerCase().includes(keyword)
       )
     );
@@ -873,56 +944,168 @@ const ClassManagementPanel = () => {
               </button>
             </div>
 
-            <div className="class-modal-content">
-              <label>
-                <span>Tên lớp</span>
-                <input
-                  value={formData.class_name}
-                  placeholder="Ví dụ: 10A1"
-                  onChange={(e) =>
-                    setFormData({ ...formData, class_name: e.target.value })
-                  }
-                  disabled={formLoading}
-                />
-              </label>
+            <div className="class-modal-content class-form-body">
+              <div className="class-form-grid-2">
+                <label>
+                  <span>Tên lớp</span>
+                  <input
+                    value={formData.class_name}
+                    placeholder="Ví dụ: 10A1"
+                    onChange={(e) =>
+                      setFormData({ ...formData, class_name: e.target.value })
+                    }
+                    disabled={formLoading}
+                  />
+                </label>
 
-              <label>
-                <span>Giáo viên chủ nhiệm</span>
-                <select
-                  value={formData.teacher_id}
-                  onChange={(e) =>
-                    setFormData({ ...formData, teacher_id: e.target.value })
-                  }
-                  disabled={formLoading}
-                >
-                  <option value="">Chọn giáo viên</option>
-                  {teachers.map((teacher) => (
-                    <option
-                      key={getTeacherId(teacher)}
-                      value={getTeacherId(teacher)}
+                <label>
+                  <span>Năm học</span>
+                  <input
+                    value={formData.school_year}
+                    placeholder="2026-2027"
+                    onChange={(e) =>
+                      setFormData({ ...formData, school_year: e.target.value })
+                    }
+                    disabled={formLoading}
+                  />
+                </label>
+              </div>
+
+              {editingClass ? (
+                <div className="class-form-grid-2">
+                  <label>
+                    <span>Giáo viên chủ nhiệm</span>
+                    <select
+                      value={formData.teacher_id}
+                      onChange={(e) =>
+                        setFormData({ ...formData, teacher_id: e.target.value })
+                      }
+                      disabled={formLoading}
                     >
-                      {getTeacherNameFromObject(teacher)}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                      <option value="">Chọn giáo viên</option>
+                      {teachers.map((teacher) => (
+                        <option
+                          key={getTeacherId(teacher)}
+                          value={getTeacherId(teacher)}
+                        >
+                          {getTeacherNameFromObject(teacher)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
 
-              <label>
-                <span>Năm học</span>
-                <input
-                  value={formData.school_year}
-                  placeholder="2026-2027"
-                  onChange={(e) =>
-                    setFormData({ ...formData, school_year: e.target.value })
-                  }
-                  disabled={formLoading}
-                />
-              </label>
+                  <label>
+                    <span>Trạng thái</span>
+                    <select
+                      value={formData.status}
+                      onChange={(e) =>
+                        setFormData({ ...formData, status: e.target.value })
+                      }
+                      disabled={formLoading}
+                    >
+                      <option value="active">Đang hoạt động</option>
+                      <option value="inactive">Ngừng hoạt động</option>
+                    </select>
+                  </label>
+                </div>
+              ) : (
+                <label>
+                  <span>Giáo viên chủ nhiệm</span>
+                  <select
+                    value={formData.teacher_id}
+                    onChange={(e) =>
+                      setFormData({ ...formData, teacher_id: e.target.value })
+                    }
+                    disabled={formLoading}
+                  >
+                    <option value="">Chọn giáo viên</option>
+                    {teachers.map((teacher) => (
+                      <option
+                        key={getTeacherId(teacher)}
+                        value={getTeacherId(teacher)}
+                      >
+                        {getTeacherNameFromObject(teacher)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
 
-              <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                <span style={{ fontSize: "14px", fontWeight: 700, color: "#14213d" }}>
-                  Kích thước lớp
-                </span>
+              <div className="class-form-grid-2">
+                <label>
+                  <span>Phòng học</span>
+                  <input
+                    list="camera-room-options"
+                    value={formData.room}
+                    placeholder="Ví dụ: P301"
+                    onChange={(e) => handleRoomChange(e.target.value)}
+                    disabled={formLoading}
+                  />
+                  <datalist id="camera-room-options">
+                    {Array.from(
+                      new Set(
+                        cameras
+                          .map((cam) => String(cam.room_name || "").trim())
+                          .filter(Boolean),
+                      ),
+                    ).map((roomName) => (
+                      <option key={roomName} value={roomName} />
+                    ))}
+                  </datalist>
+                </label>
+
+                <label>
+                  <span>Camera (tự động theo phòng)</span>
+                  <select
+                    value={formData.camera_id}
+                    onChange={(e) => handleCameraChange(e.target.value)}
+                    disabled={formLoading}
+                  >
+                    <option value="">-- Chọn hoặc nhập phòng --</option>
+                    {cameras.map((cam) => (
+                      <option key={cam.id} value={cam.id}>
+                        {cam.camera_name || cam.id}
+                        {cam.room_name ? ` (${cam.room_name})` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              {(formData.camera_id || formData.room.trim()) && (
+                <div
+                  style={{
+                    fontSize: "12.5px",
+                    padding: "9px 12px",
+                    borderRadius: "8px",
+                    background: formData.camera_id ? "#eff6ff" : "#f8fafc",
+                    border: formData.camera_id
+                      ? "1px solid #bfdbfe"
+                      : "1px solid #e2e8f0",
+                    color: formData.camera_id ? "#1d4ed8" : "#64748b",
+                  }}
+                >
+                  {formData.camera_id ? (
+                    <>
+                      Đã kết nối tự động với{" "}
+                      <strong>
+                        {cameras.find((c) => c.id === formData.camera_id)
+                          ?.camera_name || formData.camera_id}
+                      </strong>
+                      {formData.room ? ` ↔ Phòng ${formData.room}` : ""}
+                    </>
+                  ) : (
+                    <>
+                      Chưa tìm thấy camera gắn với phòng{" "}
+                      <strong>{formData.room.trim()}</strong> trong mục Quản lý
+                      camera.
+                    </>
+                  )}
+                </div>
+              )}
+
+              <div className="class-form-field">
+                <span className="class-form-field-label">Kích thước lớp</span>
                 <div
                   style={{
                     display: "grid",
@@ -943,7 +1126,7 @@ const ClassManagementPanel = () => {
                     }
                     disabled={formLoading}
                   />
-                  <span style={{ fontWeight: 700, color: "#64748b", fontSize: "16px" }}>×</span>
+                  <span style={{ fontWeight: 700, color: "#64748b", fontSize: "15px" }}>×</span>
                   <input
                     type="number"
                     min="1"
@@ -959,12 +1142,12 @@ const ClassManagementPanel = () => {
                 </div>
                 <div
                   style={{
-                    padding: "10px 14px",
+                    padding: "9px 12px",
                     background: "#f8fafc",
                     border: "1px solid #e2e8f0",
-                    borderRadius: "10px",
+                    borderRadius: "8px",
                     color: "#475569",
-                    fontSize: "13.5px",
+                    fontSize: "13px",
                   }}
                 >
                   Sức chứa tối đa:{" "}
@@ -978,22 +1161,6 @@ const ClassManagementPanel = () => {
                   ({Number(formData.row_count) || 0} hàng × {Number(formData.column_count) || 0} cột)
                 </div>
               </div>
-
-              {editingClass && (
-                <label>
-                  <span>Trạng thái</span>
-                  <select
-                    value={formData.status}
-                    onChange={(e) =>
-                      setFormData({ ...formData, status: e.target.value })
-                    }
-                    disabled={formLoading}
-                  >
-                    <option value="active">Đang hoạt động</option>
-                    <option value="inactive">Ngừng hoạt động</option>
-                  </select>
-                </label>
-              )}
 
               {optionsError && (
                 <div className="class-form-error">{optionsError}</div>
@@ -1031,6 +1198,7 @@ const ClassManagementPanel = () => {
             style={{
               maxWidth: "1520px",
               width: "98vw",
+              minHeight: "620px",
               maxHeight: "94vh",
               display: "flex",
               flexDirection: "column",
@@ -1053,11 +1221,7 @@ const ClassManagementPanel = () => {
               </button>
             </div>
 
-            {detailLoading ? (
-              <div className="class-detail-state" style={{ padding: "40px", textAlign: "center" }}>
-                Đang tải dữ liệu lớp học và sơ đồ chỗ ngồi...
-              </div>
-            ) : detailError ? (
+            {detailError ? (
               <div className="class-matrix-error" style={{ margin: "20px" }}>
                 {detailError}
               </div>
@@ -1073,7 +1237,6 @@ const ClassManagementPanel = () => {
                   flex: 1,
                 }}
               >
-                
                 {/* THỐNG KÊ NHANH GỌN GÀNG 1 HÀNG */}
                 <div
                   style={{
@@ -1104,17 +1267,109 @@ const ClassManagementPanel = () => {
                   </div>
                   <div>
                     <span style={{ fontSize: "11.5px", color: "#64748b", display: "block" }}>Đã xếp chỗ</span>
-                    <strong style={{ fontSize: "14px", color: "#1d4ed8" }}>
-                      {detail?.occupiedSeatCount || 0} / {detail?.capacity || 0} chỗ
-                    </strong>
+                    {detailLoading ? (
+                      <div className="class-detail-skeleton" style={{ width: "86px", height: "18px", marginTop: "3px" }} />
+                    ) : (
+                      <strong style={{ fontSize: "14px", color: "#1d4ed8" }}>
+                        {detail?.occupiedSeatCount || 0} / {detail?.capacity || 0} chỗ
+                      </strong>
+                    )}
                   </div>
                   <div>
                     <span style={{ fontSize: "11.5px", color: "#64748b", display: "block" }}>Ghế trống</span>
-                    <strong style={{ fontSize: "14px", color: "#15803d" }}>
-                      {detail?.emptySeatCount || 0} chỗ
-                    </strong>
+                    {detailLoading ? (
+                      <div className="class-detail-skeleton" style={{ width: "70px", height: "18px", marginTop: "3px" }} />
+                    ) : (
+                      <strong style={{ fontSize: "14px", color: "#15803d" }}>
+                        {detail?.emptySeatCount || 0} chỗ
+                      </strong>
+                    )}
                   </div>
                 </div>
+
+                {detailLoading ? (
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "minmax(0, 2.25fr) minmax(270px, 1fr)",
+                      gap: "14px",
+                      alignItems: "start",
+                    }}
+                  >
+                    <div
+                      style={{
+                        border: "1px solid #dce4f0",
+                        borderRadius: "12px",
+                        padding: "12px 14px",
+                        background: "#ffffff",
+                      }}
+                    >
+                      <div style={{ marginBottom: "8px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                        <h3 style={{ margin: 0, fontSize: "15px", color: "#14213d" }}>
+                          Sơ đồ chỗ ngồi ({detailRows} × {detailColumns})
+                        </h3>
+                        <span style={{ fontSize: "12px", color: "#64748b" }}>Đang tải sơ đồ...</span>
+                      </div>
+                      <div
+                        style={{
+                          background: "#1e293b",
+                          color: "#ffffff",
+                          textAlign: "center",
+                          padding: "5px",
+                          borderRadius: "6px",
+                          marginBottom: "10px",
+                          fontSize: "11.5px",
+                          fontWeight: 700,
+                          letterSpacing: "0.06em"
+                        }}
+                      >
+                        BẢNG ĐEN / MÀN HÌNH BÀI GIẢNG
+                      </div>
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: Array.from({ length: detailColumns }, (_, i) => {
+                            const colNum = i + 1;
+                            return colNum % 2 === 0 && colNum < detailColumns
+                              ? "minmax(0, 1fr) 14px"
+                              : "minmax(0, 1fr)";
+                          }).join(" "),
+                          gap: "5px",
+                        }}
+                      >
+                        {Array.from({ length: Math.min(detailRows * detailColumns, 64) }, (_, idx) => {
+                          const col = (idx % detailColumns) + 1;
+                          const hasAisleAfter = col % 2 === 0 && col < detailColumns;
+                          return (
+                            <Fragment key={idx}>
+                              <div className="class-detail-skeleton" style={{ height: "56px" }} />
+                              {hasAisleAfter && <div aria-hidden="true" />}
+                            </Fragment>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div
+                      style={{
+                        border: "1px solid #e2e8f0",
+                        borderRadius: "12px",
+                        padding: "16px",
+                        background: "#ffffff",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "12px",
+                      }}
+                    >
+                      <div className="class-detail-skeleton" style={{ width: "60%", height: "20px" }} />
+                      <div className="class-detail-skeleton" style={{ width: "100%", height: "36px" }} />
+                      {Array.from({ length: 6 }, (_, i) => (
+                        <div key={i} className="class-detail-skeleton" style={{ width: "100%", height: "34px" }} />
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                <>
 
                 {/* KHỐI SƠ ĐỒ (ƯU TIÊN KHÔNG GIAN RỘNG, KHÔNG CUỘN NGANG) VÀ DANH SÁCH */}
                 <div
@@ -1298,7 +1553,7 @@ const ClassManagementPanel = () => {
                         type="text"
                         value={studentSearch}
                         onChange={(e) => setStudentSearch(e.target.value)}
-                        placeholder="Tìm kiếm học sinh theo tên, SĐT..."
+                        placeholder="Tìm kiếm học sinh theo tên..."
                         style={{
                           width: "100%",
                           height: "36px",
@@ -1328,7 +1583,6 @@ const ClassManagementPanel = () => {
                               <th style={{ padding: "8px" }}>Họ và tên</th>
                               <th style={{ padding: "8px" }}>Giới tính</th>
                               <th style={{ padding: "8px" }}>Ngày sinh</th>
-                              <th style={{ padding: "8px" }}>SĐT PH</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -1363,7 +1617,6 @@ const ClassManagementPanel = () => {
                                   </td>
                                   <td style={{ padding: "10px 8px", color: "#64748b" }}>{student.gender || "—"}</td>
                                   <td style={{ padding: "10px 8px", color: "#64748b" }}>{formattedBirthday}</td>
-                                  <td style={{ padding: "10px 8px", color: "#64748b" }}>{student.parent_phone || "—"}</td>
                                 </tr>
                               );
                             })}
@@ -1373,6 +1626,8 @@ const ClassManagementPanel = () => {
                     )}
                   </div>
                 </div>
+                </>
+                )}
 
               </div>
             )}

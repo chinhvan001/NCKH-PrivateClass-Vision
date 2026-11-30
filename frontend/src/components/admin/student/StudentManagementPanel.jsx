@@ -37,9 +37,9 @@ export default function StudentManagementPanel() {
   const [selectedClassFilter, setSelectedClassFilter] = useState('');
   const [selectedStatusFilter, setSelectedStatusFilter] = useState('');
 
-  // Phân trang 20 học sinh / trang
+  // Phân trang 50 học sinh / trang
   const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 20;
+  const pageSize = 50;
 
   const tableTopRef = useRef(null);
   
@@ -529,15 +529,15 @@ export default function StudentManagementPanel() {
           <table className="student-table">
             <thead>
               <tr>
-                <th style={{ width: '5%', textAlign: 'center' }}>STT</th>
-                <th style={{ width: '15%' }}>Họ và tên</th>
-                <th style={{ width: '10%', whiteSpace: 'nowrap' }}>Ngày sinh</th>
-                <th style={{ width: '8%', whiteSpace: 'nowrap' }}>Giới tính</th>
-                <th style={{ width: '12%', whiteSpace: 'nowrap' }}>Lớp</th>
-                <th style={{ width: '11%', whiteSpace: 'nowrap' }}>Trạng thái</th>
-                <th style={{ width: '14%' }}>Phụ huynh &amp; SĐT</th>
-                <th style={{ width: '15%' }}>Gmail phụ huynh</th>
-                <th style={{ textAlign: 'center', width: '10%', minWidth: '132px', whiteSpace: 'nowrap' }}>Thao tác</th>
+                <th style={{ width: '44px', textAlign: 'center' }}>STT</th>
+                <th style={{ whiteSpace: 'nowrap' }}>Họ và tên</th>
+                <th style={{ whiteSpace: 'nowrap' }}>Ngày sinh</th>
+                <th style={{ whiteSpace: 'nowrap' }}>Giới tính</th>
+                <th style={{ whiteSpace: 'nowrap' }}>Lớp</th>
+                <th style={{ whiteSpace: 'nowrap' }}>Trạng thái</th>
+                <th style={{ whiteSpace: 'nowrap' }}>Phụ huynh &amp; SĐT</th>
+                <th style={{ whiteSpace: 'nowrap' }}>Gmail phụ huynh</th>
+                <th style={{ textAlign: 'center', width: '118px', whiteSpace: 'nowrap' }}>Thao tác</th>
               </tr>
             </thead>
             <tbody>
@@ -588,12 +588,12 @@ export default function StudentManagementPanel() {
                           <small style={{ color: '#64748b', fontSize: '12px' }}>{student.phone_number || student.parent_phonenumber || '---'}</small>
                         </div>
                       </td>
-                      <td style={{ whiteSpace: 'nowrap' }}>
-                        <span style={{ color: student.parent_email ? '#1d4ed8' : '#94a3b8', fontWeight: student.parent_email ? 500 : 400 }}>
+                      <td style={{ maxWidth: '210px', wordBreak: 'break-word' }}>
+                        <span style={{ color: student.parent_email ? '#1d4ed8' : '#94a3b8', fontWeight: student.parent_email ? 500 : 400, fontSize: '12.5px' }}>
                           {student.parent_email || 'Chưa có Gmail'}
                         </span>
                       </td>
-                      <td>
+                      <td style={{ width: '118px', whiteSpace: 'nowrap' }}>
                         <div className="row-actions" style={{ justifyContent: 'center', display: 'flex', gap: '6px' }}>
                           <button 
                             onClick={() => handleOpenDetail(student)} 
@@ -725,7 +725,7 @@ export default function StudentManagementPanel() {
                   minYear={1995}
                 />
               </div>
-              <div className="form-row">
+              <div className="form-row-3">
                 <div className="form-group">
                   <label>Giới tính</label>
                   <select value={formData.gender} onChange={(e) => setFormData({...formData, gender: e.target.value})}>
@@ -740,13 +740,13 @@ export default function StudentManagementPanel() {
                     {classList.map(c => (<option key={c.id} value={c.id}>{c.name}</option>))}
                   </select>
                 </div>
-              </div>
-              <div className="form-group">
-                <label>Trạng thái</label>
-                <select value={formData.status} onChange={(e) => setFormData({...formData, status: e.target.value})}>
-                  <option value="Đang học">Đang học</option>
-                  <option value="Tạm nghỉ">Tạm nghỉ</option>
-                </select>
+                <div className="form-group">
+                  <label>Trạng thái</label>
+                  <select value={formData.status} onChange={(e) => setFormData({...formData, status: e.target.value})}>
+                    <option value="Đang học">Đang học</option>
+                    <option value="Tạm nghỉ">Tạm nghỉ</option>
+                  </select>
+                </div>
               </div>
               <div className="form-row">
                 <div className="form-group">
@@ -795,7 +795,7 @@ export default function StudentManagementPanel() {
                   minYear={1995}
                 />
               </div>
-              <div className="form-row">
+              <div className="form-row-3">
                 <div className="form-group">
                   <label>Giới tính</label>
                   <select value={formData.gender} onChange={(e) => setFormData({...formData, gender: e.target.value})}>
@@ -810,14 +810,14 @@ export default function StudentManagementPanel() {
                     {classList.map(c => (<option key={c.id} value={c.id}>{c.name}</option>))}
                   </select>
                 </div>
-              </div>
-              <div className="form-group">
-                <label>Trạng thái</label>
-                <select value={formData.status} onChange={(e) => setFormData({...formData, status: e.target.value})}>
-                  <option value="Đang học">Đang học</option>
-                  <option value="Tạm nghỉ">Tạm nghỉ</option>
-                  <option value="Đã thôi học">Đã thôi học</option>
-                </select>
+                <div className="form-group">
+                  <label>Trạng thái</label>
+                  <select value={formData.status} onChange={(e) => setFormData({...formData, status: e.target.value})}>
+                    <option value="Đang học">Đang học</option>
+                    <option value="Tạm nghỉ">Tạm nghỉ</option>
+                    <option value="Đã thôi học">Đã thôi học</option>
+                  </select>
+                </div>
               </div>
               <div className="form-row">
                 <div className="form-group">

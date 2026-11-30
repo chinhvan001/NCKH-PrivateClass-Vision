@@ -8,6 +8,7 @@ db = admin_firestore.client()
 
 class ReportRepository:
     _cache = None
+    _classes = {}  # {class_id: {class_name, teacher_name}} cùng lần tải với _cache: lớp chưa có học sinh vẫn hiện
     _cache_time = 0
     _CACHE_TTL = 30  # 30 seconds
     _cache_lock = Lock()
@@ -40,6 +41,7 @@ class ReportRepository:
 
             # 2. Tải trước danh sách Lớp học và sơ đồ chỗ ngồi để map học sinh -> lớp
             classes_map = {}
+            class_directory = {}
             student_to_class = {}
             try:
                 for col in ['classes', 'classrooms']:
@@ -48,6 +50,11 @@ class ReportRepository:
                         c_name = c_data.get('name') or c_data.get('class_name') or c_data.get('room_name')
                         if c_name:
                             classes_map[c_doc.id] = c_name
+                        if col == 'classes' and c_data.get('status') != 'inactive':  # lớp đã xóa (xóa mềm) thì bỏ
+                            class_directory[c_doc.id] = {
+                                'class_name': c_name or c_doc.id,
+                                'teacher_name': teachers_map.get(str(c_data.get('teacher_id') or '').strip(), ''),
+                            }
                         smap = c_data.get('seat_map', {})
                         if isinstance(smap, dict):
                             for sk, sv in smap.items():
@@ -73,15 +80,24 @@ class ReportRepository:
                 s_id = s.get('id')
                 if not s_id:
                     continue
-                c_id, c_name = student_to_class.get(s_id, ('', 'Chưa phân lớp'))
+                # Lớp của học sinh là students.class_id; sơ đồ ghế, class_members chỉ cho dữ liệu cũ chưa có trường này
+                if 'class_id' in s:
+                    c_id = str(s.get('class_id') or '').strip()
+                    c_name = classes_map.get(c_id, 'Chưa phân lớp') if c_id else 'Chưa phân lớp'
+                else:
+                    c_id, c_name = student_to_class.get(s_id, ('', 'Chưa phân lớp'))
                 students_map[s_id] = {
                     'full_name': s.get('full_name', 'Chưa rõ'),
                     'class_id': c_id,
-                    'current_class': c_name
+                    'current_class': c_name,
+                    'birthday': s.get('birthday') if isinstance(s.get('birthday'), str) else '',
+                    'gender': s.get('gender') or '',
                 }
 
             # 4. Truy vấn các ghi chú (note) nằm bên trong map ghế của từng session (session_seats; tiết cũ: trong
             # document tiết)
+            from repositories.session_repository import local_strings  # session_repository import gián tiếp file này
+
             students_with_notes = set()
 
             try:
@@ -110,6 +126,10 @@ class ReportRepository:
                     elif s_date:
                         s_date = str(s_date)
 
+                    # Ngày giờ tiết theo giờ Việt Nam (Timestamp -> "YYYY-MM-DD", "HH:MM"; dữ liệu cũ đã là chuỗi)
+                    when = {key: s_data.get(key) for key in ('session_date', 'start_time', 'end_time')}
+                    when = {key: value if isinstance(value, str) else '' for key, value in when.items()}
+                    when.update(local_strings(s_data))
                     monitored = seat_maps.get(s_id) or s_data.get('monitored_students')
                     if monitored and isinstance(monitored, dict):
                         for seat_key, st_info in monitored.items():
@@ -137,6 +157,12 @@ class ReportRepository:
                                         "subject": subject,
                                         "content": note_content.strip(),
                                         "created_at": s_date,
+                                        "period": s_data.get('period'),
+                                        "session_date": when['session_date'][:10],
+                                        "start_time": when['start_time'],
+                                        "end_time": when['end_time'],
+                                        "student_birthday": student_meta.get('birthday', ''),
+                                        "student_gender": student_meta.get('gender', ''),
                                         "has_note": True,
                                         "type": "student_note"
                                     })
@@ -159,6 +185,8 @@ class ReportRepository:
                         "teacher_name": "---",
                         "subject": "---",
                         "content": "Chưa có nhận xét",
+                        "student_birthday": student_meta.get('birthday', ''),
+                        "student_gender": student_meta.get('gender', ''),
                         "has_note": False,
                         "type": "student_note"
                     })
@@ -203,12 +231,19 @@ class ReportRepository:
 
             with cls._cache_lock:
                 cls._cache = reports
+                cls._classes = class_directory
                 cls._cache_time = time.time()
 
             return reports
         except Exception as e:
             print(f"Error fetching all reports: {e}")
             return []
+
+    @classmethod
+    def get_class_directory(cls):
+        """{class_id: {class_name, teacher_name}} của lần get_all_reports gần nhất (lớp đang hoạt động)."""
+        with cls._cache_lock:
+            return dict(cls._classes)
 
     @classmethod
     def get_notes_for_student(cls, student_id):
