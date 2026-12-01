@@ -14,4 +14,4 @@ Run `python -m pytest tests -q` from `camera-ai/`. Every test is headless: no we
 | Privacy | `test_privacy_guards.py` (no frame writes or face detection in `src/`, frames wiped after inference, credentials redacted), `test_privacy_anonymize.py`, `test_session_output.py`, `test_session_window.py`, `test_engagement_export.py` |
 | Tools | `test_demo_camera_ai.py`, `test_clip_accuracy_test.py`, `test_generate_synthetic_classroom.py`, `test_person_detection_evaluation.py` |
 
-`backend/tests` reuses `test_local_config.py::valid_settings` and `camera_config`, and `test_end_to_end_pipeline.py::_person`. It runs the web backend against a real `EdgeRuntime` in `backend/tests/test_edge_contract.py`.
+`web-admin/backend/tests` reuses `test_local_config.py::valid_settings` and `camera_config`, and `test_end_to_end_pipeline.py::_person`. It runs the web backend against a real `EdgeRuntime` in `web-admin/backend/tests/test_edge_contract.py`.

@@ -2,7 +2,7 @@
 
 Camera AI va backend web chay tren cung 1 may nen giao tiep qua file JSON thay cho Firestore: camera AI
 khong can Firebase, va cac lan ghi 30 s/lan (ket qua, window, heartbeat) khong ton quota cua project.
-Phia web la ``backend/services/edge_store.py``; layout day du o ``src/sync/README.md``.
+Phia web la ``web-admin/backend/services/edge_store.py``; layout day du o ``src/sync/README.md``.
 
 Web admin ghi, edge doc:
 
@@ -38,7 +38,7 @@ from src.privacy import AlertEvent, SeatEvaluation, SessionResult, SessionWindow
 
 logger = logging.getLogger("camera_ai.sync")
 
-DATA_DIR = Path(__file__).resolve().parents[3] / "edge-data"  # backend/services/edge_store.py dung cung thu muc
+DATA_DIR = Path(__file__).resolve().parents[3] / "edge-data"  # web-admin/backend/services/edge_store.py dung cung thu muc
 _REPLACE_TRIES = 50  # Windows: os.replace loi khi tien trinh kia dang mo file de doc; thu lai sau 10 ms
 
 # idle: khong co phien. monitoring: dang nhan frame. paused: giao vien tam dung.

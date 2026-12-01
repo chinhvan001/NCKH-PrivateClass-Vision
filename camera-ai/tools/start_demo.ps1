@@ -51,7 +51,7 @@ function Start-ServiceWindow([string]$Title, [string]$Dir, [string]$Command) {
 
 if ($Stop) {
     if (-not (Test-Path $PidFile)) {
-        Write-Host "Khong thay $PidFile (demo khong bat bang script nay?): dong tay 3 cua so PCV." -ForegroundColor Yellow
+        Write-Host "Khong thay $PidFile (demo khong bat bang script nay?): dong tay 3 cua so EduTrack." -ForegroundColor Yellow
         exit 1
     }
     $started = Get-Content $PidFile -Raw | ConvertFrom-Json
@@ -70,14 +70,14 @@ if ($Stop) {
 
 Write-Host "== Kiem tra truoc khi bat ==" -ForegroundColor Cyan
 $missing = @()
-foreach ($path in $Python, (Join-Path $Repo "backend\.env"), (Join-Path $Repo "frontend\src\firebase.js"),
-        (Join-Path $Repo "frontend\node_modules"), (Join-Path $Repo "camera-ai\config\settings.json")) {
+foreach ($path in $Python, (Join-Path $Repo "web-admin\backend\.env"), (Join-Path $Repo "web-admin\frontend\src\firebase.js"),
+        (Join-Path $Repo "web-admin\frontend\node_modules"), (Join-Path $Repo "camera-ai\config\settings.json")) {
     if (-not (Test-Path $path)) { $missing += $path }
 }
 if ($missing) {
     Write-Host "Thieu:" -ForegroundColor Red
     $missing | ForEach-Object { Write-Host "  $_" }
-    Write-Host "(frontend\node_modules: cd frontend; npm ci)"
+    Write-Host "(web-admin\frontend\node_modules: cd web-admin\frontend; npm ci)"
     exit 1
 }
 foreach ($port in 5000, 5173) {
@@ -104,9 +104,9 @@ if ($freeGb -lt 4) {
 
 Write-Host "== Bat dich vu ==" -ForegroundColor Cyan
 $startTime = Get-Date
-$backend = Start-ServiceWindow "PCV backend" (Join-Path $Repo "backend") "& '$Python' app.py"
-$web = Start-ServiceWindow "PCV web admin" (Join-Path $Repo "frontend") "npm run dev -- --host 127.0.0.1"
-$camera = Start-ServiceWindow "PCV camera AI" (Join-Path $Repo "camera-ai") "& '$Python' -m src.main --settings config/settings.json"
+$backend = Start-ServiceWindow "EduTrack backend" (Join-Path $Repo "web-admin\backend") "& '$Python' app.py"
+$web = Start-ServiceWindow "EduTrack web admin" (Join-Path $Repo "web-admin\frontend") "npm run dev -- --host 127.0.0.1"
+$camera = Start-ServiceWindow "EduTrack camera AI" (Join-Path $Repo "camera-ai") "& '$Python' -m src.main --settings config/settings.json"
 @{ backend = $backend.Id; web = $web.Id; camera_ai = $camera.Id } | ConvertTo-Json | Set-Content $PidFile
 
 $null = Wait-Until "backend (cong 5000)" 60 { Test-Port 5000 }
@@ -128,13 +128,13 @@ if ($Lessons) {
         Write-Host "Khong thay $helper (chi co tren may chay thu): bat dau tiet tren web." -ForegroundColor Yellow
     } elseif (-not $camerasUp) {
         Write-Host "Camera AI chua san sang: chua bat dau tiet. Doi it phut roi chay lai voi -Lessons sau khi -Stop," -ForegroundColor Yellow
-        Write-Host "hoac tu chay: cd backend; ..\camera-ai\venv\Scripts\python ..\backups\start-test-lessons.py --end $End"
+        Write-Host "hoac tu chay: cd web-admin\backend; ..\..\camera-ai\venv\Scripts\python ..\..\backups\start-test-lessons.py --end $End"
     } else {
         Write-Host "== Bat dau 5 tiet thu (toi $End) ==" -ForegroundColor Cyan
         $env:PYTHONIOENCODING = "utf-8"
         [Console]::OutputEncoding = [Text.Encoding]::UTF8
         $ErrorActionPreference = "Continue"  # canh bao Python ra stderr khong lam dung script
-        Push-Location (Join-Path $Repo "backend")
+        Push-Location (Join-Path $Repo "web-admin\backend")
         try {
             # stderr van hien (vd gio ket thuc sai), tru canh bao cua thu vien Firestore
             & $Python $helper --end $End 2>&1 | ForEach-Object { "$_" } |
@@ -147,5 +147,5 @@ if ($Lessons) {
 if (-not $NoBrowser) { Start-Process $WebUrl }
 Write-Host ""
 Write-Host "Demo dang chay. Web admin: $WebUrl" -ForegroundColor Green
-Write-Host "Moi dich vu mot cua so 'PCV ...' (log hien o do). Tat het:"
+Write-Host "Moi dich vu mot cua so 'EduTrack ...' (log hien o do). Tat het:"
 Write-Host "  powershell -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Stop"

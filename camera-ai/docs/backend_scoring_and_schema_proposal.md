@@ -64,7 +64,7 @@ The move does not centralise the posture thresholds: how far a head must drop, a
 The edge node writes one document per 10 s of monitoring, and a backend worker turns those documents into results. Firestore is the better transport for three reasons:
 
 - The edge node's `FirestoreSink` already batches, retries and queues while offline. HTTP would need all of that again. It would also need credentials for each edge node on the backend, and a backend that every edge node can reach.
-- The sides keep talking only through Firestore, so `backend/tests/test_edge_contract.py` keeps testing both of them together.
+- The sides keep talking only through Firestore, so `web-admin/backend/tests/test_edge_contract.py` keeps testing both of them together.
 - The windows stay stored, so a worker restart or a formula change only means recomputing.
 
 Direct HTTP from the edge node to the backend is the fallback if Firestore costs become a problem (§1.7).
@@ -99,7 +99,7 @@ Alerts stay as they are: the edge node writes them to `sessions/{s}/alerts`. The
 
 ### 1.5 The backend side
 
-- **`backend/services/scoring_service.py`:** pure functions with no Firestore access. From a session's windows, it computes for each seat:
+- **`web-admin/backend/services/scoring_service.py`:** pure functions with no Firestore access. From a session's windows, it computes for each seat:
   - `concentration`: the last 6 windows of the latest run;
   - `avg_concentration`: all windows;
   - `observed_sec`;
@@ -107,7 +107,7 @@ Alerts stay as they are: the edge node writes them to `sessions/{s}/alerts`. The
   - `distraction` and `interaction`.
 
   All constants live in one place: slump credit 0.5, the 60 s score window, away after 30 s, behaviour hold 5 s, minimum observation 60 s.
-- **`backend/jobs/scoring_worker.py`:** a long-running process, like the report job, that polls every 5 s.
+- **`web-admin/backend/jobs/scoring_worker.py`:** a long-running process, like the report job, that polls every 5 s.
   - It reads new windows and keeps each running session's totals in memory.
   - It writes `session_results/{s}` after each window, and `session_evaluations` at the end (and every 5 minutes, if the team keeps that).
   - The results are a pure function of the windows, so running it twice or restarting it does no harm. On start, it rebuilds the totals from the stored windows.
@@ -225,6 +225,6 @@ Stuck sessions also need a guard:
 | B. Edge windows           | §1.4: allowlist, window accumulation, dual-write flag, privacy tests                                                                                                                                                                    | camera-ai internals and the privacy invariants | Windows appear on the fake database and in a real session; the guard tests pass                |
 | C. Schema alignment       | §2.2 on the web side, plus the cleanup script with a dry run                                                                                                                                                                            | Flask/React; the web team                      | The contract test passes; the dry-run report is reviewed before the real run                   |
 | D. Validation study       | Label 10-s windows of consented or public classroom video (SCB-Dataset tools in `tools/`), compare the labels with the computed status and score, and tune the slump credit and thresholds, which are still unvalidated starting values | Data work; no production access                | Agreement figures for the research report, and proposed constants                              |
-| E. Rules and edge sign-in | Deploy the Rules; custom tokens for edge nodes (security review, option B)                                                                                                                                                              | The Firebase owner                             | `rules-tests/` passes on the deployed rules                                                    |
+| E. Rules and edge sign-in | Deploy the Rules; custom tokens for edge nodes (security review, option B)                                                                                                                                                              | The Firebase owner                             | `firebase/rules-tests/` passes on the deployed rules                                                    |
 
-A new team member starts with the offline demo (`backend/tests/demo_server.py`), the test suites, `docs/edge_node.md`, this document and the checklist. They work on a separate test Firebase project, never with the production service account key.
+A new team member starts with the offline demo (`web-admin/backend/tests/demo_server.py`), the test suites, `docs/edge_node.md`, this document and the checklist. They work on a separate test Firebase project, never with the production service account key.

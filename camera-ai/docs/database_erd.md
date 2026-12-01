@@ -267,14 +267,14 @@ erDiagram
 ### Fixed on 2026-11-24
 
 - **Security Rules.** The deployed rules were `allow read, write: if true` on every document. The root
-  `firestore.rules` now allows exactly what the apps do (tested in `camera-ai/rules-tests` and against the live
+  `firebase/firestore.rules` now allows exactly what the apps do (tested in `firebase/rules-tests` and against the live
   data with a real teacher and parent); an unauthenticated read gets HTTP 403. The web admin and the jobs use the
   Admin SDK and are not bound by rules.
 - **App sign-in.** `jobs.link_accounts --apply`: 29 of 30 teachers and all 4 parents are at their uid. Three
   emails had two teacher records each; two pairs were the same person and were merged, the third pair is two
   different people (the job no longer merges those).
 - **Parent reports.** Task Scheduler runs `jobs.parent_reports` every 10 minutes
-  (`PrivateClassVision-ParentReports`, log in `backend/logs/`). A pass reads only lessons whose `reports_at` is
+  (`PrivateClassVision-ParentReports`, log in `web-admin/backend/logs/`). A pass reads only lessons whose `reports_at` is
   null (set when a lesson ends) instead of every lesson of the last 7 days.
 - **Classmates' data in the session document.** Parents read every session document for the timetable, and its
   `monitored_students` map held each seat's student ID, attendance, score and teacher note. The map moved to

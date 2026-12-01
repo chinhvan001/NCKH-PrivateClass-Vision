@@ -1,6 +1,6 @@
 # Module `sync/`
 
-The edge node's link to the web admin. Camera AI and the web admin always run on the same machine, so they exchange JSON files in one folder instead of going through Firestore. Camera AI needs no Firebase account, and its frequent writes (every 30 s) cost nothing against the Firebase project's daily quota. The web side of the same files is `backend/services/edge_store.py`.
+The edge node's link to the web admin. Camera AI and the web admin always run on the same machine, so they exchange JSON files in one folder instead of going through Firestore. Camera AI needs no Firebase account, and its frequent writes (every 30 s) cost nothing against the Firebase project's daily quota. The web side of the same files is `web-admin/backend/services/edge_store.py`.
 
 The sink accepts only the allowlisted schemas built in `privacy/`, plus `EdgeHeartbeat`, which carries device status only.
 
@@ -63,4 +63,4 @@ Limits:
 
 ## Tests
 
-`tests/test_local_store.py` covers the sink (allowlist, atomic overwrite with the Windows retry, merged evaluations, disk errors, pruning) and the web files. `tests/test_edge_runtime.py` runs `EdgeRuntime` on a temporary folder. `backend/tests/test_edge_contract.py` runs the web backend and a real `EdgeRuntime`, wired like `src/main.py`, on the same temporary folder.
+`tests/test_local_store.py` covers the sink (allowlist, atomic overwrite with the Windows retry, merged evaluations, disk errors, pruning) and the web files. `tests/test_edge_runtime.py` runs `EdgeRuntime` on a temporary folder. `web-admin/backend/tests/test_edge_contract.py` runs the web backend and a real `EdgeRuntime`, wired like `src/main.py`, on the same temporary folder.

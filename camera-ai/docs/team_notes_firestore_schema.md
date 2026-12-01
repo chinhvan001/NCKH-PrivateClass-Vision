@@ -15,7 +15,7 @@ Updated 2026-10-30: the code now follows the agreed diagram (items 14 and 15; `d
 - `sessions.camera_id`;
 - `sessions/{s}/monitored_students`.
 
-The edge node also writes `session_windows` for the backend scoring (package A). `backend/jobs/migrate_schema.py` moves the live data; it has not been run with `--apply`.
+The edge node also writes `session_windows` for the backend scoring (package A). `web-admin/backend/jobs/migrate_schema.py` moves the live data; it has not been run with `--apply`.
 
 Updated 2026-11-04: the edge node's writes went over the free plan's 20,000 Firestore writes a day. Camera AI and the web admin always run on one machine, so they now exchange JSON files in `edge-data/` instead (`docs/web_admin_integration.md`): camera AI no longer reads or writes Firestore. §1 below and items 2, 5 and 15 of §2 describe the Firestore paths camera AI used until then; the fields are unchanged, the heartbeat lost `class_id`, and the RTSP URL moved from `camera_configs` to the machine.
 
@@ -31,8 +31,8 @@ Updated 2026-11-04: the edge node's writes went over the free plan's 20,000 Fire
   - `edge_nodes/{camera_id}`: heartbeat every 10 s.
 - **Volume.** About 950 writes for a 40-seat class and a 45-minute session, against about 10,800 with the previous per-seat records.
 - **Retention.** Every session document carries `expire_at`, so a Firestore TTL policy can delete it.
-- **Security Rules.** The root `firestore.rules` covers the current schema, is tested on the emulator in CI (`rules-tests/`) and was deployed on 2026-11-24.
-- **Web admin side (2026-10-23).** Start, pause, resume and end from the timetable, with the pre-start checks of UC04 step 3; the seating frozen into `session_rosters/{s}` at the start; a live view of seats and alerts; reports and the dashboard from `session_evaluations`, with interrupted sessions marked; a parent report job; session deletion with all its edge documents; a camera page fed by the edge heartbeats, where an admin adds a camera (its class and RTSP URL go to `camera_configs`, never returned to the browser) and draws seat rectangles over a local snapshot; admin sign-in required on every monitoring, report and student endpoint. Tested together with the real edge runtime (`backend/tests/test_edge_contract.py`).
+- **Security Rules.** `firebase/firestore.rules` covers the current schema, is tested on the emulator in CI (`firebase/rules-tests/`) and was deployed on 2026-11-24.
+- **Web admin side (2026-10-23).** Start, pause, resume and end from the timetable, with the pre-start checks of UC04 step 3; the seating frozen into `session_rosters/{s}` at the start; a live view of seats and alerts; reports and the dashboard from `session_evaluations`, with interrupted sessions marked; a parent report job; session deletion with all its edge documents; a camera page fed by the edge heartbeats, where an admin adds a camera (its class and RTSP URL go to `camera_configs`, never returned to the browser) and draws seat rectangles over a local snapshot; admin sign-in required on every monitoring, report and student endpoint. Tested together with the real edge runtime (`web-admin/backend/tests/test_edge_contract.py`).
 
 ## 2. Choices to confirm at the meeting
 
@@ -56,7 +56,7 @@ Updated 2026-11-04: the edge node's writes went over the free plan's 20,000 Fire
 
 ## 3. What each part of the team needs to do
 
-**Web admin (`backend/`, `frontend/`).** Merged into `camera-ai` on 2026-10-23, and the monitoring side is built (§1). The web team should review these changes before they go back into `Web`. Still open (details in `docs/web_admin_integration.md`, "Still open"):
+**Web admin (`web-admin/backend/`, `web-admin/frontend/`).** Merged into `camera-ai` on 2026-10-23, and the monitoring side is built (§1). The web team should review these changes before they go back into `Web`. Still open (details in `docs/web_admin_integration.md`, "Still open"):
 
 - Writing `students/{sid}.parent_id` so parents can see their children's reports.
 - Scheduling `python -m jobs.parent_reports` on the school server (every 10 minutes).
@@ -72,7 +72,7 @@ Updated 2026-11-04: the edge node's writes went over the free plan's 20,000 Fire
 
 **Firebase owner.**
 
-- ~~Merge `camera-ai/config/firestore.rules` into the project's rules and deploy them with the same tests.~~ Done 2026-11-24 (root `firestore.rules`).
+- ~~Merge `camera-ai/config/firestore.rules` into the project's rules and deploy them with the same tests.~~ Done 2026-11-24 (root `firebase/firestore.rules`).
 - Enable TTL on `expire_at` for `session_results`, `session_evaluations` and the `alerts` collection group once the retention period is agreed.
 - Mint one custom token per edge node (option B in `docs/firestore_security_review.md`).
 - Until then, give edge nodes access only to a test project without real student data.
@@ -90,7 +90,7 @@ Updated 2026-11-04: the edge node's writes went over the free plan's 20,000 Fire
 
 - Edge sign-in with custom tokens (option B), replacing the Admin SDK key.
 - A small helper that turns the four corner seats into a seat file for the demo, so installers can check the calibration on the anonymized preview.
-- End-to-end test with the web admin and app on a real test Firebase project (the web side already runs against the edge runtime on a fake database in `backend/tests/test_edge_contract.py`).
+- End-to-end test with the web admin and app on a real test Firebase project (the web side already runs against the edge runtime on a fake database in `web-admin/backend/tests/test_edge_contract.py`).
 - FCM push for alerts (UC09), after the alert path is confirmed.
 
 ## 5. Git history rewrite of `camera-ai`

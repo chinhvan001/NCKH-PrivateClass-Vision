@@ -28,7 +28,7 @@ camera 192.168.1.219 (RTSP, 1280x720)
 | Seats | None drawn on the web. Camera AI takes seats only from the web, and lessons cannot start until they are drawn. | Draw the seats on the web (rehearsal step 3). |
 | Class 11B2 | 8 rows × 6 columns. Seats with a student: S01, S02, S05, S07, S08, S12, S14, S15, S16, S20. | Volunteers sit on seats that have a student. |
 | Lessons | The next scheduled 11B2 lesson is on 13 November. | Create one for the demo slot. |
-| Test snapshot | `CAMERA_SNAPSHOT=1` is set in `backend/.env`. | Needed to draw the seats. Turn it off after the rehearsal. |
+| Test snapshot | `CAMERA_SNAPSHOT=1` is set in `web-admin/backend/.env`. | Needed to draw the seats. Turn it off after the rehearsal. |
 
 Adding the camera again writes the new layout for this one camera:
 
@@ -36,7 +36,7 @@ Adding the camera again writes the new layout for this one camera:
 - `edge-data/Camera 201` files on the laptop: `cameras/Camera 201.json` holds the address and password, and the old `camera_configs/Camera 201` is deleted from Firestore;
 - `classes/{11B2}.camera_id`.
 
-Nothing else changes, so the full migration (`backend/jobs/migrate_schema.py --apply`) is not needed for the demo. It stays in week 1 of `docs/plan_to_2026-12-13.md`, to run with the team.
+Nothing else changes, so the full migration (`web-admin/backend/jobs/migrate_schema.py --apply`) is not needed for the demo. It stays in week 1 of `docs/plan_to_2026-12-13.md`, to run with the team.
 
 ## People
 
@@ -54,11 +54,11 @@ Volunteers are team members who agree to be on camera. Nothing is recorded. Do n
 Three PowerShell terminals, from the repository root, on the `camera-ai` branch:
 
 ```powershell
-# 1. Backend on the real Firebase project (backend/.env)
-cd backend; ..\camera-ai\venv\Scripts\python app.py
+# 1. Backend on the real Firebase project (web-admin/backend/.env)
+cd web-admin\backend; ..\..\camera-ai\venv\Scripts\python app.py
 
 # 2. Web admin: open http://localhost:5173 and sign in with the admin account
-cd frontend; npm run dev
+cd web-admin\frontend; npm run dev
 
 # 3. Camera AI, once for every camera on the web (no Firebase key: it reads and writes edge-data/)
 cd camera-ai; venv\Scripts\python -m src.main
@@ -88,7 +88,7 @@ Once the seats are drawn, the camera must not move.
 4. **Lessons.** On "Quản lý lịch học", create an 11B2 lesson for the demo slot and one for now.
 5. **Run through.** Run the whole [demo script](#demo-script-about-35-minutes) on the lesson for now. Time it and check the [pass criteria](#pass-criteria).
 6. **Clean up.** Delete the rehearsal lesson from its monitor window ("Xóa"). This also deletes its files in `edge-data/` and its reports.
-7. **Snapshot off.** Comment out `CAMERA_SNAPSHOT=1` in `backend/.env` and restart the backend.
+7. **Snapshot off.** Comment out `CAMERA_SNAPSHOT=1` in `web-admin/backend/.env` and restart the backend.
 
 ## Demo day: one hour before
 
@@ -112,7 +112,7 @@ Once the seats are drawn, the camera must not move.
 | 20–22 | Pause | "Tạm dừng", then "Tiếp tục". | The edge log shows "Da giai phong camera" on pause, and the camera opens again on resume. The camera only runs during a running lesson. |
 | 22–24 | End | "Kết thúc". | Final seat results. Each volunteer's seat gets an evaluation. |
 | 24–29 | Data | Firebase console and `edge-data/`, [what to show](#what-to-show). | Seat IDs, scores and counts only. |
-| 29–32 | Reports | The operator runs the report job once: `cd backend; ..\camera-ai\venv\Scripts\python -m jobs.parent_reports`. | The monitor window shows "Báo cáo phụ huynh: đã tạo cho N học sinh". In Firestore: `students/{student}/reports/{lesson}`. |
+| 29–32 | Reports | The operator runs the report job once: `cd web-admin\backend; ..\..\camera-ai\venv\Scripts\python -m jobs.parent_reports`. | The monitor window shows "Báo cáo phụ huynh: đã tạo cho N học sinh". In Firestore: `students/{student}/reports/{lesson}`. |
 | 32– | Questions | | |
 
 ### Volunteer script
@@ -168,11 +168,11 @@ On the laptop, `camera-ai/logs/camera-ai.log` shows the camera as `rtsp://***@19
 
 | Problem | What to do |
 |---|---|
-| Camera unreachable | Check that the laptop is on 192.168.1.x and run `--check-camera`. If it still fails, switch to the offline demo: stop the real backend, run `camera-ai/venv/Scripts/python backend/tests/demo_server.py`, and open http://localhost:5173/api/demo-login. It uses simulated people and no Firebase, and the steps are the same. |
+| Camera unreachable | Check that the laptop is on 192.168.1.x and run `--check-camera`. If it still fails, switch to the offline demo: stop the real backend, run `camera-ai/venv/Scripts/python web-admin/backend/tests/demo_server.py`, and open http://localhost:5173/api/demo-login. It uses simulated people and no Firebase, and the steps are the same. |
 | "Camera AI của lớp đang offline" at the start | Check that the edge node is running: its heartbeat is older than 30 s. The web offers to start anyway. |
 | Seat IDs wrong or missing | The camera or the volunteers moved. Turn the snapshot on, redraw the seats, then turn it off again. |
 | Heartbeat says `unavailable` | The seat plan or the camera failed to load. Read the edge log; the edge node retries every 10 s. |
-| Sign-in fails | Synchronise the clock, and check `FIREBASE_API_KEY` in `backend/.env`. |
+| Sign-in fails | Synchronise the clock, and check `FIREBASE_API_KEY` in `web-admin/backend/.env`. |
 
 ## After the demo
 

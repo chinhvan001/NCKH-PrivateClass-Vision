@@ -1,0 +1,34 @@
+name: Firestore Rules CI
+
+on:
+  push:
+    paths:
+      - 'firebase/**'
+      - '.github/workflows/firebase-rules-ci.yml'
+  pull_request:
+    paths:
+      - 'firebase/**'
+      - '.github/workflows/firebase-rules-ci.yml'
+
+jobs:
+  firestore-rules:
+    # firebase/firestore.rules (deployed through firebase/firebase.json) on the Firestore emulator.
+    # firebase-tools needs Java 21+.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: firebase/rules-tests
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: firebase/rules-tests/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci
+      - name: Rules tests on the Firestore emulator
+        run: npm test

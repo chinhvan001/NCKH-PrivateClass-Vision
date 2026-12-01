@@ -55,9 +55,9 @@ flutter --version                     # Flutter SDK in C:\Users\TheHuy\flutter\b
 (Get-Command keytool).Source       # keytool comes with the JDK on PATH
 $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
 & $adb version                        # adb is not on PATH: always call it through $adb
-Test-Path backend\.env                # must be True
-Test-Path frontend\src\firebase.js    # must be True (git-ignored, needed by the web admin)
-Test-Path frontend\node_modules       # if False: cd frontend; npm ci
+Test-Path web-admin\backend\.env      # must be True
+Test-Path web-admin\frontend\src\firebase.js  # must be True (git-ignored, needed by the web admin)
+Test-Path web-admin\frontend\node_modules  # if False: cd web-admin\frontend; npm ci
 ```
 
 `$adb` is only kept in the current terminal. Define it again in every new PowerShell window that uses it.
@@ -161,7 +161,7 @@ In that profile, open the settings (Ctrl+Shift+P, then "Preferences: Open User S
 What these settings do:
 
 - **No Flutter widget preview.** It runs a second Flutter process, about 0.2 GB.
-- **No Dart analysis outside the app.** The Dart analyzer stops looking inside `camera-ai/` (including the rules tests' `node_modules`), `backend/` and `frontend/`.
+- **No Dart analysis outside the app.** The Dart analyzer stops looking inside `camera-ai/` (including the rules tests' `node_modules`), `web-admin/backend/` and `web-admin/frontend/`.
 - **Fewer watched folders.** VS Code and Pylance stop watching and indexing the virtual environment, `node_modules` and build output.
 - **At most 10 open editors.**
 
@@ -175,7 +175,7 @@ Rehearse the day before with the same setup. On the day:
 2. **Leave closed** VS Code, Android Studio, Discord and anything else you do not show. Run `wsl --shutdown` if you do not use WSL or Docker.
 3. **Start the demo with one command** from a plain PowerShell window: `powershell -ExecutionPolicy Bypass -File camera-ai\tools\start_demo.ps1 -Lessons` (see [Run](#run)).
 4. **Show the apps on real phones** connected by USB, instead of emulators. Each emulator costs about 2.9 GB, and a phone looks better in front of a jury.
-   - Install with `& $adb -s <phone id> install -r build\app\outputs\flutter-apk\app-debug.apk`; `& $adb devices` lists the phone IDs.
+   - Install with `& $adb -s <phone id> install -r mobile\build\app\outputs\flutter-apk\app-debug.apk`; `& $adb devices` lists the phone IDs.
    - The phone must allow USB debugging.
    - Google sign-in works on a phone with the debug build once this machine's key is registered ([step 2](#2-register-this-machines-key-for-google-sign-in)).
    - With a single phone, sign in as the teacher, then sign out and sign in as the parent. If you need both at once, use at most one emulator.
@@ -225,8 +225,8 @@ Open three PowerShell terminals at the repository root.
 **Terminal 1, web backend** (127.0.0.1:5000, real Firebase):
 
 ```powershell
-cd backend
-..\camera-ai\venv\Scripts\python app.py
+cd web-admin\backend
+..\..\camera-ai\venv\Scripts\python app.py
 ```
 
 The backend also copies each new camera AI result to Firestore for the teacher app (`services/live_sync.py`). It must keep running during lessons.
@@ -234,7 +234,7 @@ The backend also copies each new camera AI result to Firestore for the teacher a
 **Terminal 2, web admin:**
 
 ```powershell
-cd frontend
+cd web-admin\frontend
 npm run dev
 ```
 
@@ -257,12 +257,12 @@ venv\Scripts\python -m src.main --settings config/settings.json
 
 ### Start the five lessons
 
-**Any time of day (recommended): the helper.** It creates today's five lessons, from now to 23:59, and starts them. Run it from `backend/` while the camera AI is running:
+**Any time of day (recommended): the helper.** It creates today's five lessons, from now to 23:59, and starts them. Run it from `web-admin/backend/` while the camera AI is running:
 
 ```powershell
-cd backend
-..\camera-ai\venv\Scripts\python ..\backups\start-test-lessons.py              # until 23:59
-..\camera-ai\venv\Scripts\python ..\backups\start-test-lessons.py --end 21:30  # or another end time
+cd web-admin\backend
+..\..\camera-ai\venv\Scripts\python ..\..\backups\start-test-lessons.py              # until 23:59
+..\..\camera-ai\venv\Scripts\python ..\..\backups\start-test-lessons.py --end 21:30  # or another end time
 ```
 
 It prints one line per class, ending with `đang giám sát`. It applies the same checks as the web: schedule conflicts, seats drawn, camera AI online. With `--no-start` it only creates the lessons, and you press "Bắt đầu giám sát" on the web.
@@ -285,32 +285,33 @@ It updates after each camera AI write, every 30 seconds.
 
 Rebuild after any change to:
 
-- `lib/`;
-- `pubspec.yaml`;
-- `android/`, including `google-services.json`.
+- `mobile/lib/`;
+- `mobile/pubspec.yaml`;
+- `mobile/android/`, including `google-services.json`.
 
 The emulators do not need to be running to build.
 
 ```powershell
-cd D:\Code\PrivateVisionClass\NCKH-PrivateClass-Vision
+cd D:\Code\PrivateVisionClass\NCKH-PrivateClass-Vision\mobile
 flutter pub get             # only needed after pubspec.yaml changes; the build also runs it
 flutter build apk --debug
 ```
 
 - **Time:** the first build takes about 4 minutes; later ones about 1.5 minutes.
-- **Output:** `build\app\outputs\flutter-apk\app-debug.apk` (about 180 MB).
+- **Output:** `mobile\build\app\outputs\flutter-apk\app-debug.apk` (about 180 MB).
 - **Signing:** the APK is signed with this machine's debug key, the one registered above.
 
 To confirm the signing key matches, check the APK's SHA-1. It must equal the registered one: `a5c21d3f...0d01bd` on this machine.
 
 ```powershell
 $apksigner = (Get-ChildItem "$env:LOCALAPPDATA\Android\Sdk\build-tools" | Sort-Object Name -Descending | Select-Object -First 1).FullName + "\apksigner.bat"
-& $apksigner verify --print-certs build\app\outputs\flutter-apk\app-debug.apk | Select-String "SHA-1"
+& $apksigner verify --print-certs build\app\outputs\flutter-apk\app-debug.apk | Select-String "SHA-1"   # in mobile\
 ```
 
 **Clean rebuild.** Use it only when a normal build behaves oddly, for example after switching branches.
 
 ```powershell
+cd mobile
 flutter clean
 flutter build apk --debug
 ```
@@ -330,7 +331,7 @@ Two build errors seen on this machine, and their fixes:
   & "$env:LOCALAPPDATA\Android\Sdk\cmdline-tools\latest\bin\android.exe" --sdk="$env:LOCALAPPDATA\Android\Sdk" sdk install ndk/28.2.13676358
   ```
 
-**During development: `flutter run`.** It builds, installs and starts the app on one device in one step. It also hot-reloads code changes: press `r` to reload, `R` to restart, `q` to quit. Use one terminal per emulator:
+**During development: `flutter run` (in `mobile\`).** It builds, installs and starts the app on one device in one step. It also hot-reloads code changes: press `r` to reload, `R` to restart, `q` to quit. Use one terminal per emulator:
 
 ```powershell
 flutter devices                    # lists emulator-5554 and emulator-5556 once they run
@@ -365,7 +366,7 @@ Build the APK first if needed. Without the Vietnam time zone, lesson times show 
 
 ```powershell
 foreach ($d in "emulator-5554", "emulator-5556") {
-  & $adb -s $d install -r build\app\outputs\flutter-apk\app-debug.apk
+  & $adb -s $d install -r mobile\build\app\outputs\flutter-apk\app-debug.apk
   & $adb -s $d shell cmd alarm set-timezone Asia/Ho_Chi_Minh
   & $adb -s $d shell am start -n com.example.flutter_privateclass_vision/.MainActivity
 }
@@ -439,17 +440,17 @@ If a lesson is left running, the report job (Task Scheduler, every 10 minutes) e
 1. On "Quản lý lớp học", add a class, and add its students on "Quản lý học sinh". Then seat them: open the class with "Xem chi tiết & sơ đồ lớp", click a seat, pick a student and press "Lưu chỗ ngồi".
 2. On "Quản lý camera", press "Thêm camera" and choose the class and the angle. Enter any IP address (for example `127.0.0.1`), port and stream path, because the form requires them.
 3. Edit `edge-data/cameras/<camera name>.json` and set `source` to the video path, for example `"D:/Videos/lesson.mp4"`. Keep `angle_type`. The camera AI picks it up at the next lesson. Saving the camera again on the web rewrites `source` with the RTSP address, so edit the file again after that.
-4. Draw the seats with "Xác định chỗ ngồi". "Lấy ảnh từ camera" takes a frame from the video file. It needs `CAMERA_SNAPSHOT=1` in `backend/.env`.
+4. Draw the seats with "Xác định chỗ ngồi". "Lấy ảnh từ camera" takes a frame from the video file. It needs `CAMERA_SNAPSHOT=1` in `web-admin/backend/.env`.
 
 Use only recordings made with consent. Keep them outside the repository and delete them after testing.
 
 ## Remove the test data
 
-The cleanup helper makes no backup, so run `python -m jobs.backup_firestore` in `backend/` first. Then run the helper from `backend/` while the backend is running:
+The cleanup helper makes no backup, so run `python -m jobs.backup_firestore` in `web-admin/backend/` first. Then run the helper from `web-admin/backend/` while the backend is running:
 
 ```powershell
-..\camera-ai\venv\Scripts\python ..\backups\cleanup-test-5cam.py           # lists what it would delete
-..\camera-ai\venv\Scripts\python ..\backups\cleanup-test-5cam.py --apply   # deletes
+..\..\camera-ai\venv\Scripts\python ..\..\backups\cleanup-test-5cam.py           # lists what it would delete
+..\..\camera-ai\venv\Scripts\python ..\..\backups\cleanup-test-5cam.py --apply   # deletes
 ```
 
 It ends and deletes the test lessons and the five cameras through the web API. It then deletes the students, classes, placeholder teachers and seat rectangles. Your two Google accounts are kept; the parent account is left without children.
