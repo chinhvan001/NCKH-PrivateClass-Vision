@@ -470,6 +470,12 @@ def main() -> int:
         action="store_true",
         help="Khong che dau: CHI cho video thanh vien da dong y quay, de doi chieu dung/sai; khong chia se ra ngoai.",
     )
+    parser.add_argument(
+        "--blind",
+        action="store_true",
+        help="Cham mu: trang danh gia an cau tra loi cua he thong, nguoi cham chi chon hanh dong thuc te.",
+    )
+    parser.add_argument("--camera-view", help="Goc camera (vd: 'ben trai, tam trung'), ghi vao trang danh gia.")
     parser.add_argument("--model", default="models/yolov8n-pose.pt")
     parser.add_argument("--image-size", type=int, default=1280)
     parser.add_argument("--clips", type=int, default=0, help="So clip toi da, chia deu theo hanh dong; 0: tat ca.")
@@ -523,6 +529,8 @@ def main() -> int:
         "excluded_reviewed_windows": 0 if args.merge_reviewed else len(reviewed),
         "reviewed_windows_in_set": len(reviewed) if args.merge_reviewed else 0,
         "face_blur": not args.no_face_blur,
+        "blind": args.blind,
+        "camera_view": args.camera_view,
         "previous_review_rescored": previous and {k: previous[k] for k in ("clips", "correct", "accuracy")},
         "candidate_windows": found,
         "predicted": dict(Counter(r["predicted"] for r in results)),

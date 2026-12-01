@@ -74,6 +74,8 @@ Like the tools above, it keeps frames in RAM only. The JSON holds aggregate numb
 - scores those windows again with the current rules and writes `rescore.json`, which holds accuracy, per-label counts and a confusion list, and checks that the seat numbering matches the earlier round;
 - leaves those windows out of the new cut, so reviewers only see new clips.
 
+`--blind` hides the system's answer and the measured numbers on the review page. Reviewers only pick the real action, the page works out right or wrong itself, and the score appears only after **Hiện kết quả**. Use it on footage the thresholds were not tuned on, for a score that the system's answers did not steer. `--camera-view` records where the camera stood, for example `"ben trai, tam trung"`, in `results.json` and on the page, so results can be compared by camera position. The page loads only the videos near the screen, so sets of a thousand clips or more stay responsive.
+
 With `--merge-reviewed`, the tool cuts those windows too, into one set with the new ones. Each of them starts with the real action the reviewer chose last time, for a second look.
 
 ```powershell
@@ -98,6 +100,7 @@ Unlike the tools above, this one writes images of students to disk. It does so o
 
 ```powershell
 python tools/clip_accuracy_test.py --video D:\Videos\lop_clips\lop.mov --clips D:\Videos\lop_clips_all --labels D:\Videos\lop_clips_all\danh_gia_clip_sau_xem_lai.csv
+python tools/clip_accuracy_test.py --video D:\Videos\Video_real\luong1.mov --clips D:\Videos\Video_real\luong1_clips --labels D:\Videos\Video_real\luong1_clips\danh_gia_luong1.csv
 # then open http://127.0.0.1:8765
 ```
 

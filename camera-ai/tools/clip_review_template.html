@@ -39,6 +39,9 @@
   .judge button.on-bad { background: var(--bad); border-color: var(--bad); color: #fff; }
   textarea { width: 100%; min-height: 32px; resize: vertical; }
   details { font-size: 13px; }
+  .card.done { border-color: var(--accent); }
+  body.blind .judge { display: none; }
+  body.blind:not(.reveal) .pred, body.blind:not(.reveal) .vals { display: none; }
 </style>
 </head>
 <body>
@@ -49,6 +52,7 @@
     <label>Lọc: <select id="filter"><option value="">Tất cả</option></select></label>
     <label>Hiện: <select id="show"><option value="">Tất cả</option><option value="todo">Chưa đánh giá</option><option value="bad">Sai</option></select></label>
     <button class="primary" id="export">Xuất CSV</button>
+    <button id="reveal" hidden>Hiện kết quả</button>
     <span id="progress" class="muted"></span>
   </div>
   <details>
@@ -57,7 +61,7 @@
     <p class="muted">Mỗi clip 2 giây là 1 học sinh. Hệ thống nhận diện lại từng khung hình của clip bằng ngưỡng đang
       chạy, rồi lấy hành động chiếm nhiều khung nhất. Clip quá ngắn để kích hoạt cảnh báo (cúi đầu cần 5 giây, quay
       lưng 2 giây), nên đây là đánh giá nhận diện tư thế. "Nói chuyện riêng" cần 2 người quay vào nhau, ở đây chỉ đánh
-      giá phần quay đầu. <span id="blurnote">Đầu mọi người được làm mờ.</span> Khung xương vàng là keypoint hệ thống thấy. Bấm Đúng/Sai, chọn
+      giá phần quay đầu. <span id="blindnote"></span> <span id="blurnote">Đầu mọi người được làm mờ.</span> Khung xương vàng là keypoint hệ thống thấy. Bấm Đúng/Sai, chọn
       hành động thực tế khi sai, rồi Xuất CSV. Đánh giá được lưu trong trình duyệt này.</p>
   </details>
 </header>
@@ -65,6 +69,10 @@
 <script>
 const DATA = /*DATA*/null;
 const KEY = "clip-review:" + DATA.meta.video + ":" + (DATA.meta.run || "");
+// Cham mu: an cau tra loi cua he thong, nguoi cham chi chon hanh dong thuc te; dung/sai tu tinh, chi hien khi bam.
+const BLIND = DATA.meta.blind === true;
+const shown = () => !BLIND || document.body.classList.contains("reveal");
+document.body.classList.toggle("blind", BLIND);
 const ALL_LABELS = Object.assign({}, DATA.labels, { khong_thay_nguoi: "Không thấy người ở ghế", khac: "Khác" });
 let judged = {};
 try { judged = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { judged = {}; }
@@ -78,7 +86,14 @@ function save() { try { localStorage.setItem(KEY, JSON.stringify(judged)); } cat
 
 const fmt = v => v === null || v === undefined ? "–" : (typeof v === "number" ? v.toFixed(2) : String(v));
 document.getElementById("meta").textContent =
-  `${DATA.meta.video} · ${DATA.clips.length} clip · imgsz ${DATA.meta.image_size} · cúi đầu < ${DATA.meta.thresholds.head_drop_ratio}`;
+  `${DATA.meta.video} · ${DATA.clips.length} clip · imgsz ${DATA.meta.image_size}` +
+  (DATA.meta.camera_view ? ` · góc camera: ${DATA.meta.camera_view}` : "") + (BLIND ? " · chấm mù" : "");
+if (BLIND) {
+  document.getElementById("blindnote").textContent = "Chấm mù: câu trả lời của hệ thống bị ẩn. Xem clip, chọn hành động " +
+    "chiếm phần lớn 2 giây ở ô Thực tế. Clip xếp ngẫu nhiên: chấm bao nhiêu clip đầu cũng là một mẫu ngẫu nhiên, " +
+    "dừng ở đâu cũng được. Chỉ bấm Hiện kết quả khi đã chấm xong.";
+  document.getElementById("reveal").hidden = false;
+}
 if (DATA.meta.face_blur === false) document.getElementById("blurnote").textContent = "Không che mặt (video thành viên đã đồng ý quay, chỉ xem nội bộ).";
 const filter = document.getElementById("filter");
 for (const label of [...new Set(DATA.clips.map(c => c.predicted))]) {
@@ -92,7 +107,7 @@ function card(clip) {
   const options = Object.entries(ALL_LABELS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
   el.innerHTML = `
     <div><b>#${clip.id}</b> <span class="muted">· ghế ${clip.seat} · ${clip.time}</span>${clip.truth ? ' <span class="muted">· đã chấm ở đợt trước: xem lại</span>' : ""}</div>
-    <video src="${clip.file}" preload="metadata" controls loop muted playsinline></video>
+    <video data-src="${clip.file}" preload="metadata" controls loop muted playsinline></video>
     <div class="pred">${clip.predicted_text}</div>
     <div class="vals muted">Thấy người ${clip.frames_with_person} khung · hành động chiếm ${Math.round(clip.label_share * 100)}%<br>
       cúi đầu ${fmt(clip.head_drop_ratio)} · thấy mặt ${fmt(clip.face_visibility)} · quay đầu ${fmt(clip.head_turn_ratio)}<br>
@@ -107,11 +122,12 @@ function card(clip) {
   note.value = state.note || "";
   function paint() {
     const s = judged[clip.id] || {};
-    el.classList.toggle("ok", s.verdict === "ok");
-    el.classList.toggle("bad", s.verdict === "bad");
+    el.classList.toggle("ok", shown() && s.verdict === "ok");
+    el.classList.toggle("bad", shown() && s.verdict === "bad");
+    el.classList.toggle("done", !shown() && !!s.actual);
     el.querySelector('[data-v="ok"]').classList.toggle("on-ok", s.verdict === "ok");
     el.querySelector('[data-v="bad"]').classList.toggle("on-bad", s.verdict === "bad");
-    el.querySelector(".actual").hidden = s.verdict !== "bad";
+    el.querySelector(".actual").hidden = !BLIND && s.verdict !== "bad";
   }
   el.querySelectorAll(".judge button").forEach(b => b.addEventListener("click", () => {
     const s = judged[clip.id] || {};
@@ -119,17 +135,52 @@ function card(clip) {
     if (s.verdict === "ok") s.actual = clip.predicted;
     judged[clip.id] = s; save(); paint(); refresh();
   }));
-  select.addEventListener("change", () => { (judged[clip.id] ||= {}).actual = select.value; save(); refresh(); });
+  select.addEventListener("change", () => {
+    const s = (judged[clip.id] ||= {});
+    s.actual = select.value;
+    if (BLIND) s.verdict = select.value ? (select.value === clip.predicted ? "ok" : "bad") : undefined;
+    save(); paint(); refresh();
+  });
   note.addEventListener("input", () => { (judged[clip.id] ||= {}).note = note.value; save(); });
   paint();
+  el.paint = paint;
   return el;
 }
 
 const grid = document.getElementById("grid");
-const cards = DATA.clips.map(c => { const el = card(c); grid.appendChild(el); return [c, el]; });
+// Chi tai video gan man hinh: bo clip co the hon 1000 video.
+const lazy = new IntersectionObserver(entries => {
+  for (const entry of entries) {
+    const video = entry.target;
+    if (entry.isIntersecting) { if (!video.getAttribute("src")) video.src = video.dataset.src; }
+    else if (video.getAttribute("src")) { video.removeAttribute("src"); video.load(); }
+  }
+}, { rootMargin: "1200px 0px" });
+// Cham mu: thu tu ngau nhien co dinh theo lan cat, cham bao nhieu clip dau cung la mot mau ngau nhien.
+function shuffled(items, seedText) {
+  let h = 2166136261;
+  for (const ch of seedText) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  const rand = () => {
+    h = (h + 0x6D2B79F5) | 0;
+    let t = Math.imul(h ^ (h >>> 15), 1 | h);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const out = items.slice();
+  for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+  return out;
+}
+const cards = (BLIND ? shuffled(DATA.clips, DATA.meta.run || "") : DATA.clips).map(c => {
+  const el = card(c);
+  grid.appendChild(el);
+  lazy.observe(el.querySelector("video"));
+  return [c, el];
+});
 
 function refresh() {
-  const f = filter.value, show = document.getElementById("show").value;
+  filter.parentElement.hidden = !shown();
+  document.querySelector('#show option[value="bad"]').hidden = !shown();
+  const f = shown() ? filter.value : "", show = document.getElementById("show").value;
   for (const [clip, el] of cards) {
     const v = (judged[clip.id] || {}).verdict;
     el.hidden = (f && clip.predicted !== f) || (show === "todo" && v) || (show === "bad" && v !== "bad");
@@ -144,13 +195,24 @@ function refresh() {
   const done = Object.values(judged).filter(s => s.verdict).length;
   const ok = Object.values(judged).filter(s => s.verdict === "ok").length;
   document.getElementById("progress").textContent =
-    `Đã đánh giá ${done}/${DATA.clips.length}` + (done ? ` · đúng ${Math.round(100 * ok / done)}%` : "");
+    `Đã đánh giá ${done}/${DATA.clips.length}` + (done && shown() ? ` · đúng ${Math.round(100 * ok / done)}%` : "");
+  if (!shown()) {
+    document.getElementById("summary").innerHTML = "<tr><td>Kết quả ẩn cho tới khi bấm Hiện kết quả.</td></tr>";
+    return;
+  }
   document.getElementById("summary").innerHTML =
     "<tr><th>Hệ thống nhận ra</th><th>Số clip</th><th>Đúng</th><th>Sai</th><th>Tỷ lệ đúng</th></tr>" +
     Object.entries(rows).map(([k, r]) => `<tr><td>${ALL_LABELS[k] || k}</td><td>${r.n}</td><td>${r.ok}</td><td>${r.bad}</td>` +
       `<td>${r.ok + r.bad ? Math.round(100 * r.ok / (r.ok + r.bad)) + "%" : "–"}</td></tr>`).join("");
 }
 filter.addEventListener("change", refresh);
+document.getElementById("reveal").addEventListener("click", () => {
+  if (!confirm("Chỉ xem kết quả khi đã chấm xong: thấy câu trả lời của hệ thống sẽ ảnh hưởng các clip chấm sau. Hiện kết quả?")) return;
+  document.body.classList.add("reveal");
+  document.getElementById("reveal").hidden = true;
+  for (const [, el] of cards) el.paint();
+  refresh();
+});
 document.getElementById("show").addEventListener("change", refresh);
 
 document.getElementById("export").addEventListener("click", () => {
@@ -166,7 +228,7 @@ document.getElementById("export").addEventListener("click", () => {
   const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "danh_gia_clip.csv";
+  a.download = "danh_gia_" + DATA.meta.video.replace(/\.[^.]+$/, "") + ".csv";  // 1 file/video, khong ghi de nhau
   a.click();
   URL.revokeObjectURL(a.href);
 });
