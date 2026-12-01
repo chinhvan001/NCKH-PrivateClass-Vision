@@ -10,10 +10,9 @@ import { getAuthHeaders } from '../../../utils/AuthSession';
 import SessionMonitorModal, { SessionStatusBadge } from './SessionMonitorModal';
 
 // Ngày hôm nay theo giờ máy (YYYY-MM-DD). toISOString() là giờ UTC: trước 7 giờ sáng ở Việt Nam ra ngày hôm qua.
-const todayLocal = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+const localDateStr = (d) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const todayLocal = () => localDateStr(new Date());
 
 export default function SessionDetailPanel() {
   const [sessions, setSessions] = useState([]);
@@ -275,14 +274,14 @@ export default function SessionDetailPanel() {
 
   const getDaysInCurrentWeek = () => {
     const curr = new Date(selectedDate);
+    // Thứ Hai của tuần; mỗi ngày tính từ ngày đó (không sửa đè một Date: qua tháng mới sẽ nhảy cả tháng)
+    const monday = new Date(curr.getFullYear(), curr.getMonth(), curr.getDate() - curr.getDay() + (curr.getDay() === 0 ? -6 : 1));
     const week = [];
-    const firstDayOfWeek = curr.getDate() - curr.getDay() + (curr.getDay() === 0 ? -6 : 1);
-    
     for (let i = 0; i < 6; i++) {
-      const nextDay = new Date(curr.setDate(firstDayOfWeek + i));
+      const day = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
       week.push({
-        dateStr: nextDay.toISOString().split('T')[0],
-        label: nextDay.toLocaleDateString("vi-VN", { weekday: "short", day: "2-digit", month: "2-digit" })
+        dateStr: localDateStr(day),
+        label: day.toLocaleDateString("vi-VN", { weekday: "short", day: "2-digit", month: "2-digit" })
       });
     }
     return week;
@@ -297,7 +296,17 @@ export default function SessionDetailPanel() {
     return '';
   };
 
-  const getSessionStatusStyle = (sessionDate, startTimeStr, endTimeStr) => {
+  const getSessionStatusStyle = (sessionDate, startTimeStr, endTimeStr, status) => {
+    // Trạng thái thật trên web trước giờ trên thời khóa biểu: tiết bắt đầu sớm, quá giờ hay kết thúc sớm vẫn đúng
+    if (status === 'running') {
+      return { bg: '#dcfce7', border: '#86efac', textBg: '#15803d', statusText: 'Đang hoạt động', statusColor: '#16a34a' };
+    }
+    if (status === 'paused') {
+      return { bg: '#fef9c3', border: '#fde047', textBg: '#a16207', statusText: 'Tạm dừng', statusColor: '#ca8a04' };
+    }
+    if (status === 'completed') {
+      return { bg: '#f1f5f9', border: '#cbd5e1', textBg: '#475569', statusText: 'Đã học xong', statusColor: '#64748b' };
+    }
     const todayStr = todayLocal();
     const now = new Date();
     const currentTimeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
@@ -498,7 +507,7 @@ export default function SessionDetailPanel() {
                           return sDate === selectedDate && matchesCondition && sShift === selectedShift && sPeriod === p.period;
                         });
 
-                        const sessionStyle = matchedSession ? getSessionStatusStyle(selectedDate, p.time.split(' - ')[0], p.time.split(' - ')[1]) : null;
+                        const sessionStyle = matchedSession ? getSessionStatusStyle(selectedDate, p.time.split(' - ')[0], p.time.split(' - ')[1], matchedSession.status) : null;
 
                         return (
                           <td key={p.period} style={{ padding: '6px', borderRight: '1px solid #e2e8f0', verticalAlign: 'top', height: '95px', width: '190px', background: '#fff' }}>

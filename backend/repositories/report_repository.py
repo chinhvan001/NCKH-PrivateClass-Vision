@@ -259,7 +259,8 @@ class ReportRepository:
                     "teacher_name": r.get('teacher_name'),
                     "subject": r.get('subject'),
                     "content": r.get('content'),
-                    "created_at": r.get('created_at'),
+                    # Ngày tiết theo giờ Việt Nam ("YYYY-MM-DD"); created_at là Timestamp UTC: 23/11 hiện thành 22/11
+                    "created_at": r.get('session_date') or r.get('created_at'),
                 })
         return notes
 
