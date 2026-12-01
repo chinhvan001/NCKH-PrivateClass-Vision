@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>EduTrack Vision</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1E3A8A"/>
+      <stop offset="1" stop-color="#0EA5E9"/>
+    </linearGradient>
+    <linearGradient id="iris" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#38BDF8"/>
+      <stop offset="1" stop-color="#1D4ED8"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(0 24)">
+    <path d="M176 640 Q512 330 848 640 Q512 950 176 640 Z" fill="#FFFFFF" stroke="#1E3A8A" stroke-width="22" stroke-linejoin="round"/>
+    <circle cx="512" cy="640" r="150" fill="url(#iris)"/>
+    <circle cx="512" cy="640" r="68" fill="#0F172A"/>
+    <circle cx="566" cy="588" r="30" fill="#FFFFFF"/>
+    <path d="M340 372 L340 472 Q512 552 684 472 L684 372 Z" fill="#0F172A" stroke="#FFFFFF" stroke-width="12" stroke-linejoin="round"/>
+    <polygon points="512,190 836,316 512,442 188,316" fill="#0F172A" stroke="#FFFFFF" stroke-width="12" stroke-linejoin="round"/>
+    <polyline points="512,316 760,350 760,470" fill="none" stroke="#FBBF24" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="760" cy="492" r="24" fill="#FBBF24"/>
+    <circle cx="512" cy="316" r="18" fill="#FBBF24"/>
+  </g>
+</svg>

@@ -94,7 +94,7 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(height: 24),
 
               const Text(
-                'Private Class Vision',
+                'EduTrack Vision',
                 style: TextStyle(
                   fontSize: 24,
                   color: Colors.white,
@@ -104,7 +104,7 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(height: 8),
 
               const Text(
-                'Hệ thống quản lý lớp học riêng',
+                'Quản lý lớp học thông minh',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 16, color: Colors.white),
               ),

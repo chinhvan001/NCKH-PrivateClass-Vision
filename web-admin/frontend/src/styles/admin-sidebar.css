@@ -22,12 +22,9 @@
 }
 
 .admin-brand img {
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   object-fit: contain;
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.12);
-  padding: 5px;
 }
 
 .admin-brand strong {
