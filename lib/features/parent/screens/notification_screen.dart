@@ -281,7 +281,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16),
           itemCount: items.length,
-          separatorBuilder: (_, _a) => const SizedBox(height: 12),
+          separatorBuilder: (_, a) => const SizedBox(height: 12),
           itemBuilder: (context, i) => _buildCard(items[i]),
         );
       },

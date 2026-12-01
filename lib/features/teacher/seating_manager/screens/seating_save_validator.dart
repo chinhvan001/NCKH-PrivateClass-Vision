@@ -115,7 +115,7 @@ class SeatingSaveValidator {
   }) {
     final seatedIds = <String>{
       for (final id in draftSeats)
-        if (id != null) id,
+        ?id,
     };
     final missing =
         requiredStudentIds.where((id) => !seatedIds.contains(id)).toList();

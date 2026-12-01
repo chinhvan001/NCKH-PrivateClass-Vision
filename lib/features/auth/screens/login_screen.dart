@@ -153,7 +153,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               padding: const EdgeInsets.symmetric(vertical: 12),
                               decoration: BoxDecoration(
                                 color: _selectedRole == 'teacher'
-                                    ? const Color(0xFF2563EB).withOpacity(0.1)
+                                    ? const Color(0xFF2563EB).withValues(alpha: 0.1)
                                     : Colors.grey.shade100,
                                 borderRadius: BorderRadius.circular(12),
                                 border: Border.all(
@@ -195,7 +195,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               padding: const EdgeInsets.symmetric(vertical: 12),
                               decoration: BoxDecoration(
                                 color: _selectedRole == 'parent'
-                                    ? const Color(0xFF2563EB).withOpacity(0.1)
+                                    ? const Color(0xFF2563EB).withValues(alpha: 0.1)
                                     : Colors.grey.shade100,
                                 borderRadius: BorderRadius.circular(12),
                                 border: Border.all(

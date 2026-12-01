@@ -508,7 +508,7 @@ class _SeatingManagerScreenState extends State<SeatingManagerScreen> {
         isEdit: false,
         lockedCells: _lockedCells,
         onTapCell: (_) {},
-        onSwapSeats: (_, __) {},
+        onSwapSeats: (_, _) {},
       ),
       const SizedBox(height: 16),
       SizedBox(

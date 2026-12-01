@@ -117,7 +117,7 @@ class _DailyOverviewScreenState extends State<DailyOverviewScreen> {
                           vertical: 6,
                         ),
                         decoration: BoxDecoration(
-                          color: color.withOpacity(0.12),
+                          color: color.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Text(
@@ -145,7 +145,7 @@ class _DailyOverviewScreenState extends State<DailyOverviewScreen> {
                         : ListView.separated(
                             controller: scrollController,
                             itemCount: item.dailyRecords.length,
-                            separatorBuilder: (_, __) =>
+                            separatorBuilder: (_, _) =>
                                 const SizedBox(height: 10),
                             itemBuilder: (context, idx) {
                               final record = item.dailyRecords[idx];

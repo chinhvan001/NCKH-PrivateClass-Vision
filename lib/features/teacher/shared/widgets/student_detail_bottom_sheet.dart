@@ -510,7 +510,7 @@ class _StudentDetailBottomSheetState extends State<StudentDetailBottomSheet> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(title, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.muted, letterSpacing: 0.5)),
-              if (trailingWidget != null) trailingWidget,
+              ?trailingWidget,
             ],
           ),
           const SizedBox(height: 12),

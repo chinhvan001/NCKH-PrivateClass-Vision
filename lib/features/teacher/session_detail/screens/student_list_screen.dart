@@ -55,7 +55,7 @@ class _StudentListScreenState extends State<StudentListScreen> {
               '${validStudents.length} học sinh',
               style: TextStyle(
                 fontSize: 12,
-                color: Colors.white.withOpacity(0.7),
+                color: Colors.white.withValues(alpha: 0.7),
               ),
             ),
           ],
