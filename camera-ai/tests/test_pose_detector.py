@@ -1,16 +1,6 @@
-"""
-test_pose_detector.py -- Unit test cho PoseDetector._parse_results()
-(src/detection/pose_detector.py)
-
-Vi sandbox phat trien khong cai duoc torch/ultralytics that (loi dung luong
-dia/RAM), bo test nay dung CAC LOP GIA LAP mo phong dung cau truc du lieu tra
-ve tu Ultralytics (result.keypoints.xy, result.keypoints.conf, result.boxes.xyxy,
-result.boxes.conf -- deu la doi tuong co ham .tolist(), giong torch.Tensor).
-
-Day la kiem thu PHAN LOGIC CHUYEN DOI DU LIEU (parse), KHONG PHAI kiem thu do
-chinh xac cua model YOLOv8-pose that -- viec do BAT BUOC phai tu lam tren may
-co cai duoc ultralytics.
-"""
+"""PoseDetector (src/detection/pose_detector.py) khong can model: lop gia lap cau truc ket qua Ultralytics
+(keypoints.xy/conf, boxes.xyxy/conf co .tolist() nhu torch.Tensor). Chi kiem tra phan chuyen doi va chia o, khong
+phai do chinh xac cua model (tools/calibrate_pose.py)."""
 
 import pytest
 

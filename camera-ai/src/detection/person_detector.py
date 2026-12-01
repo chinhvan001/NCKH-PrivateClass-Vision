@@ -1,4 +1,4 @@
-"""Detector nguoi tong quat, tach khoi pose de tang coverage trong lop dong."""
+"""Box nguoi (YOLO, COCO class 0) de do do bao phu hoc sinh: khong can thay du 17 keypoint nhu pose."""
 
 from __future__ import annotations
 
@@ -22,12 +22,7 @@ class PersonDetectorError(RuntimeError):
 
 
 class PersonDetector:
-    """YOLO object-detection cho class ``person`` (COCO 0).
-
-    Khac voi pose, model nay khong doi hoi phai thay du 17 keypoint. Vi vay no
-    phu hop de dem/bao phu hoc sinh ngoi bi ban che; PersonBox khong duoc xuat
-    ra khoi pipeline va khong duoc dung de nhan dang danh tinh.
-    """
+    """Dung cho cong cu danh gia (tools/), khong co trong edge node; PersonBox khong roi khoi RAM."""
 
     def __init__(
         self,

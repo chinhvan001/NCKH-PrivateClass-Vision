@@ -1,7 +1,7 @@
-"""Tien ich bao ve privacy cho pipeline camera-ai."""
+"""Privacy: frame chi song trong RAM, preview an danh, va cac schema allowlist duy nhat duoc roi edge node."""
 
 from .frame_lifecycle import dispose_frame, wipe_image
-from .anonymize import anonymize_preview, blur_regions, face_regions_from_poses
+from .anonymize import anonymize_preview, blur_regions
 from .engagement_export import (
     AnonymizedEngagementRecord,
     anonymize_engagement,
@@ -30,7 +30,6 @@ __all__ = [
     "blur_regions",
     "check_session_id",
     "dispose_frame",
-    "face_regions_from_poses",
     "make_alert_event",
     "wipe_image",
 ]

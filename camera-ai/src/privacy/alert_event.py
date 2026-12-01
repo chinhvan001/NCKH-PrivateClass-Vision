@@ -11,7 +11,7 @@ import math
 import re
 from dataclasses import dataclass
 
-# head_drop: cui dau + tay tinh keo dai (nghi ngu gat).
+# head_drop: guc keo dai (nghi buon ngu).
 # back_turn: vai ro nhung mat khong huong camera (chi camera frontal).
 # side_conversation: 2 ghe quay ve nhau -- producer phat 1 alert cho MOI ghe.
 ALERT_TYPES = frozenset({"head_drop", "back_turn", "side_conversation"})

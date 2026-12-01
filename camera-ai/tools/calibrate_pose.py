@@ -38,7 +38,7 @@ from src.engagement.posture import (  # noqa: E402
 )
 from src.engagement.posture_monitor import PostureThresholds  # noqa: E402
 from src.engagement.side_conversation import SideConversationDetector  # noqa: E402
-from src.evaluation.person_detection import BoundingBox, evaluate_boxes  # noqa: E402
+from tools.person_detection import BoundingBox, evaluate_boxes  # noqa: E402
 from src.pipeline.alert_manager import AlertManager  # noqa: E402
 from src.pipeline.engagement_pipeline import EngagementEngine  # noqa: E402
 from src.privacy import wipe_image  # noqa: E402

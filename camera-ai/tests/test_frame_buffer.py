@@ -1,6 +1,4 @@
-"""
-test_frame_buffer.py -- Unit test cho FrameBuffer (src/capture/frame_buffer.py)
-"""
+"""FrameBuffer drop-oldest (src/capture/frame_buffer.py)."""
 
 import threading
 import time

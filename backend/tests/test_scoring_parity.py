@@ -11,10 +11,9 @@ import src.main as edge_main
 from jobs import scoring_worker
 from services import monitoring_service, scoring_service
 from src.capture import Frame
-from src.config import LocalPipelineConfig
 from test_edge_contract import REGIONS
 from test_end_to_end_pipeline import _person
-from test_local_config import valid_config
+from test_local_config import camera_config, valid_settings
 
 NOW = datetime(2026, 10, 5, 2, 0, tzinfo=timezone.utc)
 
@@ -47,9 +46,9 @@ def edge_run(db, monkeypatch, edge_files):
     monkeypatch.setattr(scoring_worker, "db", db)
     monkeypatch.setattr(scoring_service, "timezone", timezone)
 
-    data = valid_config()
+    data = valid_settings()
     data["sampling"]["inference_every_n_frames"] = 1
-    config = LocalPipelineConfig.from_dict(data)
+    config = camera_config(data)
     runtime = edge_main.edge_runtime(edge_files.root, config, Classroom(), Camera, now=lambda: NOW, poll_sec=0.0)
     sessions = edge_main.web_sessions(edge_files.root, "CAM-1")
 

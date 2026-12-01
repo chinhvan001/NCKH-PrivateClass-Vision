@@ -107,3 +107,13 @@ python tools/clip_accuracy_test.py --video D:\Videos\Video_real\luong1.mov --cli
 Start-up runs the 5 Hz seat pass of `cut_action_clips.py` once (about a minute). A 100-clip test then takes about two minutes on a GPU. Nothing is written to disk.
 
 The thresholds were chosen on these same clips, so the score is optimistic. For a held-out estimate, see `docs/calibration.md`.
+
+## Visual demo on a video
+
+`demo_camera_ai.py` runs the edge node's `EngagementEngine` on a video file and shows an anonymized preview: `anonymize_preview()` pixelates the whole frame, then skeletons, seats and alerts are drawn on it. Options are described in [src/detection/README.md](../src/detection/README.md), and the seat file format in [src/seating/README.md](../src/seating/README.md).
+
+```powershell
+python tools/demo_camera_ai.py lesson.mp4 --seats config/seat_grid.json --engagement-jsonl engagement.jsonl
+```
+
+It writes a video only with `--output` together with `--allow-persistent-output`. `person_detection.py` holds the box matching and metrics that `evaluate_person_detection.py` and `calibrate_pose.py` share.

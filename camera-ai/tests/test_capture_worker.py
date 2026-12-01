@@ -1,6 +1,4 @@
-"""
-test_capture_worker.py -- Unit test cho CaptureWorker (src/capture/capture_worker.py)
-"""
+"""CaptureWorker (src/capture/capture_worker.py)."""
 
 import time
 

@@ -1,8 +1,4 @@
-"""
-test_classify_posture_state_hand_activity.py -- Unit test cho hanh vi MOI
-cua classify_posture_state() khi ket hop voi hand_activity (Head-Drop-Redesign,
-13/09/2026).
-"""
+"""classify_posture_state ket hop hand_activity va is_slumped_over."""
 
 from src.engagement import SeatEngagementTracker, classify_posture_state
 

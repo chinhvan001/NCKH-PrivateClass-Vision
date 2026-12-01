@@ -15,7 +15,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.detection.person_detector import PersonDetector
-from src.evaluation.person_detection import BoundingBox, DetectionMetrics, combine_metrics, evaluate_boxes
+from tools.person_detection import BoundingBox, DetectionMetrics, combine_metrics, evaluate_boxes
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 

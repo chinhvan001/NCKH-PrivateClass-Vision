@@ -1,4 +1,4 @@
-"""Pipeline headless, co the test duoc voi video va pose provider gia lap."""
+"""Logic engagement theo tung frame (``EngagementEngine``) va pipeline headless ``run_pipeline`` cho test va demo."""
 
 from __future__ import annotations
 
@@ -7,12 +7,12 @@ from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Protocol
 
 from src.capture import CameraCapture, CaptureConfig, Frame
+from src.config import CAMERA_ANGLE_TYPES
 from src.detection.pose_detector import PersonPose
 from src.engagement.back_turn import BackTurnDetector, BackTurnEvent
 from src.engagement.engagement_score import SeatEngagementTracker, classify_posture_state
 from src.engagement.hand_activity import HandActivityMonitor
 from src.engagement.posture import (
-    CameraAngleType,
     compute_ear_eye_offset,
     compute_eye_distance_ratio,
     compute_head_drop_ratio,
@@ -42,7 +42,7 @@ BEHAVIOUR_HOLD_SEC = 5.0  # quay lung/noi chuyen rieng vua xay ra trong khoang n
 
 
 class PoseProvider(Protocol):
-    """Diem thay the inference trong test; production co the dung PoseDetector."""
+    """PoseDetector o production; test dung pose phat lai (ReplayPoseProvider) thay cho model."""
 
     def detect(self, image_bgr) -> List[PersonPose]: ...
 
@@ -89,11 +89,8 @@ class SeatState:
 
 @dataclass(frozen=True)
 class SeatObservation:
-    """Ket qua cua 1 seat trong 1 frame.
-
-    ``person`` (keypoint/bbox) va ``head_drop_ratio`` chi dung NOI BO (vd ve
-    preview da an danh trong demo); chi ``record`` duoc phep roi pipeline.
-    """
+    """Ket qua 1 ghe trong 1 frame. ``person`` (keypoint, bbox) va ``head_drop_ratio`` chi dung noi bo (vd preview
+    an danh cua demo); chi ``record`` duoc roi pipeline."""
 
     seat_id: str
     person: PersonPose
@@ -103,9 +100,8 @@ class SeatObservation:
 
 @dataclass(frozen=True)
 class FrameResult:
-    """Ket qua 1 frame. ``*_events`` dung de ve trong demo; ``alert_candidates``
-    gom moi hanh vi dang duy tri (head_drop, back_turn, side_conversation) de
-    dua vao ``AlertManager``."""
+    """Ket qua 1 frame. ``*_events`` de demo ve; ``alert_candidates``: moi hanh vi dang duy tri (head_drop,
+    back_turn, side_conversation) cho ``AlertManager``."""
 
     observations: List[SeatObservation]
     back_turn_events: List[BackTurnEvent]
@@ -114,16 +110,12 @@ class FrameResult:
 
 
 class EngagementEngine:
-    """Logic engagement theo tung frame, dung chung boi ``run_pipeline`` va demo.
+    """Logic engagement theo tung frame, dung chung boi EdgeRuntime, ``run_pipeline``, demo va cong cu.
 
-    Seat duoc gan bang ``SeatTracker`` (giu seat_id on dinh qua jitter/che
-    khuat ngan); chi seat thay nguoi o CHINH frame nay moi duoc cap nhat
-    posture. Tin hieu head-drop va do lech than duoc lam muot theo
-    ``smoothing_window_sec`` truoc khi so nguong, de 1 frame keypoint nhieu
-    khong lam reset dem thoi gian sustained.
-
-    ``back_turn_detector``/``side_conversation_detector`` la tuy chon (None =
-    tat); chi dua BackTurnDetector cho camera frontal.
+    Ghe gan bang ``SeatTracker``; chi ghe thay nguoi o chinh frame nay moi cap nhat tu the. Tin hieu cui dau va do
+    lech than lam muot theo ``smoothing_window_sec`` truoc khi so nguong, de 1 frame keypoint nhieu khong reset dem
+    thoi gian duy tri. ``back_turn_detector``/``side_conversation_detector``: None la tat; back-turn chi cho camera
+    frontal.
     """
 
     def __init__(
@@ -161,15 +153,14 @@ class EngagementEngine:
             person = assignment.person
             head_ratio = compute_head_drop_ratio(person)
             ear_eye = compute_ear_eye_offset(person)
-            # Moc "nhin thang" cua ghe (goc camera lam ghe o ria trong nhu dang quay/cui du nhin thang). Cui xuong ban
-            # so voi moc do, xet truoc quay dau: so voi moc, quay dau gan nhu khong lam ty so cui dau giam.
+            # Cui xuong ban so voi tu the nhin thang cua ghe: goc camera lam ghe o ria trong nhu dang quay/cui.
             frontal = state.frontal.add(
                 compute_eye_distance_ratio(person), compute_head_turn_ratio(person), head_ratio, ear_eye
             )
             down = is_head_down(head_ratio, ear_eye, frontal, self._thresholds)
             down_share = state.down_smoother.add(timestamp, None if down is None else float(down))
             head_signal = state.head_smoother.add(timestamp, head_ratio)
-            torso_angle = compute_torso_vector_angle(assignment.person)
+            torso_angle = compute_torso_vector_angle(person)
             state.baseline.add_sample(timestamp, torso_angle)
             deviation = state.deviation_smoother.add(
                 timestamp,
@@ -184,9 +175,8 @@ class EngagementEngine:
             )
             # Cui dau chi la buon ngu khi gục han (mui ngang/duoi vai, hoac cui kem than lech); cui nhe la doc/viet.
             slumped = is_slumped_over(head_signal, deviation, self._thresholds)
-            # Cap nhat moi frame (khong chi khi cui dau) de cua so bien thien co tay
-            # da du mau ngay khi head_event bat dau.
-            hand_activity = state.hands.update(timestamp, assignment.person)
+            # Moi frame, khong chi khi cui dau: cua so co tay da du mau ngay khi head_event bat dau.
+            hand_activity = state.hands.update(timestamp, person)
             state.tracker.update(timestamp, head_event, slump_event, hand_activity, slumped)
             state.rolling.update(timestamp, head_event, slump_event, hand_activity, slumped)
             posture_state = classify_posture_state(head_event, slump_event, hand_activity, slumped)
@@ -196,7 +186,7 @@ class EngagementEngine:
                 state.window[posture_state] += max(0.0, timestamp - max(state.last_seen, self._window_start))
             state.last_seen, state.posture_state, state.seen = timestamp, posture_state, True
             record = anonymize_engagement(state.tracker.compute_score(), timestamp, posture_state)
-            observations.append(SeatObservation(assignment.seat_id, assignment.person, head_signal, record))
+            observations.append(SeatObservation(assignment.seat_id, person, head_signal, record))
             if posture_state == "head_drop":
                 duration = timestamp - state.monitor.head_drop_since
                 candidates.append(AlertCandidate(assignment.seat_id, "head_drop", duration))
@@ -319,28 +309,18 @@ def run_pipeline(
     calibration_duration_sec: float = 5.0,
     posture_thresholds: PostureThresholds | None = None,
     smoothing_window_sec: float = 3.0,
-    camera_angle_type: CameraAngleType = "frontal",
+    camera_angle_type: str = "frontal",
     alert_manager: AlertManager | None = None,
     on_alert: Callable[[AlertEvent], None] | None = None,
 ) -> PipelineRunResult:
-    """Chay pipeline khong GUI; moi record engagement an danh duoc day ngay vao
-    ``on_record`` (sink: ghi JSONL, ...) va KHONG giu lai
-    trong RAM -- session dai khong lam bo nho tang theo so frame. Sink chay
-    dong bo trong vong lap frame nen phai nhanh; sink nem exception se dung
-    pipeline (frame hien tai van duoc dispose). Logic engagement: xem
-    ``EngagementEngine``.
-
-    Alert: truyen ``alert_manager`` (giu session_id, cooldown, pause/resume)
-    va ``on_alert`` cung nhau; moi AlertEvent duoc day vao ``on_alert`` ngay.
-    Back-turn chi bat khi ``camera_angle_type == "frontal"``.
-
-    Frame chi ton tai trong RAM cho den khi ``pose_provider.detect`` hoan tat;
-    no duoc dispose trong ``finally``. ``timestamp`` duoc suy ra tu frame index
-    va target FPS de test video co ket qua lap lai, khong phu thuoc toc do CI.
+    """Chay pipeline khong GUI tren 1 nguon (file video trong test). Moi record an danh di thang vao ``on_record``,
+    khong giu trong RAM; sink nem loi thi dung pipeline (frame hien tai van bi xoa). ``alert_manager`` va
+    ``on_alert`` truyen cung nhau. ``timestamp`` suy tu so thu tu frame va target FPS de ket qua lap lai, khong phu
+    thuoc toc do may.
     """
     if max_frames is not None and max_frames < 1:
         raise ValueError("max_frames phai >= 1 hoac None.")
-    if camera_angle_type not in ("frontal", "top_down"):
+    if camera_angle_type not in CAMERA_ANGLE_TYPES:
         raise ValueError("camera_angle_type chi duoc la frontal hoac top_down.")
     if (alert_manager is None) != (on_alert is None):
         raise ValueError("alert_manager va on_alert phai duoc truyen cung nhau.")

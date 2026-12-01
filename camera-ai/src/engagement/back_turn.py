@@ -1,8 +1,6 @@
-"""Canh bao hoc sinh co mat khong huong ve camera (nghi quay lung).
+"""Canh bao quay lung: thay ro vai nhung khong thay mat mot luc. Chi dung voi camera frontal.
 
-Chi dung voi camera frontal. Skeleton 2D khong the phan biet chac chan quay
-lung voi mat bi ban tay/nguoi khac che, do do event la tin hieu can quan sat,
-khong phai ket luan hanh vi.
+Khung xuong 2D khong phan biet duoc quay lung voi mat bi tay hay nguoi khac che: day la dau hieu can quan sat.
 """
 
 from __future__ import annotations
@@ -11,6 +9,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Mapping, Optional
 
 from src.detection.pose_detector import PersonPose
+from src.engagement.posture import compute_face_visibility_score, shoulder_center
 
 
 @dataclass(frozen=True)
@@ -27,7 +26,8 @@ class _SeatState:
 
 
 class BackTurnDetector:
-    """Phat hien vai ro nhung cac diem mat khong ro trong mot khoang thoi gian."""
+    """Ghe co ``face_visibility`` (posture.compute_face_visibility_score) <= ``max_face_visibility`` trong khi thay
+    2 vai, duy tri ``min_duration_sec``."""
 
     def __init__(
         self,
@@ -35,9 +35,7 @@ class BackTurnDetector:
         min_duration_sec: float = 2.0,
         max_gap_sec: float = 2.0,
     ) -> None:
-        # max_gap_sec: khoang khong thay hanh vi van coi la cung 1 dot. 2.0s (bang
-        # AlertManager.episode_gap_sec) chiu duoc 1 frame bo sot ngay ca o ~1 FPS (CPU);
-        # 0.75s cu lam 1 lan detect hut o 1 FPS xoa sach thoi gian da tich luy.
+        # max_gap_sec: mat hanh vi chung nay van cung 1 dot; 2 s (nhu AlertManager) chiu duoc 1 frame hut o 1 FPS
         if not 0 <= max_face_visibility <= 1 or min_duration_sec <= 0 or max_gap_sec < 0:
             raise ValueError("Nguong BackTurnDetector khong hop le.")
         self.max_face_visibility = max_face_visibility
@@ -72,15 +70,7 @@ class BackTurnDetector:
 
     @staticmethod
     def _face_visibility_if_shoulders_visible(person: PersonPose) -> Optional[float]:
-        shoulders = [person.get_keypoint("left_shoulder"), person.get_keypoint("right_shoulder")]
-        if any(keypoint is None or keypoint[2] < 0.3 for keypoint in shoulders):
+        if shoulder_center(person) is None:
             return None
-        face = [
-            person.get_keypoint("nose"),
-            person.get_keypoint("left_eye"),
-            person.get_keypoint("right_eye"),
-        ]
-        # YOLO tra keypoint co confidence 0 khi diem khong thay; van can coi do
-        # la face_visibility=0 thay vi bo qua frame.
-        confidences = [keypoint[2] for keypoint in face if keypoint is not None]
-        return sum(confidences) / len(confidences) if confidences else 0.0
+        visibility = compute_face_visibility_score(person)
+        return 0.0 if visibility is None else visibility

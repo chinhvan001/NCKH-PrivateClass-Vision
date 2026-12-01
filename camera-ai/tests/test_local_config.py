@@ -1,33 +1,19 @@
-"""Test schema config local khong chua credential hay sinh trac hoc."""
+"""Cai dat camera AI (src/config/local_schema.py): schema chat, mac dinh, lich, config tung camera."""
 
 import json
 from datetime import datetime, timezone
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
 
-from src.config import EdgeSettings, LocalConfigError, LocalPipelineConfig
+from src.config import SETTINGS_VERSION, EdgeSettings, LocalConfigError
 
 
-def valid_config():
+def valid_settings():
+    """Cai dat hop le cho test (lich thu 2-3, 07:00-17:00); test va backend/tests sua roi dua vao camera_config."""
     return {
-        "schema_version": 2,
-        "camera": {
-            "camera_id": "CAM-1",
-            "class_id": "CLASS-1",
-            "source_env": "CAMERA_1_SOURCE",
-            "width": 1280,
-            "height": 720,
-            "angle_type": "frontal",
-        },
-        "seating": {
-            "corner_seats": {
-                "first_row_first_column": [90, 100],
-                "first_row_last_column": [230, 100],
-                "last_row_last_column": [230, 300],
-                "last_row_first_column": [90, 300],
-            }
-        },
+        "schema_version": SETTINGS_VERSION,
         "sampling": {"capture_fps": 10, "inference_every_n_frames": 2},
         "thresholds": {
             "pose_confidence": 0.2,
@@ -49,64 +35,68 @@ def valid_config():
     }
 
 
-def test_parses_valid_config_and_reads_camera_source_from_environment(monkeypatch):
-    monkeypatch.setenv("CAMERA_1_SOURCE", "0")
-    config = LocalPipelineConfig.from_dict(valid_config())
-    capture = config.to_capture_config()
-    assert config.camera.camera_id == "CAM-1"
-    assert capture.source == 0
-    assert capture.target_fps == 10
+def camera_config(data=None, camera_id="CAM-1", angle_type="frontal"):
+    """Config edge node cua camera ``camera_id`` tu cai dat ``data`` (mac dinh valid_settings())."""
+    return EdgeSettings.from_dict(data or valid_settings()).for_camera(camera_id, angle_type)
+
+
+def test_camera_config_takes_its_source_from_the_web_and_the_rest_from_the_settings():
+    config = camera_config()
+    assert (config.camera.camera_id, config.camera.angle_type) == ("CAM-1", "frontal")
+    capture = config.to_capture_config("0")
+    assert (capture.source, capture.target_fps, capture.live_video) == (0, 10, False)
+    source = "rtsp://admin:pw@10.0.0.5:554/stream1"
+    assert config.to_capture_config(source).source == source
+    with pytest.raises(LocalConfigError, match="web admin"):
+        config.to_capture_config(None)  # camera chua duoc them tren web
+
+
+def test_a_video_file_as_camera_source_plays_in_real_time(tmp_path):
+    config = camera_config()
+    video = tmp_path / "lesson.mp4"
+    video.write_bytes(b"")
+    assert config.to_capture_config(str(video)).live_video  # camera gia lap: nhu --video
+    assert not config.to_capture_config("rtsp://10.0.0.5:554/stream1").live_video
+    assert not config.to_capture_config(str(tmp_path / "missing.mp4")).live_video
 
 
 @pytest.mark.parametrize(
-    "path, value",
+    "section, key, value",
     [
-        (("camera", "rtsp_url"), "rtsp://user:password@camera/stream"),
-        (("privacy", "allow_persistent_output"), True),
-        (("privacy", "frame_buffer_size"), 5),
-        (("privacy", "retention_days"), 0),
-        (("camera", "class_id"), "classes/CLASS-1"),  # thanh duong dan Firestore khac
-        (("camera", "angle_type"), "side"),
-        (("seating", "corner_seats"), {"first_row_first_column": [90, 100]}),
-        (("seating", "student_map"), {"A1": "SV001"}),
+        ("privacy", "allow_persistent_output", True),
+        ("privacy", "frame_buffer_size", 5),
+        ("privacy", "retention_days", 0),
+        ("privacy", "student_map", {"A1": "SV001"}),
+        ("thresholds", "rtsp_url", "rtsp://user:password@camera/stream"),
+        ("sampling", "capture_fps", 0),
     ],
 )
-def test_rejects_credentials_and_privacy_policy_violations(path, value):
-    data = valid_config()
-    data[path[0]][path[1]] = value
+def test_rejects_unknown_fields_and_privacy_policy_violations(section, key, value):
+    data = valid_settings()
+    data[section][key] = value
     with pytest.raises(LocalConfigError):
-        LocalPipelineConfig.from_dict(data)
+        EdgeSettings.from_dict(data)
 
 
-def test_example_settings_file_is_the_default_and_cameras_come_from_the_web():
-    path = __import__("pathlib").Path(__file__).parents[1] / "config" / "settings.example.json"
-    settings = EdgeSettings.from_json_file(path)
+@pytest.mark.parametrize("camera_id, angle_type", [("CAM-1", "side"), ("cameras/CAM-1", "frontal"), (" ", "frontal")])
+def test_rejects_a_camera_name_or_angle_that_cannot_be_used(camera_id, angle_type):
+    with pytest.raises(LocalConfigError):
+        EdgeSettings.default().for_camera(camera_id, angle_type)
+
+
+def test_example_settings_file_is_the_default():
+    settings = EdgeSettings.from_json_file(Path(__file__).parents[1] / "config" / "settings.example.json")
     assert settings == EdgeSettings.default()
     assert settings.schedule.allows(datetime(2026, 10, 31, 9, 0, tzinfo=ZoneInfo("Asia/Ho_Chi_Minh")))  # thu 7
-
-    config = settings.for_camera("Camera 201", "top_down")  # camera admin them tren web
-    assert (config.camera.camera_id, config.camera.angle_type) == ("Camera 201", "top_down")
-    assert (config.camera.class_id, config.camera.source_env, config.seating.corner_seats) == (None, None, None)
-    with pytest.raises(LocalConfigError):
-        settings.for_camera("Camera 201", "side")
 
 
 def test_old_per_camera_config_file_is_rejected_with_a_hint(tmp_path):
     path = tmp_path / "local_pipeline.json"
-    path.write_text(json.dumps(valid_config()), encoding="utf-8")
+    path.write_text(json.dumps({**valid_settings(), "schema_version": 2, "camera": {}}), encoding="utf-8")
     with pytest.raises(LocalConfigError, match="web admin"):
         EdgeSettings.from_json_file(path)
-    data = {key: valid_config()[key] for key in ("sampling", "thresholds", "schedule", "privacy", "camera")}
-    data["schema_version"] = 3  # camera chi them tren web
-    with pytest.raises(LocalConfigError, match="camera"):
-        EdgeSettings.from_dict(data)
-
-
-def test_rejects_corner_seat_that_is_not_a_pixel_pair():
-    data = valid_config()
-    data["seating"]["corner_seats"]["last_row_first_column"] = [90, -1]
-    with pytest.raises(LocalConfigError, match="last_row_first_column"):
-        LocalPipelineConfig.from_dict(data)
+    with pytest.raises(LocalConfigError, match="camera"):  # camera chi them tren web
+        EdgeSettings.from_dict({**valid_settings(), "camera": {"camera_id": "CAM-1"}})
 
 
 @pytest.mark.parametrize(
@@ -121,39 +111,11 @@ def test_rejects_corner_seat_that_is_not_a_pixel_pair():
     ],
 )
 def test_schedule_allows_only_configured_local_windows(moment, allowed):
-    assert LocalPipelineConfig.from_dict(valid_config()).schedule.allows(moment) is allowed
+    assert camera_config().schedule.allows(moment) is allowed
 
 
 def test_rejects_unknown_timezone():
-    data = valid_config()
+    data = valid_settings()
     data["schedule"]["timezone"] = "Asia/Hanoi_Typo"
     with pytest.raises(LocalConfigError, match="timezone"):
-        LocalPipelineConfig.from_dict(data)
-
-
-def test_corner_seats_can_be_null_when_seats_are_drawn_on_the_web():
-    data = valid_config()
-    data["seating"]["corner_seats"] = None
-    assert LocalPipelineConfig.from_dict(data).seating.corner_seats is None
-
-
-def test_class_and_camera_source_can_be_left_to_the_web_admin():
-    data = valid_config()
-    data["camera"].update(class_id=None, source_env=None)
-    config = LocalPipelineConfig.from_dict(data)
-    assert config.camera.class_id is None
-    source = "rtsp://admin:pw@10.0.0.5:554/stream1"  # camera_configs/{camera_id}.source
-    assert config.to_capture_config(source).source == source
-    with pytest.raises(LocalConfigError):
-        config.to_capture_config(None)  # camera chua duoc them tren web
-
-
-def test_a_video_file_as_camera_source_plays_in_real_time(tmp_path):
-    data = valid_config()
-    data["camera"].update(class_id=None, source_env=None)
-    config = LocalPipelineConfig.from_dict(data)
-    video = tmp_path / "lesson.mp4"
-    video.write_bytes(b"")
-    assert config.to_capture_config(str(video)).live_video  # camera gia lap: nhu --video
-    assert not config.to_capture_config("rtsp://10.0.0.5:554/stream1").live_video
-    assert not config.to_capture_config(str(tmp_path / "missing.mp4")).live_video
+        EdgeSettings.from_dict(data)

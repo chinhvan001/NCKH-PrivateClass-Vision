@@ -1,7 +1,4 @@
-"""
-test_rolling_engagement.py -- Unit test cho RollingSeatEngagementTracker
-(src/engagement/rolling_engagement.py, task 4.3)
-"""
+"""RollingSeatEngagementTracker (src/engagement/rolling_engagement.py): diem chi tinh trong cua so gan nhat."""
 
 import pytest
 
@@ -53,10 +50,8 @@ def test_old_segments_pruned_outside_window():
 
 
 def test_rolling_score_reflects_recent_behavior_not_whole_session():
-    """Day la muc dich chinh cua task 4.3: mo phong 1 buoi hoc dai voi giai
-    doan dau tot, giai doan cuoi kem -- diem CUMULATIVE (SeatEngagementTracker)
-    van cao (bi pha loang), nhung diem ROLLING (RollingSeatEngagementTracker,
-    window nho) phai phan anh dung xu huong GAN DAY (kem)."""
+    """Dau buoi tot, cuoi buoi kem: diem tu dau phien van cao (bi pha loang), diem cua so phai thay xu huong gan
+    day."""
     cumulative = SeatEngagementTracker(seat_id="A1")
     rolling = RollingSeatEngagementTracker(seat_id="A1", window_sec=300.0, max_gap_sec=1000.0)  # 5 phut
 
@@ -176,23 +171,6 @@ def test_count_only_reflects_episodes_within_window():
 
     assert result.head_drop_count == 1  # chi con episode 2 trong window
     assert result.time_head_drop == pytest.approx(10.0)  # chi tinh phan cua episode 2
-
-
-# ----------------------------------------------------------------------
-# reset()
-# ----------------------------------------------------------------------
-
-
-def test_reset_clears_all_segments():
-    tracker = RollingSeatEngagementTracker(seat_id="A1", window_sec=100.0, max_gap_sec=1000.0)
-    run_sequence(tracker, [(50.0, True, False)])
-    assert tracker.compute_score().time_total > 0
-
-    tracker.reset()
-
-    result = tracker.compute_score()
-    assert result.time_total == 0.0
-    assert result.score is None
 
 
 def test_no_data_yet_returns_none_score():

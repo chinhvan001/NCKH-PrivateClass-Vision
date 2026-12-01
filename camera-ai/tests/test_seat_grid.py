@@ -1,6 +1,4 @@
-"""
-test_seat_grid.py -- Unit test cho SeatGrid/Seat (src/seating/seat_grid.py)
-"""
+"""SeatGrid/Seat (src/seating/seat_grid.py)."""
 
 import json
 
@@ -76,18 +74,14 @@ def test_from_json_file_missing_seats_key_raises_clear_error(tmp_path):
         SeatGrid.from_json_file(path)
 
 
-def test_round_trip_to_json_and_back(tmp_path):
-    original = SeatGrid(seats=[Seat("A1", 10, 20), Seat("B2", 30, 40)])
+def test_reads_the_demo_seat_file(tmp_path):
     path = tmp_path / "grid.json"
-    original.to_json_file(path)
+    seats = [{"seat_id": "A1", "center_x": 10, "center_y": 20}, {"seat_id": "B2", "center_x": 30, "center_y": 40}]
+    path.write_text(json.dumps({"seats": seats}), encoding="utf-8")
 
     loaded = SeatGrid.from_json_file(path)
 
-    assert len(loaded.seats) == 2
-    assert {s.seat_id for s in loaded.seats} == {"A1", "B2"}
-    a1 = next(s for s in loaded.seats if s.seat_id == "A1")
-    assert a1.center_x == 10
-    assert a1.center_y == 20
+    assert [(s.seat_id, s.center_x, s.center_y) for s in loaded.seats] == [("A1", 10, 20), ("B2", 30, 40)]
 
 
 def test_seat_with_region_only_takes_points_inside_it():

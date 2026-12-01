@@ -1,7 +1,7 @@
 """Demo truc quan cho pipeline camera-ai.
 
 Vi du:
-    python tests/demo_camera_ai.py video.mp4 --seats config/seat_grid.json
+    python tools/demo_camera_ai.py video.mp4 --seats config/seat_grid.json
 
 File calibration co dang:
     {"seats": [{"seat_id": "A1", "center_x": 120, "center_y": 340}]}

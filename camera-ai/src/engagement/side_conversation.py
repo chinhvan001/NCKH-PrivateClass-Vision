@@ -1,8 +1,6 @@
-"""Phat hien dau hieu tuong tac rieng tu skeleton va vi tri ghe.
+"""Canh bao noi chuyen rieng: 2 ghe gan nhau cung quay mat ve phia nhau mot luc.
 
-Module nay chi xuat *canh bao can quan sat*, khong ket luan mot hoc sinh dang
-noi. Video khong co am thanh khong the phan biet chac chan noi chuyen voi
-viec quay sang nghe, dua do dung, hoac tuong tac hoc tap.
+Chi la dau hieu can quan sat: video khong co tieng, khong phan biet duoc noi chuyen voi quay sang nghe hay dua do.
 """
 
 from __future__ import annotations
@@ -12,7 +10,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Mapping, Optional, Tuple
 
 from src.detection.pose_detector import PersonPose
-from src.engagement.posture import DEFAULT_HEAD_TURN_RATIO, compute_head_turn_ratio
+from src.engagement.posture import DEFAULT_HEAD_TURN_RATIO, compute_head_turn_ratio, shoulder_center
 
 
 @dataclass(frozen=True)
@@ -31,13 +29,8 @@ class _PairState:
 
 
 class SideConversationDetector:
-    """Phat hien cap ngoi gan quay mat ve phia nhau lien tuc.
-
-    Dau vao la mapping ``seat_id -> PersonPose`` nen khong luu hay gan danh
-    tinh ca nhan. Hai tin hieu bat buoc la (1) hai ghe gan nhau va (2) ca hai
-    mui lech ve phia nguoi con lai so voi trung diem vai. Neu keypoint mat/vai
-    khong ro, cap do bi bo qua thay vi suy dien.
-    """
+    """Cap ghe cach nhau toi da ``max_pair_distance`` pixel, ca 2 mui lech ve phia nguoi kia so voi trung diem vai,
+    duy tri ``min_duration_sec``. Thieu keypoint mat/vai thi bo qua cap do."""
 
     def __init__(
         self,
@@ -46,9 +39,7 @@ class SideConversationDetector:
         min_duration_sec: float = 3.0,
         max_gap_sec: float = 2.0,
     ) -> None:
-        # max_gap_sec: khoang khong thay hanh vi van coi la cung 1 dot. 2.0s (bang
-        # AlertManager.episode_gap_sec) chiu duoc 1 frame bo sot ngay ca o ~1 FPS (CPU);
-        # 0.75s cu lam 1 lan detect hut o 1 FPS xoa sach thoi gian da tich luy.
+        # max_gap_sec: mat hanh vi chung nay van cung 1 dot; 2 s (nhu AlertManager) chiu duoc 1 frame hut o 1 FPS
         if max_pair_distance <= 0 or min_duration_sec <= 0 or max_gap_sec < 0:
             raise ValueError("Nguong khoang cach/thoi gian khong hop le.")
         if not 0 <= min_head_turn_ratio <= 1:
@@ -65,22 +56,18 @@ class SideConversationDetector:
         people_by_seat: Mapping[str, PersonPose],
         turn_baselines: Optional[Mapping[str, float]] = None,
     ) -> List[SideConversationEvent]:
-        """Cap nhat mot frame va tra ve cac cap da duy tri du lau.
-
-        Chi ghep moi nguoi voi mot nguoi gan nhat trong frame, tranh mot hoc
-        sinh tao nhieu canh bao dong thoi khi ngoi giua hai ban khac.
-        turn_baselines: huong dau luc nhin thang cua tung ghe (posture_monitor.FrontalBaseline); ghe ngoi lech goc
-        camera trong nhu dang quay dau du nhin thang. None hoac thieu ghe: 0 nhu truoc.
-        """
+        """Cac cap da duy tri du lau o frame nay. Moi nguoi chi ghep voi 1 nguoi gan nhat, de hoc sinh ngoi giua 2 ban
+        khong tao 2 canh bao cung luc. ``turn_baselines``: huong dau luc nhin thang cua tung ghe
+        (posture_monitor.FrontalBaseline), thieu ghe thi lay 0."""
         baselines = turn_baselines or {}
         candidates = []
         items = sorted(people_by_seat.items())
         for index, (first_id, first) in enumerate(items):
-            first_center = self._shoulder_midpoint(first)
+            first_center = shoulder_center(first)
             if first_center is None:
                 continue
             for second_id, second in items[index + 1 :]:
-                second_center = self._shoulder_midpoint(second)
+                second_center = shoulder_center(second)
                 if second_center is None:
                     continue
                 distance = math.dist(first_center, second_center)
@@ -102,10 +89,6 @@ class SideConversationDetector:
         events = []
         for pair in active_pairs:
             state = self._states.get(pair)
-            # Mot frame dang co cap nay la bang chung lien tuc tiep theo. Khong
-            # reset chi vi detector duoc goi thua (vi du pipeline xu ly moi
-            # 2--3 frame); chi reset khi da QUAN SAT mot frame khong co cap
-            # nay qua max_gap_sec o buoc cleanup ben duoi.
             if state is None:
                 state = _PairState(active_since=timestamp, last_seen=timestamp)
                 self._states[pair] = state
@@ -115,21 +98,13 @@ class SideConversationDetector:
             if duration >= self.min_duration_sec:
                 events.append(SideConversationEvent(*pair, duration_sec=duration))
 
-        # Xoa state da mat lau de khi hai ban quay lai thi phai tich luy lai.
+        # Cap vang mat qua max_gap_sec: dot moi phai tich luy lai tu dau.
         self._states = {
             pair: state
             for pair, state in self._states.items()
             if pair in active_pairs or timestamp - state.last_seen <= self.max_gap_sec
         }
         return sorted(events, key=lambda event: (event.first_seat_id, event.second_seat_id))
-
-    @staticmethod
-    def _shoulder_midpoint(person: PersonPose) -> Optional[Tuple[float, float]]:
-        left = person.get_keypoint("left_shoulder")
-        right = person.get_keypoint("right_shoulder")
-        if left is None or right is None or left[2] < 0.3 or right[2] < 0.3:
-            return None
-        return ((left[0] + right[0]) / 2.0, (left[1] + right[1]) / 2.0)
 
     @staticmethod
     def _relative_turn(seat_id: str, person: PersonPose, baselines: Mapping[str, float]) -> Optional[float]:

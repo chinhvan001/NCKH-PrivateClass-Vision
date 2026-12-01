@@ -1,9 +1,4 @@
-"""
-conftest.py -- Fixture dung chung cho toan bo test suite cua camera-ai.
-
-Them thu muc goc camera-ai/ vao sys.path de cac test import duoc `src.xxx`
-bat ke pytest duoc goi tu dau (tu thu muc goc, tu trong tests/, hay qua IDE).
-"""
+"""Them camera-ai/ vao sys.path (import ``src.*`` du pytest chay tu dau) va fixture dung chung."""
 
 import sys
 from pathlib import Path

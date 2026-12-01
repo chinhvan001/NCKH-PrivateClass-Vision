@@ -1,4 +1,4 @@
-"""Backend chạy trên FakeFirestore của camera-ai: không cần firebase_admin thật, credential hay mạng.
+"""Backend chạy trên FakeFirestore (fake_firestore.py): không cần firebase_admin thật, credential hay mạng.
 
 firebase_admin và dotenv luôn được thay bằng module giả trước khi import backend, kể cả khi máy có
 SDK thật, để test không bao giờ ghi vào project Firebase thật.

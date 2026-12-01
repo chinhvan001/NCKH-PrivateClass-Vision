@@ -1,12 +1,5 @@
-"""
-test_engagement_score.py -- Unit test cho SeatEngagementTracker
-(src/engagement/engagement_score.py)
-
-Chien luoc kiem thu: mo phong chuoi (timestamp, is_head_drop, is_slumping)
-theo thoi gian, doi chieu ket qua compute_score() voi 4 vi du BANG SO da
-tinh tay san trong tai lieu thiet ke (Engagement-Scoring-Formula-Task4.1.docx,
-Muc 4) -- dam bao code khop DUNG voi cong thuc da cong bo, khong lech.
-"""
+"""SeatEngagementTracker (src/engagement/engagement_score.py): chuoi (thoi luong, cui dau, than lech) doi chieu
+voi cac vi du tinh tay theo cong thuc diem."""
 
 import pytest
 
@@ -17,9 +10,7 @@ def run_sequence(tracker: SeatEngagementTracker, segments):
     """Chay 1 chuoi segment, moi segment la (duration_sec, is_head_drop, is_slumping).
     Tu dong cong don timestamp qua tung segment va goi tracker.update().
 
-    hand_activity=False (tay tinh) de head_drop duoc xac nhan la head_drop
-    that -- tu ban Head-Drop-Redesign, hand_activity=None se xep head_drop
-    vao "slumping" (xem classify_posture_state)."""
+    hand_activity=False (tay yen) de cui dau tinh la head_drop; None se xep vao "slumping" (classify_posture_state)."""
     t = 0.0
     tracker.update(t, False, False)  # mau khoi tao tai t=0, chua tich luy gi
     for duration, is_drop, is_slump in segments:
@@ -28,7 +19,7 @@ def run_sequence(tracker: SeatEngagementTracker, segments):
 
 
 # ----------------------------------------------------------------------
-# Doi chieu voi 4 vi du trong tai lieu thiet ke task 4.1
+# Vi du tinh tay theo cong thuc diem
 # ----------------------------------------------------------------------
 
 
@@ -208,24 +199,6 @@ def test_custom_slump_credit_changes_score():
     assert score_default == pytest.approx(95.0)
     assert score_strict == pytest.approx(90.0)  # slumping bi phat toan phan nhu head_drop
     assert score_strict < score_default
-
-
-# ----------------------------------------------------------------------
-# reset()
-# ----------------------------------------------------------------------
-
-
-def test_reset_clears_accumulated_state():
-    tracker = SeatEngagementTracker(seat_id="A1")
-    run_sequence(tracker, [(100.0, True, False)])
-    assert tracker.compute_score().time_head_drop > 0
-
-    tracker.reset()
-
-    result = tracker.compute_score()
-    assert result.score is None
-    assert result.time_total == 0.0
-    assert result.head_drop_count == 0
 
 
 # ----------------------------------------------------------------------

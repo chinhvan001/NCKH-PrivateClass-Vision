@@ -1,23 +1,6 @@
-"""
-pose_detector.py -- Module detection/: phat hien pose (khung xuong 17 diem
-COCO) nhieu nguoi cung luc bang YOLOv8-pose (Ultralytics).
+"""Khung xuong 17 diem COCO cua moi nguoi trong khung hinh bang YOLOv8-pose (Ultralytics).
 
-THAY THE cho FaceDetector/FaceLandmarker (huong facial-landmark cu) theo dung
-quyet dinh pivot sang skeleton/pose-based (xem Algorithm-Pivot-Proposal.docx,
-04/09/2026) -- tuan theo dung Proposal chinh thuc, khong dung facial biometric.
-
-============================================================================
-LY DO CHON YOLOv8-pose THAY VI MEDIAPIPE POSE:
-============================================================================
-MediaPipe Pose Landmarker co tham so num_poses nhung model goc CHI duoc huan
-luyen/kiem dinh cho 1 nguoi (xac nhan chinh thuc tu google-ai-edge/mediapipe
-issue #5842) -- khong bao loi khi num_poses>1, chi am tham cho ket qua khong
-dang tin cay. YOLOv8-pose co kien truc object-detection mo rong, xu ly
-multi-instance la ban chat thiet ke (huan luyen tren COCO-Pose voi 156.165
-nguoi, nhieu anh chua hang chuc nguoi/anh) -- phu hop truc tiep voi lop hoc
-30-40 hoc sinh trong 1 khung hinh.
-
-
+YOLO xu ly nhieu nguoi trong 1 anh (lop 30-40 hoc sinh); MediaPipe Pose chi kiem dinh cho 1 nguoi.
 """
 
 import logging
@@ -29,8 +12,7 @@ import numpy as np
 
 logger = logging.getLogger("camera_ai.detection")
 
-# Ten 17 keypoint theo dung thu tu chuan COCO-Pose (khop voi thu tu output
-# cua YOLOv8-pose) -- dung de truy cap keypoint theo ten thay vi nho chi so.
+# Thu tu keypoint cua COCO-Pose, cung thu tu output cua YOLOv8-pose.
 COCO_KEYPOINT_NAMES = [
     "nose",
     "left_eye",
@@ -50,51 +32,29 @@ COCO_KEYPOINT_NAMES = [
     "left_ankle",
     "right_ankle",
 ]
+_KEYPOINT_INDEX = {name: index for index, name in enumerate(COCO_KEYPOINT_NAMES)}
 
 
 @dataclass
 class PersonPose:
-    """Mot nguoi (hoc sinh) phat hien duoc trong 1 khung hinh.
+    """1 nguoi trong 1 khung hinh, toa do pixel cua anh."""
 
-    keypoints: danh sach 17 phan tu (x, y, confidence), toa do PIXEL tuyet
-        doi -- KHAC voi MediaPipe (normalized 0.0-1.0), YOLOv8-pose tra ve
-        pixel truc tiep, khong can tu nhan voi width/height. Thu tu dung
-        theo COCO_KEYPOINT_NAMES o tren.
-    bbox: (x1, y1, x2, y2) -- toa do goc tren-trai va goc duoi-phai, pixel.
-    confidence: do tin cay tong the cua viec phat hien nguoi nay (khac voi
-        confidence rieng tung keypoint, nam trong phan tu thu 3 cua keypoints).
-    """
-
-    keypoints: List[Tuple[float, float, float]]
-    bbox: Tuple[float, float, float, float]
-    confidence: float
+    keypoints: List[Tuple[float, float, float]]  # 17 x (x, y, confidence), thu tu COCO_KEYPOINT_NAMES
+    bbox: Tuple[float, float, float, float]  # x1, y1, x2, y2
+    confidence: float  # do tin cay cua ca nguoi, khac confidence tung keypoint
 
     def get_keypoint(self, name: str) -> Optional[Tuple[float, float, float]]:
-        """Lay 1 keypoint theo ten (vi du 'nose', 'left_shoulder',
-        'right_hip'...). Tra ve None neu ten khong hop le."""
-        try:
-            idx = COCO_KEYPOINT_NAMES.index(name)
-        except ValueError:
-            return None
-        return self.keypoints[idx]
+        """Keypoint theo ten ('nose', 'left_shoulder', ...); None neu ten sai."""
+        index = _KEYPOINT_INDEX.get(name)
+        return None if index is None else self.keypoints[index]
 
 
 class PoseDetectorError(RuntimeError):
-    """Nem ra khi khong nap duoc model YOLOv8-pose (thieu thu vien
-    ultralytics, thieu file model, hoac model sai dinh dang)."""
+    """Khong nap duoc model: thieu ultralytics, thieu file model hoac model hong."""
 
 
 class PoseDetector:
-    """Boc YOLOv8-pose (Ultralytics) de phat hien khung xuong NHIEU NGUOI
-    cung luc trong 1 khung hinh -- khac voi FaceDetector/FaceLandmarker cu
-    (huong facial, da ngung dung).
-
-    Cach dung:
-        with PoseDetector("models/yolov8n-pose.pt") as detector:
-            people = detector.detect(frame.image)  # frame.image: numpy BGR
-            for person in people:
-                nose = person.get_keypoint("nose")
-    """
+    """``with PoseDetector(model) as detector: people = detector.detect(frame.image)``."""
 
     def __init__(
         self,
@@ -106,14 +66,8 @@ class PoseDetector:
         tile_size: Optional[int] = None,
         tile_overlap: float = 0.2,
     ):
-        """Tao detector cho canh nhieu nguoi.
-
-        ``image_size`` cao hon mac dinh Ultralytics (640) de giu chi tiet cua
-        hoc sinh o xa camera. Khi ``tile_size`` duoc dat, anh CCTV duoc chia
-        thanh cac o giao nhau; day la cach de tang kich thuoc nguoi trong input
-        ma khong resize ca khung 1080p/4K xuong 640. Cac pose trung nhau o
-        vung giao duoc gop lai bang IoU sau khi dua toa do ve anh goc.
-        """
+        """``image_size`` cao hon mac dinh 640 cua Ultralytics de giu chi tiet hoc sinh o xa. ``tile_size``: chia anh
+        thanh o giao nhau (``tile_overlap``) de nguoi to hon trong input; pose trung o vung giao gop lai bang IoU."""
         if image_size <= 0 or max_detections <= 0:
             raise ValueError("image_size va max_detections phai lon hon 0.")
         if not 0 < min_confidence <= 1 or not 0 < iou_threshold <= 1:
@@ -132,31 +86,12 @@ class PoseDetector:
         self._model = None
         self._lock = threading.Lock()  # moi camera 1 thread, dung chung model: predictor Ultralytics co trang thai
 
-    # ------------------------------------------------------------------
-    # Vong doi (lifecycle)
-    # ------------------------------------------------------------------
-
     def open(self) -> None:
-        """Nap model YOLOv8-pose.
-
-        Nem PoseDetectorError neu:
-        - Chua cai thu vien 'ultralytics' (pip install ultralytics).
-        - Model khong nap duoc (file hong/sai dinh dang, hoac loi khong
-          xac dinh tu Ultralytics/torch).
-
-        Luu y: neu model_path la ten model chuan cua Ultralytics (vi du
-        'yolov8n-pose.pt') va CHUA co san cuc bo, Ultralytics se TU DONG TAI
-        VE tu GitHub releases trong lan chay dau tien -- can mang internet o
-        lan dau, nhung domain GitHub thuong KHONG bi chan boi cau hinh mang
-        truong hoc/doanh nghiep thong thuong (khac voi model MediaPipe phai
-        tai thu cong tu storage.googleapis.com, hay bi chan hon).
-        """
+        """Nap model; ten model chuan chua co tren may thi Ultralytics tu tai tu GitHub o lan dau."""
         try:
             from ultralytics import YOLO
         except ImportError as e:
-            raise PoseDetectorError(
-                "Chua cai thu vien 'ultralytics'. Chay: pip install ultralytics " "(se tu dong cai kem torch)."
-            ) from e
+            raise PoseDetectorError("Chua cai thu vien 'ultralytics': pip install -r requirements.txt.") from e
 
         try:
             self._model = YOLO(self._model_path)
@@ -186,18 +121,8 @@ class PoseDetector:
     def __exit__(self, exc_type, exc_val, exc_tb) -> None:
         self.close()
 
-    # ------------------------------------------------------------------
-    # Phat hien pose
-    # ------------------------------------------------------------------
-
     def detect(self, image_bgr: "np.ndarray") -> List[PersonPose]:
-        """Phat hien tat ca nguoi trong 1 khung hinh, tra ve danh sach
-        PersonPose (co the rong neu khong phat hien ai).
-
-        image_bgr: numpy array BGR (dung dinh dang tra ve tu Frame.image cua
-                   module capture/ -- Ultralytics tu xu ly chuyen doi mau,
-                   khong can tu convert sang RGB nhu voi MediaPipe).
-        """
+        """Moi nguoi trong anh BGR (``Frame.image``); rong neu khong thay ai."""
         if self._model is None:
             raise RuntimeError("PoseDetector chua duoc mo. Goi open() truoc, hoac dung 'with'.")
 
@@ -285,12 +210,7 @@ class PoseDetector:
 
     @staticmethod
     def _parse_results(results) -> List[PersonPose]:
-        """Chuyen doi ket qua tra ve tu Ultralytics (list[Results], 1 phan tu
-        ung voi 1 anh dau vao) sang danh sach PersonPose.
-
-        Tach rieng thanh staticmethod thuan de unit test duoc bang doi tuong
-        gia lap (khong can model that).
-        """
+        """``list[Results]`` cua Ultralytics (1 anh) -> PersonPose; ham thuan de test bang doi tuong gia."""
         people: List[PersonPose] = []
         if not results:
             return people

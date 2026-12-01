@@ -1,7 +1,7 @@
 """Thu muc chung voi web admin tren cung may (``edge-data/`` o goc repo, UC02, UC04, UC07, UC09).
 
 Camera AI va backend web chay tren cung 1 may nen giao tiep qua file JSON thay cho Firestore: camera AI
-khong can Firebase, va cac lan ghi 10 s/lan (ket qua, window, heartbeat) khong ton quota cua project.
+khong can Firebase, va cac lan ghi 30 s/lan (ket qua, window, heartbeat) khong ton quota cua project.
 Phia web la ``backend/services/edge_store.py``; layout day du o ``src/sync/README.md``.
 
 Web admin ghi, edge doc:
@@ -165,7 +165,7 @@ def prune_sessions(root: Path, retention_days: int, now: Callable[[], float] = t
 class LocalSink:
     """Ghi output cua edge node camera ``camera_id`` vao ``root``. Chi nhan schema allowlist o ``privacy/``
     va ``EdgeHeartbeat``. Ghi ngay luc goi (vai ms moi file), du nhanh cho vong lap frame: ket qua va window
-    moi 10 s, heartbeat toi da 10 s/lan. Loi dia (day, bi khoa) chi log ten loi va dem ``dropped``."""
+    moi 30 s, heartbeat khi doi trang thai va moi 30 s. Loi dia (day, bi khoa) chi log ten loi va dem ``dropped``."""
 
     def __init__(self, root: Path, camera_id: str) -> None:
         if not isinstance(camera_id, str) or not camera_id.strip() or any(c in camera_id for c in "/\\"):

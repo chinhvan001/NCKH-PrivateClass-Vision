@@ -1,6 +1,6 @@
 """Allowlist ket qua phien edge giao cho web admin (``src/sync``, thu muc ``sessions/{session_id}/``).
 
-- ``result.json`` (``SessionResult``): trang thai hien tai moi ghe, ghi de ~10 s mot lan (UC07).
+- ``result.json`` (``SessionResult``): trang thai hien tai moi ghe, ghi de moi 30 s giam sat (UC07).
   ``monitoring_status`` cho biet phien giam sat co tron ven (UC04).
 - ``evaluations.json`` (``SeatEvaluation`` theo ghe): tong hop tung ghe, ghi de ~5 phut mot lan
   va lan cuoi khi het phien (UC03, UC11).
@@ -17,8 +17,8 @@ from datetime import datetime
 
 from .alert_event import check_session_id
 
-# focused: tu the binh thuong. drowsy: cui dau, tay tinh (head_drop). distracted: guc/cui
-# dau khong ro, quay lung hoac noi chuyen rieng vua xay ra. away: khong thay nguoi o ghe.
+# focused: tu the binh thuong. drowsy: guc (head_drop). distracted: slumping (cui dau khong ro tay, than lech),
+# quay lung hoac noi chuyen rieng vua xay ra. away: khong thay nguoi o ghe.
 SEAT_STATUSES = frozenset({"focused", "drowsy", "distracted", "away"})
 # running: dang giam sat. completed: giao vien ket thuc phien. incomplete: phien dut ngang
 # (huy, bi xoa, edge tat hoac khoi dong lai giua phien) -- so lieu chi la mot phan (UC04).

@@ -1,6 +1,6 @@
 # Module `sync/`
 
-The edge node's link to the web admin. Camera AI and the web admin always run on the same machine, so they exchange JSON files in one folder instead of going through Firestore. Camera AI needs no Firebase account, and its frequent writes (every 10 s) cost nothing against the Firebase project's daily quota. The web side of the same files is `backend/services/edge_store.py`.
+The edge node's link to the web admin. Camera AI and the web admin always run on the same machine, so they exchange JSON files in one folder instead of going through Firestore. Camera AI needs no Firebase account, and its frequent writes (every 30 s) cost nothing against the Firebase project's daily quota. The web side of the same files is `backend/services/edge_store.py`.
 
 The sink accepts only the allowlisted schemas built in `privacy/`, plus `EdgeHeartbeat`, which carries device status only.
 

@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 
 from src.capture import CameraOpenError, Frame
-from src.config import ClassLayoutError, LocalPipelineConfig
+from src.config import ClassLayoutError
 from src.pipeline import EdgeRuntime
 from src.pipeline.edge_runtime import (
     CAMERA_RETRY_SEC,
@@ -23,7 +23,7 @@ from src.pipeline.edge_runtime import (
 from src.seating.seat_grid import Seat, SeatGrid
 from src.sync import LocalSink, session_states
 from test_end_to_end_pipeline import _person
-from test_local_config import valid_config
+from test_local_config import camera_config, valid_settings
 
 RESULT = "sessions/s1/result.json"
 HEARTBEAT = "edge_nodes/CAM-1.json"
@@ -78,7 +78,7 @@ class Harness:
         layout=None,
         provider=None,
     ):
-        data = valid_config()
+        data = valid_settings()
         data["sampling"]["inference_every_n_frames"] = inference_every_n_frames
         self._tmp = tempfile.TemporaryDirectory()  # thu muc chung voi web admin (edge-data/)
         self.root = Path(self._tmp.name)
@@ -90,7 +90,7 @@ class Harness:
         self.provider = provider or TwoSeatProvider()
         self.layout = layout or (lambda: GRID)
         self.runtime = EdgeRuntime(
-            LocalPipelineConfig.from_dict(data),
+            camera_config(data),
             self.provider,
             lambda session_id: self.layout(),
             self.sink,
@@ -254,7 +254,7 @@ def test_restart_mid_session_starts_a_new_run_so_window_ids_never_collide():
 
     h.frames += [Frame(np.full((240, 320, 3), 128, np.uint8), 2000.0 + t, 10 + i) for i, t in enumerate([0.0, 0.5])]
     again = EdgeRuntime(
-        LocalPipelineConfig.from_dict(valid_config()),
+        camera_config(),
         h.provider,
         lambda session_id: GRID,
         h.sink,

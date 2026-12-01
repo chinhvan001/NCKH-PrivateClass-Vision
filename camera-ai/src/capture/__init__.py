@@ -1,8 +1,4 @@
-"""
-Module capture/ -- doc khung hinh camera voi cau hinh FPS/do phan giai, tu dong
-ket noi lai khi mat ket noi tam thoi, va cung cap FrameBuffer + CaptureWorker
-de chay nen tren thread rieng khong block cac module tieu thu (detection/...).
-"""
+"""Doc camera: CameraCapture (FPS muc tieu, tu ket noi lai), CaptureWorker chay nen vao FrameBuffer drop-oldest."""
 
 from .camera_capture import CameraCapture, CameraOpenError, Frame
 from .capture_worker import CaptureWorker

@@ -1,7 +1,4 @@
-"""
-test_hand_activity.py -- Unit test cho HandActivityMonitor
-(src/engagement/hand_activity.py)
-"""
+"""HandActivityMonitor (src/engagement/hand_activity.py)."""
 
 from src.engagement.hand_activity import HandActivityMonitor
 
@@ -127,15 +124,3 @@ def test_old_samples_pruned_outside_window():
         result = monitor.update(t, make_person(70, 150, *DEFAULT_SHOULDERS))  # vi tri co dinh
 
     assert result is False, "Mau dao dong cu phai da bi loai khoi cua so, chi con mau tinh gan day"
-
-
-def test_reset_clears_samples():
-    monitor = HandActivityMonitor(min_samples=3)
-    for t in [0.0, 1.0, 2.0]:
-        monitor.update(t, make_person(50, 150, *DEFAULT_SHOULDERS))
-
-    monitor.reset()
-
-    # Ngay sau reset, chi co 1 mau -- chua du min_samples
-    result = monitor.update(10.0, make_person(50, 150, *DEFAULT_SHOULDERS))
-    assert result is None

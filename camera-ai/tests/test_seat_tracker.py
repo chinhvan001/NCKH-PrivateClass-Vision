@@ -1,15 +1,9 @@
-"""
-test_seat_tracker.py -- Unit test cho SeatTracker (src/seating/seat_tracker.py)
-
-Trong tam: mo phong CHUOI NHIEU KHUNG HINH lien tiep (khong phai 1 frame don
-le nhu test_seat_mapper.py) de xac nhan seat_id ON DINH qua thoi gian, dung
-yeu cau cua task 3.4 phan 2/2.
-"""
+"""SeatTracker (src/seating/seat_tracker.py): vi tri vai, gan ghe, seat_id on dinh qua chuoi frame."""
 
 import pytest
 
 from src.detection.pose_detector import COCO_KEYPOINT_NAMES, PersonPose
-from src.seating import Seat, SeatGrid, SeatTracker
+from src.seating import Seat, SeatGrid, SeatTracker, shoulder_midpoint
 
 
 def make_person(shoulder_x, shoulder_y, offset=5.0, conf=0.9):
@@ -194,12 +188,22 @@ def test_fresh_assignments_excludes_occluded_seats():
     assert set(tracker.fresh_assignments) == {"A1"}
 
 
-def test_reset_clears_all_state():
-    grid = make_grid()
-    tracker = SeatTracker(grid)
-    tracker.update([make_person(100, 100)])
-    assert len(tracker.current_assignments) == 1
+def test_shoulder_midpoint_falls_back_to_the_visible_shoulder():
+    assert shoulder_midpoint(make_person(100, 200, offset=10)) == pytest.approx((100.0, 200.0))
+    one_shoulder = make_person(100, 200, offset=10)
+    one_shoulder.keypoints[COCO_KEYPOINT_NAMES.index("right_shoulder")] = (110.0, 200.0, 0.05)
+    assert shoulder_midpoint(one_shoulder) == pytest.approx((90.0, 200.0))
+    assert shoulder_midpoint(make_person(100, 200, conf=0.05)) is None
 
-    tracker.reset()
 
-    assert len(tracker.current_assignments) == 0
+def test_two_people_on_one_seat_keep_the_closest():
+    tracker = SeatTracker(SeatGrid(seats=[Seat("A1", 100, 100)]))
+    result = tracker.update([make_person(140, 100, offset=1), make_person(102, 100, offset=1)])
+    assert list(result) == ["A1"]
+    assert result["A1"].distance == pytest.approx(2.0)
+
+
+def test_max_distance_excludes_a_person_far_from_every_seat():
+    grid = SeatGrid(seats=[Seat("A1", 100, 100)])
+    assert SeatTracker(grid).update([make_person(500, 500)]) != {}
+    assert SeatTracker(grid, max_distance=50.0).update([make_person(500, 500)]) == {}

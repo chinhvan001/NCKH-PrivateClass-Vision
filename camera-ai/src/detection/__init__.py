@@ -1,24 +1,15 @@
-"""
-Module detection/ -- chi phat hien pose da nguoi (YOLOv8-pose), khong export
-API face detector/face landmarker. Pipeline hien tai khong su dung khuon mat,
-facial landmark hay embedding de tranh dua du lieu sinh trac hoc vao luong AI.
-"""
+"""Phat hien nguoi tu khung hinh: khung xuong (PoseDetector) va box nguoi (PersonDetector, chi de danh gia do bao
+phu). Khong co phat hien khuon mat, facial landmark hay embedding (tests/test_privacy_guards.py)."""
 
-from .pose_detector import (
-    COCO_KEYPOINT_NAMES,
-    PersonPose,
-    PoseDetector,
-    PoseDetectorError,
-)
 from .person_detector import PersonBox, PersonDetector, PersonDetectorError
+from .pose_detector import COCO_KEYPOINT_NAMES, PersonPose, PoseDetector, PoseDetectorError
 
 __all__ = [
-    # Huong hien tai (skeleton/pose-based)
-    "PoseDetector",
-    "PoseDetectorError",
-    "PersonPose",
     "COCO_KEYPOINT_NAMES",
     "PersonBox",
     "PersonDetector",
     "PersonDetectorError",
+    "PersonPose",
+    "PoseDetector",
+    "PoseDetectorError",
 ]

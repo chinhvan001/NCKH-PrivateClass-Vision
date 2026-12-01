@@ -13,12 +13,12 @@ import pytest
 import src.main as edge_main
 from services import monitoring_service, report_service
 from src.capture import Frame
-from src.config import EdgeSettings, LocalPipelineConfig
+from src.config import EdgeSettings
 from src.sync import camera_source
 from test_end_to_end_pipeline import _person
-from test_local_config import valid_config
+from test_local_config import camera_config, valid_settings
 
-NOW = datetime(2026, 10, 5, 2, 0, tzinfo=timezone.utc)  # thứ Hai 09:00 Asia/Ho_Chi_Minh, trong lịch của valid_config
+NOW = datetime(2026, 10, 5, 2, 0, tzinfo=timezone.utc)  # thứ Hai 09:00 Asia/Ho_Chi_Minh, trong lịch của valid_settings
 # Ảnh chụp cùng cỡ khung camera 320x240: S01 quanh An (x=90), S02 quanh Bình (x=230)
 REGIONS = {
     "class_id": "CLASS-1",
@@ -56,9 +56,9 @@ class Classroom:
 def edge(db, monkeypatch, edge_files):
     """Edge node của camera CAM-1 trên thư mục chung; mỗi bước đọc lại tiết camera được giao, như run()."""
     monkeypatch.setattr(monitoring_service, "utc_now", lambda: NOW)
-    data = valid_config()  # camera CAM-1
+    data = valid_settings()
     data["sampling"]["inference_every_n_frames"] = 1
-    config = LocalPipelineConfig.from_dict(data)
+    config = camera_config(data)  # camera CAM-1
     runtime = edge_main.edge_runtime(edge_files.root, config, Classroom(), Camera, now=lambda: NOW, poll_sec=0.0)
     sessions = edge_main.web_sessions(edge_files.root, "CAM-1")
 

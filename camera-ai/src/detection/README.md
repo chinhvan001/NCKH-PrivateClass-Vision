@@ -8,7 +8,7 @@
 ## Cấu hình CCTV/lớp học đông (PoseDetector)
 
 ```powershell
-python tests/demo_camera_ai.py <video> --imgsz 960 --tile-size 960 --tile-overlap 0.20
+python tools/demo_camera_ai.py <video> --imgsz 960 --tile-size 960 --tile-overlap 0.20
 ```
 
 - `--imgsz 960` giữ chi tiết hơn mức mặc định 640.
@@ -35,7 +35,7 @@ ngồi sát nhau trong lớp đông.
 Khi đã có file `--seats` được calibration, có thể bật thuật toán pose-only:
 
 ```powershell
-python tests/demo_camera_ai.py <video> --seats config/seat_grid.json --detect-side-conversation
+python tools/demo_camera_ai.py <video> --seats config/seat_grid.json --detect-side-conversation
 ```
 
 Nó chỉ cảnh báo khi hai ghế gần nhau cùng có dấu hiệu quay đầu vào nhau liên
@@ -60,7 +60,7 @@ Chỉ số được phép rời pipeline là `seat_id` theo vị trí (không g�
 điểm, điểm engagement, trạng thái tư thế và số sự kiện. Dùng:
 
 ```powershell
-python tests/demo_camera_ai.py <video> --seats config/seat_grid.json --engagement-jsonl engagement.jsonl
+python tools/demo_camera_ai.py <video> --seats config/seat_grid.json --engagement-jsonl engagement.jsonl
 ```
 
 JSONL không chứa ảnh, video, khuôn mặt, embedding, keypoint, bounding box, tên

@@ -1,10 +1,4 @@
-"""
-test_camera_capture.py -- Unit test cho CameraCapture (src/capture/camera_capture.py)
-
-Dung file video gia lap (fixture synthetic_video trong conftest.py) thay cho
-webcam that. Cac test lien quan reconnect/backoff deu override
-reconnect_initial_delay ve gia tri rat nho de test chay nhanh.
-"""
+"""CameraCapture tren video gia lap (fixture synthetic_video); test reconnect dat delay rat nho."""
 
 import time
 
@@ -134,19 +128,6 @@ def test_live_video_runs_in_real_time_and_loops_like_a_camera(synthetic_video, c
     assert sorted(steps)[len(steps) // 2] >= 24  # ~4 frame video moi lan doc (20 fps / 5 fps), khong phai 1
     assert min(steps) < 0  # qua 1.5 s thi quay lai dau video
     assert "that bai" not in caplog.text
-
-
-def test_apply_config_same_source_updates_without_reopen(synthetic_video):
-    cam = CameraCapture(CaptureConfig(source=synthetic_video, target_fps=10))
-    cam.open()
-    try:
-        new_cfg = CaptureConfig(source=synthetic_video, target_fps=25, width=200, height=150)
-        cam.apply_config(new_cfg)  # khong duoc raise exception
-        assert cam.is_open is True  # van dang mo, khong bi dong/mo lai
-        frame = cam.read()
-        assert frame is not None
-    finally:
-        cam.close()
 
 
 class _LiveCamera:

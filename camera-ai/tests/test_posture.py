@@ -1,18 +1,12 @@
-"""
-test_posture.py -- Unit test cho posture.py (src/engagement/posture.py)
-
-Chien luoc kiem thu: dung toa do BIET TRUOC (khong phai model that), tinh ket
-qua ky vong bang tay/cong thuc doc lap, roi so sanh voi ket qua ham tra ve.
-"""
+"""src/engagement/posture.py tren toa do biet truoc: ket qua ky vong tinh tay, khong dung model."""
 
 import pytest
 
 from src.detection.pose_detector import COCO_KEYPOINT_NAMES, PersonPose
 from src.engagement.posture import (
     MIN_SHOULDER_WIDTH_PIXELS,
+    compute_face_visibility_score,
     compute_head_drop_ratio,
-    compute_shoulder_tilt,
-    compute_torso_deviation,
     compute_torso_vector_angle,
 )
 
@@ -133,7 +127,7 @@ def test_head_drop_ratio_tiny_shoulder_width_below_threshold_returns_none():
 
 
 # ----------------------------------------------------------------------
-# compute_torso_vector_angle / compute_torso_deviation
+# compute_torso_vector_angle
 # ----------------------------------------------------------------------
 
 
@@ -191,84 +185,28 @@ def test_torso_angle_missing_hip_returns_none():
     assert compute_torso_vector_angle(person) is None
 
 
-def test_torso_deviation_matches_difference_from_baseline():
-    person = make_person(
-        {
-            "left_shoulder": (80.0, 100.0, 0.9),
-            "right_shoulder": (120.0, 100.0, 0.9),
-            "left_hip": (100.0, 200.0, 0.9),
-            "right_hip": (140.0, 200.0, 0.9),  # tao ra 1 goc nghieng nhat dinh, khac 0
-        }
-    )
-    current_angle = compute_torso_vector_angle(person)
-    baseline = current_angle - 10.0  # gia dinh baseline lech 10 do so voi hien tai
-
-    deviation = compute_torso_deviation(person, baseline)
-
-    assert deviation == pytest.approx(10.0)
-
-
-def test_torso_deviation_none_when_angle_not_computable():
-    person = make_person(
-        {
-            "left_shoulder": (80.0, 100.0, 0.05),
-            "right_shoulder": (120.0, 100.0, 0.05),
-            "left_hip": (80.0, 200.0, 0.9),
-            "right_hip": (120.0, 200.0, 0.9),
-        }
-    )
-    assert compute_torso_deviation(person, baseline_angle=0.0) is None
-
-
 # ----------------------------------------------------------------------
-# compute_shoulder_tilt (tin hieu du phong, khong can hip)
+# compute_face_visibility_score
 # ----------------------------------------------------------------------
 
 
-def test_shoulder_tilt_level_shoulders_is_zero():
-    person = make_person(
-        {
-            "left_shoulder": (80.0, 100.0, 0.9),
-            "right_shoulder": (120.0, 100.0, 0.9),
-        }
-    )
-    tilt = compute_shoulder_tilt(person)
-    assert tilt == pytest.approx(0.0, abs=1e-6)
+class _FakeFace:
+    """Chi co get_keypoint(): keypoint vang han (None), khac voi confidence thap."""
+
+    def __init__(self, values: dict):
+        self._values = values
+
+    def get_keypoint(self, name):
+        return self._values.get(name)
 
 
-def test_shoulder_tilt_known_angle():
-    """Vai phai thap hon vai trai 40px, cach nhau 40px theo truc X
-    -> goc nghieng ky vong = atan2(40, 40) = 45 do."""
-    person = make_person(
-        {
-            "left_shoulder": (80.0, 100.0, 0.9),
-            "right_shoulder": (120.0, 140.0, 0.9),
-        }
-    )
-    tilt = compute_shoulder_tilt(person)
-    assert tilt == pytest.approx(45.0, abs=0.01)
+def test_face_visibility_is_the_mean_face_confidence():
+    person = make_person({"nose": (0, 0, 0.9), "left_eye": (0, 0, 0.85), "right_eye": (0, 0, 0.95)})
+    assert compute_face_visibility_score(person) == pytest.approx(0.9)
+    turned_away = make_person({"nose": (0, 0, 0.1), "left_eye": (0, 0, 0.05), "right_eye": (0, 0, 0.15)})
+    assert compute_face_visibility_score(turned_away) == pytest.approx(0.1)
 
 
-def test_shoulder_tilt_does_not_need_hip_keypoints():
-    """Xac nhan tin hieu du phong nay tinh duoc ke ca khi hip hoan toan
-    khong dang tin cay (mo phong dung boi canh lop hoc thuc te)."""
-    person = make_person(
-        {
-            "left_shoulder": (80.0, 100.0, 0.9),
-            "right_shoulder": (120.0, 100.0, 0.9),
-            "left_hip": (0.0, 0.0, 0.0),
-            "right_hip": (0.0, 0.0, 0.0),
-        }
-    )
-    assert compute_shoulder_tilt(person) is not None
-    assert compute_torso_vector_angle(person) is None  # doi chieu: tin hieu chinh PHAI that bai
-
-
-def test_shoulder_tilt_missing_shoulder_returns_none():
-    person = make_person(
-        {
-            "left_shoulder": (80.0, 100.0, 0.02),
-            "right_shoulder": (120.0, 100.0, 0.9),
-        }
-    )
-    assert compute_shoulder_tilt(person) is None
+def test_face_visibility_uses_the_face_keypoints_that_exist():
+    assert compute_face_visibility_score(_FakeFace({"nose": (0, 0, 0.6)})) == pytest.approx(0.6)
+    assert compute_face_visibility_score(_FakeFace({})) is None

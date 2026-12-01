@@ -1,4 +1,4 @@
-from src.evaluation.person_detection import BoundingBox, combine_metrics, evaluate_boxes, iou
+from tools.person_detection import BoundingBox, combine_metrics, evaluate_boxes, iou
 
 
 def test_iou_and_one_to_one_matching():

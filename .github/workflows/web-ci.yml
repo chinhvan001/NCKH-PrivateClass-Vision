@@ -18,8 +18,8 @@ on:
 
 jobs:
   backend:
-    # Flask API on camera-ai's FakeFirestore (no Firebase credentials), plus the web <-> edge
-    # contract test that runs the real camera-ai EdgeRuntime on the same temporary edge-data/ folder.
+    # Flask API on an in-memory FakeFirestore (no Firebase credentials), plus the web <-> edge contract test that
+    # runs the real camera-ai EdgeRuntime on the same temporary edge-data/ folder, with camera-ai's test helpers.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

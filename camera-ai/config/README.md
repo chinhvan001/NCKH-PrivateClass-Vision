@@ -36,5 +36,3 @@ How the edge node uses the rectangles:
 - It does not track seats without a rectangle.
 
 Take the snapshot when the classroom is empty, from the same stream and angle camera AI uses. Use "Lấy ảnh từ camera" when the backend has `CAMERA_SNAPSHOT=1`, or VLC: open the RTSP stream, then Video, Take Snapshot. Draw each rectangle around where a seated student's shoulders and upper body appear. Redraw whenever the camera moves.
-
-The edge node no longer uses the four-corner-seat layout (`seating.corner_seats` in `LocalPipelineConfig.from_dict`, `src/seating/seat_layout.py`); only its own tests do.

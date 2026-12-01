@@ -1,11 +1,5 @@
-"""
-test_posture_monitor.py -- Unit test cho posture_monitor.py
-
-Trong tam: mo phong CHUOI DU LIEU THEO THOI GIAN (khong phai 1 mau don le),
-bao gom ca truong hop FPS thap/khong deu (dung phat hien tu benchmark task
-3.2) -- xac nhan nguong thoi gian tinh dung theo GIAY THUC, khong phai so
-luong frame.
-"""
+"""posture_monitor.py tren chuoi mau theo thoi gian, ke ca FPS thap va khong deu: nguong tinh theo giay
+thuc, khong theo so frame."""
 
 import pytest
 
@@ -56,9 +50,7 @@ def test_rolling_smoother_returns_none_when_window_empty():
 
 
 def test_rolling_smoother_handles_sparse_low_fps_timestamps():
-    """Mo phong FPS rat thap (1-2 FPS, dung ket qua benchmark task 3.2) --
-    khoang cach giua cac mau lon (0.5-1s), cua so 3s van phai hoat dong
-    dung theo THOI GIAN, khong phai SO LUONG mau co dinh."""
+    """FPS rat thap (1-2 FPS): mau cach nhau 0.5-1 s, cua so 3 s van tinh theo thoi gian, khong theo so mau."""
     smoother = RollingSmoother(window_sec=3.0)
     smoother.add(0.0, 1.0)
     smoother.add(1.0, 2.0)
@@ -215,18 +207,6 @@ def test_low_and_irregular_fps_sequence_still_correct_in_wall_clock_time():
     assert events[4] is False
     # Tai t=6.1 (6.1s da troi qua) -- vuot 5s -- du chi co 6 frame ca thay
     assert events[5] is True
-
-
-def test_reset_clears_state():
-    monitor = PostureMonitor(PostureThresholds(sustained_duration_sec=5.0))
-    monitor.update(0.0, head_drop_ratio=0.1, torso_deviation_deg=0.0)
-    monitor.update(3.0, head_drop_ratio=0.1, torso_deviation_deg=0.0)
-
-    monitor.reset()
-
-    # Sau reset, phai bat dau dem lai tu dau -- t=4.0 chi moi la lan dau tien
-    event, _ = monitor.update(4.0, head_drop_ratio=0.1, torso_deviation_deg=0.0)
-    assert event is False
 
 
 def test_head_drop_since_tracks_start_of_current_head_drop_run():

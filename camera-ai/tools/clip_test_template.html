@@ -67,7 +67,7 @@ let last = null;
 const count = document.getElementById("count");
 count.max = INFO.clips;
 document.getElementById("meta").textContent =
-  `Bộ clip: 1000 clip có nhãn (${INFO.labels}) · video ${INFO.video}. Mỗi lần Test chọn ngẫu nhiên số clip trên ` +
+  `Bộ clip: ${INFO.clips} clip có nhãn (${INFO.labels}) · video ${INFO.video}. Mỗi lần Test chọn ngẫu nhiên số clip trên ` +
   "rồi nhận diện lại trên video gốc bằng luật hiện tại, như edge node. Ngưỡng của luật được chọn trên chính bộ clip này, " +
   "nên con số lạc quan hơn khi dùng ở lớp khác.";
 

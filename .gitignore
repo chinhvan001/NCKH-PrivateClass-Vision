@@ -37,9 +37,10 @@ logs/
 # Node (camera-ai/rules-tests)
 node_modules/
 
-# IDE / OS
+# IDE / OS (.obsidian: a docs folder opened in Obsidian)
 .vscode/
 .idea/
+.obsidian/
 Thumbs.db
 .DS_Store
 

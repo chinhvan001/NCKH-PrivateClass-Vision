@@ -7,7 +7,7 @@ import pytest
 
 import src.main as edge_main
 from src.main import CameraSupervisor, list_cameras, main
-from test_local_config import valid_config
+from test_local_config import valid_settings
 
 
 @pytest.fixture
@@ -28,8 +28,7 @@ def web(tmp_path, monkeypatch):
 def test_main_exits_2_on_a_bad_settings_file_or_video(tmp_path, web, capsys):
     assert main(["--settings", str(tmp_path / "missing.json")]) == 2
     old = tmp_path / "local_pipeline.json"  # config theo tung camera cu, kem URL camera
-    data = valid_config()
-    data["camera"]["rtsp_url"] = "rtsp://admin:S3cret@10.0.0.5/stream"
+    data = {**valid_settings(), "schema_version": 2, "camera": {"rtsp_url": "rtsp://admin:S3cret@10.0.0.5/stream"}}
     old.write_text(json.dumps(data), encoding="utf-8")
     assert main(["--settings", str(old)]) == 2
     assert main(["--video", str(tmp_path / "missing.mp4")]) == 2

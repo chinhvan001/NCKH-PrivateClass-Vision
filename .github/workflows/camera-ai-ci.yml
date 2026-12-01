@@ -38,9 +38,7 @@ jobs:
         if: matrix.python-version == '3.12'
         run: python -m black --check src tests tools
       - name: Run unit and integration tests
-        run: >-
-          python -m pytest tests -q
-          --ignore=tests/smoke_test.py
+        run: python -m pytest tests -q
 
   firestore-rules:
     # The root firestore.rules (deployed through firebase.json) on the Firestore emulator; firebase-tools needs Java 21+.

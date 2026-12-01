@@ -6,7 +6,7 @@ import json
 import cv2
 import numpy as np
 
-import demo_camera_ai
+from tools import demo_camera_ai
 from test_end_to_end_pipeline import _person
 
 

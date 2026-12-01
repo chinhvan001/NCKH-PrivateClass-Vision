@@ -34,13 +34,12 @@ import conftest  # thay firebase_admin bằng FakeFirestore, thêm backend và c
 import fake_firestore
 from services import edge_store
 from src.capture import CaptureConfig, CaptureWorker, Frame
-from src.config import LocalPipelineConfig
 from src.detection.pose_detector import COCO_KEYPOINT_NAMES, PersonPose
 from src.main import edge_runtime, pose_detector, web_sessions
 from src.privacy.alert_event import make_alert_event
 from src.privacy.session_output import SeatEvaluation, SeatResult, SessionResult
 from src.sync import LocalSink
-from test_local_config import valid_config
+from test_local_config import camera_config, valid_settings
 
 DB, TOKENS = conftest.DB, conftest.TOKENS
 MODEL = conftest.ROOT / "camera-ai" / "models" / "yolov8n-pose.pt"
@@ -292,12 +291,12 @@ class Camera:
 
 def edge_loop(video=None):
     """Edge node của CAM-1 như python -m src.main chạy: tiết, ô ghế và kết quả qua thư mục chung với backend."""
-    data = valid_config()
+    data = valid_settings()
     data["sampling"]["inference_every_n_frames"] = 1
     data["schedule"]["windows"] = [
         {"days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], "start": "00:00", "end": "23:59"}
     ]
-    config = LocalPipelineConfig.from_dict(data)
+    config = camera_config(data)
     provider, capture = Classroom(), Camera
     if video:
         provider = pose_detector(str(MODEL), config.thresholds)
