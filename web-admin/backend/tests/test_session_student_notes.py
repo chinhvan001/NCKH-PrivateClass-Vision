@@ -1,6 +1,4 @@
-import pytest
 from repositories.report_repository import ReportRepository
-from repositories.student_repository import StudentRepository
 
 def test_session_monitored_students_notes_and_detail(client, db, admin):
     """

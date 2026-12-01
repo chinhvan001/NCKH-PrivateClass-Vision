@@ -75,17 +75,3 @@ def is_admin_user(user_data):
 def get_json_body():
 
     return request.get_json(silent=True) or {}
-
-
-def normalize_subjects(subjects):
-    if subjects is None:
-        return []
-
-    if not isinstance(subjects, list):
-        return None
-
-    return [
-        str(subject).strip()
-        for subject in subjects
-        if str(subject).strip()
-    ]

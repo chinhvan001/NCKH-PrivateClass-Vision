@@ -1,7 +1,7 @@
 import time
 from datetime import datetime, timezone
 from threading import Lock
-from routes.test_helpers import db, json_value, server_timestamp
+from routes.test_helpers import db, json_value
 from repositories.class_repository import ClassRepository
 from services.monitoring_service import MAX_GRID_SIDE
 from utils.cache import app_cache

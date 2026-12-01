@@ -22,9 +22,7 @@ from firebase_config import db
 from repositories.session_repository import lesson_timestamps
 from routes.test_helpers import birthday_text
 from services.monitoring_service import (
-    EMPTY_STUDENT_IDS,
     MONITORED_STUDENTS,
-    SCHOOL_TZ,
     SEATS,
     clean_seat,
     parent_record,

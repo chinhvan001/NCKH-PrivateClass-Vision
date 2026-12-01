@@ -1,7 +1,7 @@
 import time
 from threading import Lock
 import requests
-from firebase_admin import auth, firestore
+from firebase_admin import firestore
 from firebase_config import FIREBASE_API_KEY
 from utils.auth import is_admin_user
 from utils.account_auth import (
