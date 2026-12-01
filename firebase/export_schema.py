@@ -1,5 +1,4 @@
 import json
-import os
 from pathlib import Path
 import firebase_admin
 from firebase_admin import credentials, firestore
@@ -11,45 +10,39 @@ cred = credentials.Certificate("serviceAccountKey.json")
 firebase_admin.initialize_app(cred)
 db = firestore.client()
 
+
 def parse_val(v):
+    """Chi kieu du lieu, khong bao gio gia tri that (file nay nam trong git: mat khau camera, email, so dien thoai)."""
     if isinstance(v, DatetimeWithNanoseconds):
-        return f"Timestamp ({v.isoformat()})"
-    elif isinstance(v, DocumentReference):
-        return f"DocumentReference -> {v.path}"
-    elif isinstance(v, dict):
-        # Duyệt đệ quy toàn bộ key bên trong Map (như seatmap, monitored_student)
-        return {k: parse_val(val) for k, val in v.items()}
-    elif isinstance(v, list):
+        return "Timestamp"
+    if isinstance(v, DocumentReference):
+        return "DocumentReference"
+    if isinstance(v, dict):
+        # Duyệt đệ quy toàn bộ key bên trong Map (như seat_map, monitored_students)
+        return {("<email>" if "@" in str(k) else k): parse_val(val) for k, val in v.items()}  # map theo email
+    if isinstance(v, list):
         if not v:
             return ["Empty_List"]
-        # Nếu là mảng các Map, gộp tất cả keys từ các object mẫu để tránh sót trường
+        # Mảng các Map: gộp keys của mọi phần tử để không sót trường
         if isinstance(v[0], dict):
-            merged_dict = {}
+            merged = {}
             for item in v:
                 if isinstance(item, dict):
                     for k, val in item.items():
-                        if k not in merged_dict:
-                            merged_dict[k] = parse_val(val)
-            return [merged_dict]
-        return [f"{type(v[0]).__name__} (vd: {v[0]})"]
-    else:
-        return f"{type(v).__name__} (vd: {v})"
+                        merged.setdefault(k, parse_val(val))
+            return [merged]
+        return [type(v[0]).__name__]
+    return type(v).__name__
+
 
 def export_schema():
-    # Đảm bảo thư mục doc tồn tại
-    os.makedirs("doc", exist_ok=True)
-    
     collections = db.collections()
     schema = {}
 
     for col in collections:
         col_name = col.id
-        schema[col_name] = {
-            "type": "Collection",
-            "sample_doc_ids": [],
-            "fields": {}
-        }
-        
+        schema[col_name] = {"type": "Collection", "fields": {}}
+
         # Quét 3-5 documents mẫu để gom đủ các trường (phòng trường hợp doc đầu bị thiếu field)
         docs = list(col.limit(5).stream())
         if not docs:
@@ -57,7 +50,6 @@ def export_schema():
             continue
 
         for doc in docs:
-            schema[col_name]["sample_doc_ids"].append(doc.id)
             data = doc.to_dict()
             for k, v in data.items():
                 # Nếu trường chưa có hoặc trường cũ đang là None, cập nhật giá trị mới
@@ -69,6 +61,7 @@ def export_schema():
         json.dump(schema, f, ensure_ascii=False, indent=2)
 
     print(f"-> Xuất schema thành công ra file: {output_path}")
+
 
 if __name__ == "__main__":
     export_schema()
