@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
@@ -9,8 +10,15 @@ import '../widgets/student_list_widget.dart';
 
 class ClassDetailScreen extends StatefulWidget {
   final String classId;
+  final FirebaseFirestore? firestore;
+  final String? teacherId;
 
-  const ClassDetailScreen({super.key, required this.classId});
+  const ClassDetailScreen({
+    super.key,
+    required this.classId,
+    this.firestore,
+    this.teacherId,
+  });
 
   @override
   State<ClassDetailScreen> createState() => _ClassDetailScreenState();
@@ -29,7 +37,11 @@ class _ClassDetailScreenState extends State<ClassDetailScreen> {
   @override
   void initState() {
     super.initState();
-    _controller = ClassDetailController(classId: widget.classId);
+    _controller = ClassDetailController(
+      classId: widget.classId,
+      firestore: widget.firestore,
+      teacherId: widget.teacherId,
+    );
     _selectedTabIndex = _controller.selectedTabIndex;
   }
 

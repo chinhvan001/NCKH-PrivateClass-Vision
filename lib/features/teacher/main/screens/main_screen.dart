@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../../session_list/screens/session_list_screen.dart'; // Đường dẫn tới file session list
@@ -6,7 +7,16 @@ import '../../seating_manager/screens/seating_manager_screen.dart';
 import '../../account/screens/account_screen.dart';
 
 class MainScreen extends StatefulWidget {
-  const MainScreen({super.key});
+  final FirebaseFirestore? firestore;
+  final String? teacherId;
+  final Future<void> Function()? onLogout;
+
+  const MainScreen({
+    super.key,
+    this.firestore,
+    this.teacherId,
+    this.onLogout,
+  });
 
   @override
   State<MainScreen> createState() => _MainScreenState();
@@ -15,21 +25,41 @@ class MainScreen extends StatefulWidget {
 class _MainScreenState extends State<MainScreen> {
   int _currentIndex = 0;
 
+  final GlobalKey<SessionListScreenState> _sessionsKey =
+      GlobalKey<SessionListScreenState>();
+  final GlobalKey<ClassScreenState> _classesKey = GlobalKey<ClassScreenState>();
+
+  late final List<Widget> _screens = [
+    SessionListScreen(
+      key: _sessionsKey,
+      firestore: widget.firestore,
+      teacherId: widget.teacherId,
+    ),
+    ClassScreen(
+      key: _classesKey,
+      firestore: widget.firestore,
+      teacherId: widget.teacherId,
+    ),
+    const SeatingManagerScreen(),
+    AccountScreen(onLogout: () => widget.onLogout?.call()),
+  ];
+
+  void _onTabTapped(int index) {
+    setState(() => _currentIndex = index);
+    switch (index) {
+      case 0:
+        _sessionsKey.currentState?.reload(silent: true);
+        break;
+      case 1:
+        _classesKey.currentState?.reload(silent: true);
+        break;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final List<Widget> screens = [
-      const ClassScreen(),
-      const SessionListScreen(),
-      const SeatingManagerScreen(),
-      AccountScreen(
-        onLogout: () {
-          debugPrint('Đã bấm đăng xuất!');
-        },
-      ),
-    ];
-
     return Scaffold(
-      body: IndexedStack(index: _currentIndex, children: screens),
+      body: IndexedStack(index: _currentIndex, children: _screens),
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
           color: Colors.white,
@@ -37,7 +67,7 @@ class _MainScreenState extends State<MainScreen> {
         ),
         child: BottomNavigationBar(
           currentIndex: _currentIndex,
-          onTap: (index) => setState(() => _currentIndex = index),
+          onTap: _onTabTapped,
           backgroundColor: Colors.white,
           selectedItemColor: const Color(0xFF38BDF8),
           unselectedItemColor: const Color(0xFF64748B),
@@ -74,7 +104,7 @@ class _MainScreenState extends State<MainScreen> {
                 padding: EdgeInsets.symmetric(vertical: 4.0),
                 child: Icon(Icons.class_, size: 22),
               ),
-              label: 'Lịch dạy',
+              label: 'Lớp học',
             ),
             BottomNavigationBarItem(
               icon: Padding(

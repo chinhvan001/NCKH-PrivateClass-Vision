@@ -7,7 +7,6 @@ import '../controllers/class_detail_controller.dart';
 import '../../session_detail/screens/session_detail_screen.dart';
 import '../../shared/widgets/shared_session_card.dart';
 
-/// Toàn bộ lịch dạy của lớp này do giáo viên đang đăng nhập phụ trách.
 class SessionScheduleWidget extends StatelessWidget {
   final ClassDetailController controller;
   const SessionScheduleWidget({super.key, required this.controller});
@@ -56,19 +55,20 @@ class SessionScheduleWidget extends StatelessWidget {
     );
   }
 
-  void _navigateToSessionDetail(
+  Future<void> _navigateToSessionDetail(
     BuildContext context,
     SessionModel session,
-  ) {
+  ) async {
     final className = controller.classDetail?.name ?? session.className;
     final room = controller.classroomName;
 
-    Navigator.push(
+    await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => SessionDetailScreen(
           sessionId: session.id,
-          classId: session.classId,
+          classId:
+              session.classId.isNotEmpty ? session.classId : controller.classId,
           className: className,
           room: room,
           start: session.start,
@@ -78,5 +78,9 @@ class SessionScheduleWidget extends StatelessWidget {
         ),
       ),
     );
+    if (context.mounted) {
+      await controller.refresh();
+    }
   }
 }
+

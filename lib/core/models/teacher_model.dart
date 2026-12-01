@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../utils/firestore_parsers.dart';
+
 class TeacherModel {
   final String uid;
   final String name;
@@ -29,10 +31,14 @@ class TeacherModel {
     final data = doc.data() ?? {};
     return TeacherModel(
       uid: doc.id,
-      name: data['name'] ?? 'Chưa cập nhật',
-      email: data['email'] ?? 'Chưa cập nhật',
-      phoneNumber: data['phone_number'] ?? 'Chưa cập nhật',
-      subject: data['subject'] ?? '',
+      name: FirestoreParsers.string(data, ['name', 'full_name'], 'Chưa cập nhật'),
+      email: FirestoreParsers.string(data, ['email'], 'Chưa cập nhật'),
+      phoneNumber: FirestoreParsers.string(
+        data,
+        ['phone_number', 'phone'],
+        'Chưa cập nhật',
+      ),
+      subject: FirestoreParsers.string(data, ['subject']),
       activeRole: 'teacher',
     );
   }

@@ -17,7 +17,7 @@ class SharedSessionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool isFinished = session.status == 'Đã kết thúc';
+    final bool isFinished = session.isEnded;
     final bool isLive = session.status == 'Đang diễn ra';
 
     final Color badgeBg = isLive

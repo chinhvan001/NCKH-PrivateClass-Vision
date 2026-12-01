@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/utils/firestore_parsers.dart';
 import '../controllers/class_detail_controller.dart';
 
 class ClassInfoCard extends StatelessWidget {
@@ -12,9 +13,15 @@ class ClassInfoCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final classDetail = controller.classDetail;
     final teacherData = controller.teacherData;
-    final String teacherName =
-        teacherData?['name']?.toString() ?? 'Chưa phân công';
-    final String teacherSubject = teacherData?['subject']?.toString() ?? '';
+    final String teacherName = FirestoreParsers.string(
+      teacherData ?? const {},
+      ['full_name', 'name'],
+      'Chưa phân công',
+    );
+    final String teacherSubject = FirestoreParsers.string(
+      teacherData ?? const {},
+      ['subject'],
+    );
     final String cameraStatus = controller.cameraStatus;
     final bool isCameraActive =
         cameraStatus.toLowerCase().contains('active') ||
@@ -68,7 +75,9 @@ class ClassInfoCard extends StatelessWidget {
           _row(
             Icons.grid_view_outlined,
             'Sơ đồ lớp:',
-            '${controller.classroomRows} hàng × ${controller.classroomColumns} cột',
+            (controller.classroomRows > 0 && controller.classroomColumns > 0)
+                ? '${controller.classroomRows} hàng × ${controller.classroomColumns} cột'
+                : 'Chưa cấu hình',
           ),
           const SizedBox(height: 10),
           _row(
