@@ -1,8 +1,10 @@
+from datetime import datetime
 from firebase_admin import auth
 
 from services.admin_service import AdminService
 from services.parent_service import ParentService
 from services.student_service import StudentService
+from utils.timestamp_utils import format_date_iso
 
 
 def test_create_teacher_grants_google_teacher_role_and_saves_birthday(db):
@@ -33,9 +35,10 @@ def test_create_teacher_grants_google_teacher_role_and_saves_birthday(db):
     assert fb_user.custom_claims.get("role") == "teacher"
     assert fb_user.custom_claims.get("roles") == ["teacher"]
 
-    # Firestore lưu đúng birthday & auth_provider google; KHÔNG lưu uid và roles
+    # Firestore lưu đúng birthday (Timestamp) & auth_provider google; KHÔNG lưu uid và roles
     doc = db.document(f"teachers/{uid}").get().to_dict()
-    assert doc["birthday"] == "1995-08-20"
+    assert isinstance(doc["birthday"], datetime)
+    assert format_date_iso(doc["birthday"]) == "1995-08-20"
     assert doc["auth_provider"] == "google"
     assert doc["email"] == "hoangtiendat302@gmail.com"
     assert "uid" not in doc
@@ -75,10 +78,11 @@ def test_teacher_with_child_at_school_grants_both_roles_and_creates_parent(db):
     assert "teacher" in fb_user.custom_claims.get("roles", [])
     assert "parent" in fb_user.custom_claims.get("roles", [])
 
-    # Document phụ huynh đã được tạo và đồng bộ birthday; KHÔNG lưu uid và roles
+    # Document phụ huynh đã được tạo và đồng bộ birthday (Timestamp); KHÔNG lưu uid và roles
     p_doc = db.document(f"parents/{parent_id}").get().to_dict()
     assert p_doc["email"] == "dual.teacher@gmail.com"
-    assert p_doc["birthday"] == "1990-05-12"
+    assert isinstance(p_doc["birthday"], datetime)
+    assert format_date_iso(p_doc["birthday"]) == "1990-05-12"
     assert p_doc["auth_provider"] == "google"
     assert "uid" not in p_doc
     assert "roles" not in p_doc
@@ -186,8 +190,10 @@ def test_create_class_generates_seat_map_matrix_and_allows_assigning_student(cli
     class_id = payload["data"]["id"]
     assert payload["data"]["seat_capacity"] == 64
 
-    # Kiểm tra cấu trúc seat_map trong Firestore khớp 100% với mẫu
+    # Kiểm tra cấu trúc seat_map và 2 trường room, camera_id trong Firestore khớp 100% với mẫu
     class_doc = db.document(f"classes/{class_id}").get().to_dict()
+    assert "room" in class_doc
+    assert "camera_id" in class_doc
     seat_map = class_doc["seat_map"]
     assert len(seat_map) == 64
     assert seat_map["S01"]["seat_id"] == "S01"

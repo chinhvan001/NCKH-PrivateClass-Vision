@@ -145,6 +145,20 @@ def delete_schedule(session_id):
         return _error("Không thể xóa buổi học.", 500)
 
 
+@session_bp.route("/api/admin/schedules/<session_id>/cancel", methods=["POST", "PUT"])
+def cancel_schedule(session_id):
+    """Hủy lịch học chưa bắt đầu (chuyển status sang cancelled)."""
+    _, auth_error = require_admin()
+    if auth_error:
+        return auth_error
+    try:
+        result, status_code = SessionService.cancel_upcoming_session(session_id)
+        return jsonify(result), status_code
+    except Exception as exc:
+        print("Cancel schedule error:", exc)
+        return _error("Không thể hủy lịch học.", 500)
+
+
 @session_bp.route("/api/admin/schedules/<session_id>/status", methods=["PUT"])
 def update_status(session_id):
     """Cập nhật trạng thái session. Kiểm tra chuyển trạng thái hợp lệ."""

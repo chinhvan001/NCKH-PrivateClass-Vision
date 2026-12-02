@@ -12,6 +12,7 @@ from repositories.admin_repository import AdminRepository
 from repositories.class_repository import ClassRepository
 from repositories.parent_repository import ParentRepository
 from utils.cache import app_cache
+from utils.timestamp_utils import format_date_iso, to_firestore_timestamp
 
 FIREBASE_SIGN_IN_URL = (
     "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword"
@@ -60,7 +61,7 @@ class AdminService:
                     "uid": teacher_data.get("uid") or teacher_data.get("id"),
                     "email": teacher_data.get("email", ""),
                     "name": teacher_data.get("name", ""),
-                    "birthday": teacher_data.get("birthday", ""),
+                    "birthday": format_date_iso(teacher_data.get("birthday")),
                     "phone_number": teacher_data.get("phone_number", ""),
                     "is_active": teacher_data.get("is_active", True),
                     "subject": teacher_data.get("subject", ""),
@@ -94,7 +95,7 @@ class AdminService:
         try:
             name = str(data.get("name", "")).strip()
             email = str(data.get("email", "")).strip().lower()
-            birthday = str(data.get("birthday", "")).strip()
+            birthday_ts = to_firestore_timestamp(data.get("birthday"))
             phone_number = str(data.get("phone_number", "")).strip()
             subject = str(data.get("subject", "")).strip()
             is_active = data.get("is_active", True)
@@ -145,7 +146,7 @@ class AdminService:
             teacher_data = {
                 "email": email,
                 "name": name,
-                "birthday": birthday,
+                "birthday": birthday_ts,
                 "phone_number": phone_number,
                 "subject": subject,
                 "is_active": is_active,
@@ -170,7 +171,7 @@ class AdminService:
                     extra_fields={
                         "linked_teacher_id": doc_id,
                         "has_child_at_school": True,
-                        **({"birthday": birthday} if birthday else {}),
+                        **({"birthday": birthday_ts} if birthday_ts is not None else {}),
                     },
                 )
                 parent_id = parent_ensure.get("parent_id")
@@ -203,7 +204,7 @@ class AdminService:
                 "uid": auth_uid or doc_id,
                 "email": email,
                 "name": name,
-                "birthday": birthday,
+                "birthday": format_date_iso(birthday_ts),
                 "phone_number": phone_number,
                 "subject": subject,
                 "is_active": is_active,
@@ -264,7 +265,7 @@ class AdminService:
                 update_data["phone_number"] = phone_number
 
             if "birthday" in data:
-                update_data["birthday"] = str(data.get("birthday") or "").strip()
+                update_data["birthday"] = to_firestore_timestamp(data.get("birthday"))
 
             if "subject" in data:
                 subject = str(data.get("subject", "")).strip()
@@ -338,7 +339,7 @@ class AdminService:
                     "uid": updated_teacher.get("uid") or uid,
                     "email": updated_teacher.get("email", ""),
                     "name": updated_teacher.get("name", ""),
-                    "birthday": updated_teacher.get("birthday", ""),
+                    "birthday": format_date_iso(updated_teacher.get("birthday")),
                     "phone_number": updated_teacher.get("phone_number", ""),
                     "is_active": updated_teacher.get("is_active", True),
                     "subject": updated_teacher.get("subject", ""),

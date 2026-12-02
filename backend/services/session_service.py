@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 from repositories.session_repository import (
     SessionRepository,
     PERIOD_TIME_RANGES,
+    VN_TZ,
     _normalize_date_str,
     _normalize_period,
     _normalize_shift,
@@ -100,9 +101,13 @@ class SessionService:
         except (ValueError, TypeError):
             start_date = datetime.now()
 
-        repeat_count = max(1, int(data.get("repeat_count", 1)))
         day_configs = data.get("day_configs", {})
         selected_days = sorted([int(k) for k in day_configs.keys()]) if day_configs else [start_date.weekday() + 1]
+        if "repeat_weeks" in data and data.get("repeat_weeks") is not None:
+            repeat_weeks = max(1, int(data.get("repeat_weeks")))
+            repeat_count = repeat_weeks * len(selected_days)
+        else:
+            repeat_count = max(1, int(data.get("repeat_count", 1)))
 
         raw_type = (
             data.get("session_type")
@@ -344,6 +349,50 @@ class SessionService:
             return {"success": False, "message": "Cập nhật trạng thái thất bại.", "status": 500}
 
         return {"success": True, "message": f"Đã cập nhật trạng thái thành '{new_status}'.", "status": 200}
+
+    @staticmethod
+    def cancel_upcoming_session(session_id):
+        """Chỉ cho phép hủy các lịch học chưa bắt đầu (status == scheduled và thời gian chưa tới)."""
+        _, doc = SessionRepository.get_session_by_id(session_id)
+        if not doc or not doc.exists:
+            return {"success": False, "message": "Không tìm thấy buổi học."}, 404
+
+        s_data = doc.to_dict() or {}
+        current_status = str(s_data.get("status") or "scheduled").lower().strip()
+        if current_status == "cancelled":
+            return {"success": False, "message": "Buổi học này đã được hủy trước đó."}, 400
+        if current_status != "scheduled":
+            return {
+                "success": False,
+                "message": "Chỉ có thể hủy các lịch học chưa bắt đầu.",
+            }, 400
+
+        now_vn = datetime.now(VN_TZ)
+        today_str = now_vn.strftime("%Y-%m-%d")
+        now_minutes = now_vn.hour * 60 + now_vn.minute
+
+        s_date = _normalize_date_str(s_data.get("session_date"))
+        s_start_min = _parse_time_minutes(s_data.get("start_time"))
+        if s_start_min is None:
+            s_shift = _normalize_shift(s_data.get("session_type") or s_data.get("seson_type"))
+            s_period = _normalize_period(s_data.get("period"))
+            if s_period in PERIOD_TIME_RANGES.get(s_shift, {}):
+                s_start_min = PERIOD_TIME_RANGES[s_shift][s_period][0]
+
+        if s_date and (
+            s_date < today_str
+            or (s_date == today_str and s_start_min is not None and now_minutes >= s_start_min)
+        ):
+            return {
+                "success": False,
+                "message": "Lịch học đã bắt đầu hoặc đã kết thúc, không thể hủy.",
+            }, 400
+
+        ok = SessionRepository.update_session_status(session_id, "cancelled")
+        if not ok:
+            return {"success": False, "message": "Hủy lịch học thất bại."}, 500
+
+        return {"success": True, "message": "Đã hủy lịch học thành công."}, 200
 
     @staticmethod
     def finalize_session(session_id):

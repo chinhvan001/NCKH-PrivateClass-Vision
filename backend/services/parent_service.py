@@ -5,6 +5,7 @@ from utils.account_auth import (
     send_account_granted_email,
 )
 from utils.cache import app_cache
+from utils.timestamp_utils import format_date_iso, to_firestore_timestamp
 
 PARENTS_OVERVIEW_CACHE_KEY = "parents:overview"
 PARENTS_CACHE_TTL = 60.0
@@ -38,7 +39,7 @@ class ParentService:
                 "id": parent_id,
                 "uid": p.get('uid') or parent_id,
                 "name": p.get('name', ''),
-                "birthday": p.get('birthday'),
+                "birthday": format_date_iso(p.get('birthday')),
                 "email": p.get('email', ''),
                 "phone_number": p.get('phone_number', ''),
                 "status": status_str,
@@ -67,6 +68,7 @@ class ParentService:
         parent.pop('password_hash', None)
         parent.pop('password_reset_token', None)
         parent['status'] = ParentService._parse_status(parent.get('is_active'))
+        parent['birthday'] = format_date_iso(parent.get('birthday'))
         return {"success": True, "data": parent}
 
     @staticmethod
@@ -115,7 +117,7 @@ class ParentService:
             "auth_status": "active",
         }
         if 'birthday' in data and data['birthday']:
-            parent_payload['birthday'] = data['birthday']
+            parent_payload['birthday'] = to_firestore_timestamp(data['birthday'])
 
         # 2. Tạo document phụ huynh trong collection parents (dùng auth_uid làm Document ID nếu có)
         new_id = ParentRepository.create_parent(parent_payload, uid=auth_uid)
@@ -151,6 +153,8 @@ class ParentService:
     def update_parent(parent_id, data):
         if 'status' in data:
             data['is_active'] = (data.pop('status') == "Hoạt động")
+        if 'birthday' in data:
+            data['birthday'] = to_firestore_timestamp(data.get('birthday'))
 
         # Đồng bộ trạng thái khóa/mở với Firebase Auth
         if 'is_active' in data:

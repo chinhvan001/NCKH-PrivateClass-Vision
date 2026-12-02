@@ -11,6 +11,7 @@ Quy ước tên:
 from datetime import datetime, timezone, timedelta
 from firebase_admin import firestore
 from routes.test_helpers import db, server_timestamp
+from utils.timestamp_utils import format_date_iso, format_time_hm, to_firestore_timestamp
 
 VN_TZ = timezone(timedelta(hours=7))
 
@@ -45,13 +46,49 @@ class SessionRepository:
     # ------------------------------------------------------------------ #
 
     @staticmethod
-    def get_all_sessions():
-        """Trả về danh sách tóm tắt tất cả sessions (không kèm monitored_students)."""
+    def _build_lookup_maps():
+        """Tải trước map teacher_id -> name và class_id -> class_name để tránh truy vấn N+1."""
+        teachers_map = {}
+        classes_map = {}
         try:
+            for t_doc in db.collection("teachers").stream():
+                t_data = t_doc.to_dict() or {}
+                teachers_map[t_doc.id] = (
+                    t_data.get("name")
+                    or t_data.get("full_name")
+                    or t_data.get("display_name")
+                    or t_data.get("email")
+                    or "Chưa phân công"
+                )
+        except Exception:
+            pass
+        try:
+            for c_doc in db.collection("classes").stream():
+                c_data = c_doc.to_dict() or {}
+                classes_map[c_doc.id] = (
+                    c_data.get("class_name")
+                    or c_data.get("name")
+                    or c_doc.id
+                )
+        except Exception:
+            pass
+        return teachers_map, classes_map
+
+    @staticmethod
+    def get_all_sessions():
+        """Trả về danh sách tóm tắt tất cả sessions (kèm teacher_name & class_name)."""
+        try:
+            teachers_map, classes_map = SessionRepository._build_lookup_maps()
             sessions = []
             for doc in db.collection("sessions").stream():
                 data = doc.to_dict() or {}
-                sessions.append(SessionRepository._format_session_summary(doc.id, data))
+                summary = SessionRepository._format_session_summary(
+                    doc.id,
+                    data,
+                    teachers_map=teachers_map,
+                    classes_map=classes_map,
+                )
+                sessions.append(summary)
             return sessions
         except Exception as e:
             print(f"Error fetching sessions: {e}")
@@ -86,12 +123,20 @@ class SessionRepository:
 
     @staticmethod
     def get_sessions_by_class(class_id):
-        """Lấy danh sách sessions thuộc một lớp cụ thể."""
+        """Lấy danh sách sessions thuộc một lớp cụ thể (kèm teacher_name & class_name)."""
         try:
+            teachers_map, classes_map = SessionRepository._build_lookup_maps()
             sessions = []
             for doc in db.collection("sessions").where("class_id", "==", class_id).stream():
                 data = doc.to_dict() or {}
-                sessions.append(SessionRepository._format_session_summary(doc.id, data))
+                sessions.append(
+                    SessionRepository._format_session_summary(
+                        doc.id,
+                        data,
+                        teachers_map=teachers_map,
+                        classes_map=classes_map,
+                    )
+                )
             return sessions
         except Exception as e:
             print(f"Error fetching sessions for class {class_id}: {e}")
@@ -499,14 +544,23 @@ class SessionRepository:
                 payload.setdefault("status", "scheduled")
                 payload.setdefault("note", "")
                 payload.setdefault("camera_id", "")
-                payload.setdefault("start_time", "")
-                payload.setdefault("end_time", "")
                 payload.setdefault("class_attention_score", 0.0)
                 payload.setdefault("monitored_students", {})
                 payload.pop("day_of_week", None)
                 if "session_type" not in payload and "seson_type" in payload:
                     payload["session_type"] = payload.pop("seson_type")
                 payload.setdefault("session_type", "morning")
+
+                # Chuẩn hóa session_date, start_time, end_time sang Firestore Timestamp
+                raw_sdate = payload.get("session_date")
+                sdate_ts = to_firestore_timestamp(raw_sdate)
+                if sdate_ts is not None:
+                    payload["session_date"] = sdate_ts
+                start_ts = to_firestore_timestamp(payload.get("start_time"), base_date=sdate_ts or raw_sdate)
+                end_ts = to_firestore_timestamp(payload.get("end_time"), base_date=sdate_ts or raw_sdate)
+                payload["start_time"] = start_ts
+                payload["end_time"] = end_ts
+
                 payload["created_at"] = ts
                 payload["updated_at"] = ts
                 batch.set(doc_ref, payload)
@@ -545,6 +599,24 @@ class SessionRepository:
             update_data.pop("created_at", None)
             if "seson_type" in update_data:
                 update_data["session_type"] = update_data.pop("seson_type")
+            base_sdate = update_data.get("session_date")
+            if "session_date" in update_data:
+                sdate_ts = to_firestore_timestamp(update_data["session_date"])
+                if sdate_ts is not None:
+                    update_data["session_date"] = sdate_ts
+                    base_sdate = sdate_ts
+            if "start_time" in update_data or "end_time" in update_data:
+                if not base_sdate:
+                    cur = db.collection("sessions").document(session_id).get().to_dict() or {}
+                    base_sdate = cur.get("session_date")
+                if "start_time" in update_data:
+                    st_ts = to_firestore_timestamp(update_data["start_time"], base_date=base_sdate)
+                    if st_ts is not None:
+                        update_data["start_time"] = st_ts
+                if "end_time" in update_data:
+                    et_ts = to_firestore_timestamp(update_data["end_time"], base_date=base_sdate)
+                    if et_ts is not None:
+                        update_data["end_time"] = et_ts
             update_data["updated_at"] = server_timestamp()
             db.collection("sessions").document(session_id).update(update_data)
             return True
@@ -717,21 +789,38 @@ class SessionRepository:
         }
 
     @staticmethod
-    def _format_session_summary(session_id, data):
+    def _format_session_summary(session_id, data, teachers_map=None, classes_map=None):
         session_type = (
             data.get("session_type")
             or data.get("seson_type")
             or ""
         )
+        t_id = str(data.get("teacher_id") or "").strip()
+        c_id = str(data.get("class_id") or "").strip()
+
+        if teachers_map is not None:
+            teacher_name = teachers_map.get(t_id) or data.get("teacher_name") or "Chưa phân công"
+        else:
+            teacher_name = data.get("teacher_name") or (
+                SessionRepository.get_teacher_name(t_id) if t_id else "Chưa phân công"
+            )
+
+        if classes_map is not None:
+            class_name = classes_map.get(c_id) or data.get("class_name") or ""
+        else:
+            class_name = data.get("class_name") or ""
+
         return {
             "id": session_id,
-            "class_id": data.get("class_id", ""),
-            "teacher_id": data.get("teacher_id", ""),
+            "class_id": c_id,
+            "class_name": class_name,
+            "teacher_id": t_id,
+            "teacher_name": teacher_name,
             "camera_id": data.get("camera_id", ""),
             "subject": data.get("subject", ""),
-            "session_date": _serialize_timestamp(data.get("session_date")),
-            "start_time": _serialize_timestamp(data.get("start_time")),
-            "end_time": _serialize_timestamp(data.get("end_time")),
+            "session_date": format_date_iso(data.get("session_date")),
+            "start_time": format_time_hm(data.get("start_time")),
+            "end_time": format_time_hm(data.get("end_time")),
             "period": data.get("period"),
             "session_type": session_type,
             "room": data.get("room", ""),

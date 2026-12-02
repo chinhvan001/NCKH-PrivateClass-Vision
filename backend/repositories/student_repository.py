@@ -1,5 +1,6 @@
 from firebase_admin import firestore
 from repositories.parent_repository import ParentRepository
+from utils.timestamp_utils import to_firestore_timestamp
 
 db = firestore.client()
 
@@ -74,7 +75,9 @@ class StudentRepository:
     @staticmethod
     def create_student(student_data):
         timestamp = firestore.SERVER_TIMESTAMP
-        class_id = student_data.pop('class_id', None)
+        class_id_raw = student_data.pop('class_id', None)
+        clean_class_id = str(class_id_raw).strip() if class_id_raw and str(class_id_raw).strip() not in ['None', 'null', 'undefined', 'nan'] else ""
+        student_data['class_id'] = clean_class_id
 
         # 1 & 2. Gmail trong hồ sơ học sinh chính là Gmail của Phụ huynh (parent_email)
         legacy_email = (
@@ -134,9 +137,12 @@ class StudentRepository:
         student_data['parent_name'] = str(parent_name).strip() if parent_name and str(parent_name).strip() not in ['nan', 'None'] else ""
         student_data['parent_phonenumber'] = str(parent_phone).strip() if parent_phone and str(parent_phone).strip() not in ['nan', 'None'] else ""
 
-        # 4. Khởi tạo student_note
+        # 4. Khởi tạo student_note & chuyển birthday sang Firestore Timestamp
         if 'student_note' not in student_data:
             student_data['student_note'] = {}
+
+        if 'birthday' in student_data:
+            student_data['birthday'] = to_firestore_timestamp(student_data.get('birthday'))
 
         student_data['created_at'] = timestamp
         student_data['updated_at'] = timestamp
@@ -145,10 +151,10 @@ class StudentRepository:
         ref.set(student_data)
         student_id = ref.id
 
-        if class_id:
+        if clean_class_id:
             db.collection('class_members').add({
                 'student_id': student_id,
-                'class_id': class_id,
+                'class_id': clean_class_id,
                 'status': 'active',
                 'assigned_at': timestamp
             })
@@ -158,7 +164,15 @@ class StudentRepository:
     @staticmethod
     def update_student(student_id, student_data):
         timestamp = firestore.SERVER_TIMESTAMP
-        class_id = student_data.pop('class_id', None)
+        has_class_id = 'class_id' in student_data
+        class_id_raw = student_data.pop('class_id', None)
+        clean_class_id = (
+            str(class_id_raw).strip()
+            if class_id_raw and str(class_id_raw).strip() not in ['None', 'null', 'undefined', 'nan']
+            else ""
+        )
+        if has_class_id:
+            student_data['class_id'] = clean_class_id
         
         status_val = student_data.pop('status', None)
         if status_val is not None:
@@ -190,6 +204,9 @@ class StudentRepository:
                 if ensure_res.get('parent_id'):
                     student_data['parent_id'] = ensure_res['parent_id']
 
+        if 'birthday' in student_data:
+            student_data['birthday'] = to_firestore_timestamp(student_data.get('birthday'))
+
         student_data['updated_at'] = timestamp
         
         doc_ref = db.collection('students').document(student_id)
@@ -198,23 +215,30 @@ class StudentRepository:
             
         doc_ref.update(student_data)
 
-        if class_id is not None:
-            members_ref = db.collection('class_members').where('student_id', '==', student_id).stream()
-            updated = False
-            for m in members_ref:
-                db.collection('class_members').document(m.id).update({
-                    'class_id': class_id,
-                    'status': 'active',
-                    'updated_at': timestamp
-                })
-                updated = True
-            if not updated and class_id:
-                db.collection('class_members').add({
-                    'student_id': student_id,
-                    'class_id': class_id,
-                    'status': 'active',
-                    'assigned_at': timestamp
-                })
+        if has_class_id:
+            members_ref = list(db.collection('class_members').where('student_id', '==', student_id).stream())
+            if clean_class_id:
+                updated = False
+                for m in members_ref:
+                    db.collection('class_members').document(m.id).update({
+                        'class_id': clean_class_id,
+                        'status': 'active',
+                        'updated_at': timestamp
+                    })
+                    updated = True
+                if not updated:
+                    db.collection('class_members').add({
+                        'student_id': student_id,
+                        'class_id': clean_class_id,
+                        'status': 'active',
+                        'assigned_at': timestamp
+                    })
+            else:
+                for m in members_ref:
+                    db.collection('class_members').document(m.id).update({
+                        'status': 'inactive',
+                        'updated_at': timestamp
+                    })
 
         return True
 
@@ -270,8 +294,18 @@ class StudentRepository:
 
     @staticmethod
     def get_current_class_id_and_name(student_id):
-        """Hàm này đã được tối ưu hóa sẵn, bạn có thể truyền thêm map dữ liệu vào nếu muốn quét hàng loạt"""
+        """Ưu tiên đọc class_id trực tiếp trên document students rồi truy vấn sang classes; fallback sang seat_map/class_members."""
         try:
+            student_doc = db.collection('students').document(student_id).get()
+            if student_doc.exists:
+                s_data = student_doc.to_dict() or {}
+                direct_class_id = str(s_data.get('class_id') or '').strip()
+                if direct_class_id:
+                    class_doc = db.collection('classes').document(direct_class_id).get()
+                    if class_doc.exists:
+                        c_data = class_doc.to_dict() or {}
+                        return direct_class_id, c_data.get('name') or c_data.get('class_name', 'Chưa rõ')
+
             for col in ['classes', 'classrooms']:
                 docs = db.collection(col).stream()
                 for d in docs:

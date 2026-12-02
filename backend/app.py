@@ -37,7 +37,7 @@ app.register_blueprint(import_bp)
 def home():
     return jsonify({
         "success": True,
-        "message": "PrivateClass Vision API is running"
+        "message": "EduTrack Vision API is running"
     }), 200
 
 

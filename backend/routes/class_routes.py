@@ -70,3 +70,13 @@ def update_seat(class_id, seat_id):
     student_id = data.get("student_id")
     result, status_code = ClassService.update_seat(class_id, seat_id, student_id)
     return jsonify(result), status_code
+
+
+@class_bp.route("/api/admin/classes/<class_id>/sessions", methods=["GET"])
+def get_class_sessions(class_id):
+    _, auth_error = require_admin()
+    if auth_error:
+        return auth_error
+    target_date = request.args.get("date")
+    result, status_code = ClassService.get_class_sessions(class_id, target_date)
+    return jsonify(result), status_code

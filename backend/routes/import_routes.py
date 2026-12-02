@@ -13,6 +13,7 @@ from utils.account_auth import (
     send_account_granted_email,
 )
 from utils.cache import app_cache
+from utils.timestamp_utils import to_firestore_timestamp, VN_TZ
 
 
 def parse_pdf_to_records(file_storage):
@@ -311,7 +312,7 @@ def import_file(data_type):
                 else:
                     is_active_val = False
 
-                now_dt = datetime.now()
+                now_dt = datetime.now(VN_TZ)
 
                 # Thêm mới học sinh vào bảng "students" với ĐẦY ĐỦ các trường:
                 # full_name, gender, status, is_active, created_at, updated_at, parent_name, parent_phonenumber, parent_email, e-mail, parent_id, student_note
@@ -328,7 +329,7 @@ def import_file(data_type):
                     "e-mail": student_email_raw,
                     "parent_id": parent_id,
                     "student_note": {},
-                    "birthday": birthday_raw,
+                    "birthday": to_firestore_timestamp(birthday_raw),
                     "class_id": resolved_class_id,
                     "current_class": class_excel_raw
                 }

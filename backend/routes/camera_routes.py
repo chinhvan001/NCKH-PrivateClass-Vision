@@ -47,9 +47,15 @@ def authorize_admin():
     return current_user, None
 
 def build_camera_data(doc):
-    data = doc.to_dict()
+    data = doc.to_dict() or {}
 
-    camera_name = data.get("camera_name", "")
+    camera_name = data.get("camera_name") or data.get("name") or doc.id
+    room_name = (
+        data.get("room_name")
+        or data.get("classroom_name")
+        or data.get("class_name")
+        or ""
+    )
     ip_address = data.get("ip_address", "")
     rtsp_port = data.get("rtsp_port", "")
     rtsp_url = data.get("rtsp_url", "")
@@ -69,13 +75,14 @@ def build_camera_data(doc):
         "camera_name": camera_name,
 
         "room_id": doc.id,
-        "classroom_name": data.get("classroom_name", ""),
+        "room_name": str(room_name).strip(),
+        "classroom_name": str(room_name).strip(),
 
         "ip_address": ip_address,
         "rtsp_port": str(rtsp_port) if rtsp_port else "",
         "rtsp_url": rtsp_url,
 
-        "status": data.get("status", "offline"),
+        "status": data.get("status") or data.get("camera_status") or "offline",
 
         "is_configured": is_configured,
     }
@@ -185,26 +192,28 @@ def get_cameras():
         if error_response:
             return error_response
 
-        classroom_docs = db.collection("classrooms").stream()
-
         cameras = []
+        seen_ids = set()
 
-        for doc in classroom_docs:
-            data = doc.to_dict()
+        # Ưu tiên đọc từ collection "cameras" (quản lý camera chính thức)
+        for doc in db.collection("cameras").stream():
+            cameras.append(build_camera_data(doc))
+            seen_ids.add(doc.id)
 
+        # Hỗ trợ ngược dữ liệu cũ ở collection "classrooms" nếu có
+        for doc in db.collection("classrooms").stream():
+            if doc.id in seen_ids:
+                continue
+            data = doc.to_dict() or {}
             has_camera_data = any([
                 data.get("camera_name"),
                 data.get("ip_address"),
                 data.get("rtsp_port"),
                 data.get("rtsp_url"),
             ])
-
             if not has_camera_data:
                 continue
-
-            cameras.append(
-                build_camera_data(doc)
-            )
+            cameras.append(build_camera_data(doc))
 
         return jsonify({
             "success": True,
