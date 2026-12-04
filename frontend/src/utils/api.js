@@ -15,6 +15,43 @@ export function buildApiUrl(path) {
   return `${API_BASE_URL}${normalized}`;
 }
 
+export function installApiAuthInterceptor() {
+  if (typeof window === "undefined" || window.__apiAuthInterceptorInstalled) {
+    return;
+  }
+  window.__apiAuthInterceptorInstalled = true;
+  const originalFetch = window.fetch.bind(window);
+
+  window.fetch = (input, init = {}) => {
+    const url = typeof input === "string" ? input : input?.url || "";
+    const isInternalApi =
+      url.startsWith("/api/") || url.startsWith(`${API_BASE_URL}/api/`);
+
+    if (!isInternalApi) {
+      return originalFetch(input, init);
+    }
+
+    const token =
+      localStorage.getItem("idToken") ||
+      localStorage.getItem("token") ||
+      localStorage.getItem("firebaseToken") ||
+      "";
+
+    if (!token) {
+      return originalFetch(input, init);
+    }
+
+    const headers = new Headers(
+      init?.headers || (typeof input !== "string" ? input?.headers : undefined)
+    );
+    if (!headers.has("Authorization")) {
+      headers.set("Authorization", `Bearer ${token}`);
+    }
+
+    return originalFetch(input, { ...init, headers });
+  };
+}
+
 export async function safeJsonFetch(path, options = {}) {
   const url = buildApiUrl(path);
   const response = await fetch(url, options);
