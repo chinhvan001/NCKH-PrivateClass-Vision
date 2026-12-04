@@ -7,7 +7,8 @@ thay cho server dev của Flask (debug=True có debugger cho chạy code từ xa
     cd ../backend; python serve.py        # WEB_HOST, WEB_PORT trong .env; mặc định 127.0.0.1:8000
 
 Waitress chỉ nói HTTP. Máy khác vào qua HTTPS đặt phía trước, chuyển về 127.0.0.1:8000 (Caddy, Cloudflare Tunnel,
-Tailscale Serve): mật khẩu, token đăng nhập và hình camera trực tiếp không đi dạng rõ trên mạng của trường.
+Tailscale Serve): mật khẩu, token đăng nhập và hình camera trực tiếp không đi dạng rõ trên mạng của trường. Caddy trong
+mạng LAN của trường: deploy/README.md.
 WEB_HOST=0.0.0.0 mở thẳng HTTP ra mạng, chỉ khi đã chấp nhận điều đó.
 
 Phát triển vẫn dùng python app.py + npm run dev (Vite chuyển /api sang 127.0.0.1:5000).
