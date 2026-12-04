@@ -59,7 +59,11 @@ $template = [IO.File]::ReadAllText((Join-Path $PSScriptRoot "Caddyfile"))
 $content = $template.Replace('{$EDUTRACK_HOST}', ($sites -join ", "))
 $content = $content.Replace('{$EDUTRACK_DATA}', $Data.Replace("\", "/"))
 [IO.File]::WriteAllText($Config, $content, (New-Object Text.UTF8Encoding $false))
+# Caddy ghi log ra stderr: voi Stop, PowerShell 5.1 dung script o dong log dau tien khi stderr bi chuyen huong (log,
+# Task Scheduler). Ket qua xem bang ma thoat
+$ErrorActionPreference = "Continue"
 & $Exe validate --config $Config --adapter caddyfile
+$ErrorActionPreference = "Stop"
 if ($LASTEXITCODE -ne 0) { throw "Caddyfile khong hop le (loi o tren); dich vu chua duoc tao hay doi." }
 
 # 4. Dich vu Windows, tu chay khi bat may, tu khoi dong lai khi loi
