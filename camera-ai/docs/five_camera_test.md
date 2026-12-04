@@ -199,21 +199,27 @@ That leaves room for one emulator if needed.
 
 ### With one command
 
-`camera-ai/tools/start_demo.ps1` does all of this section:
+`camera-ai/tools/start_demo.ps1` runs the system as on the school machine: `serve.py` serves the API and the built web
+admin on port 8000, next to camera AI. Build the web admin first (`cd web-admin\frontend; npm run build`). The script:
 
-1. It checks the settings files, the free ports and the free memory, and names the programs worth closing.
-2. It opens one PowerShell window for each service ("PCV backend", "PCV web admin", "PCV camera AI"), so each shows its own log.
-3. It waits until each service is up.
-4. With `-Lessons`, it starts today's five lessons through the helper.
-5. It opens the web admin in the browser.
+1. Checks the settings files, the built web admin (it warns when the source is newer than the build), the free port and
+   the free memory, and names the programs worth closing.
+2. Opens one PowerShell window for each service ("EduTrack web", "EduTrack camera AI"), so each shows its own log.
+3. Waits until each service is up.
+4. With `-Lessons`, starts today's five lessons through the helper.
+5. If Caddy is installed ([web-admin/backend/deploy](../../web-admin/backend/deploy/README.md)), checks the
+   `EduTrackCaddy` service, that Caddy serves this machine's current IP, and that no network is marked Public. It prints
+   the command that fixes each problem, and the `https://` addresses other computers use.
+6. Opens <http://localhost:8000> in the browser. Use `localhost`, not `127.0.0.1`: Firebase allows Google sign-in from
+   `localhost` by default.
 
 This machine blocks `.ps1` files by default, so start it through `powershell -ExecutionPolicy Bypass`:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File camera-ai\tools\start_demo.ps1                 # the three services
+powershell -ExecutionPolicy Bypass -File camera-ai\tools\start_demo.ps1                 # both services
 powershell -ExecutionPolicy Bypass -File camera-ai\tools\start_demo.ps1 -Lessons        # and the five lessons until 23:59
 powershell -ExecutionPolicy Bypass -File camera-ai\tools\start_demo.ps1 -Lessons -End 21:30
-powershell -ExecutionPolicy Bypass -File camera-ai\tools\start_demo.ps1 -Stop           # close the three services
+powershell -ExecutionPolicy Bypass -File camera-ai\tools\start_demo.ps1 -Stop           # close both services
 ```
 
 End the lessons on the web before `-Stop`. Otherwise they stay running until the report job closes them, with partial reports.

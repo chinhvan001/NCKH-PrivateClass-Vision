@@ -1,13 +1,15 @@
 <#
-Bat demo tren mot may: backend web (127.0.0.1:5000), web admin (Vite, 127.0.0.1:5173) va camera AI (moi camera
-tren trang Quan ly camera, lich giam sat ca ngay), moi dich vu mot cua so PowerShell rieng.
+Bat demo tren mot may, chay nhu may chu o truong: web (web-admin/backend/serve.py: API + web admin da build,
+127.0.0.1:8000) va camera AI (moi camera tren trang Quan ly camera, lich giam sat ca ngay), moi dich vu mot cua so
+PowerShell rieng. Co Caddy (web-admin/backend/deploy) thi may khac vao qua https://<IP may nay>: script kiem tra Caddy
+dang chay, dung IP hien tai va mang khong de Public.
 Huong dan day du: camera-ai/docs/five_camera_test.md.
 
 Chay tu bat ky dau (may nay chan .ps1 mac dinh nen can -ExecutionPolicy Bypass):
-    powershell -ExecutionPolicy Bypass -File camera-ai\tools\start_demo.ps1                     # bat 3 dich vu
+    powershell -ExecutionPolicy Bypass -File camera-ai\tools\start_demo.ps1                     # bat 2 dich vu
     powershell -ExecutionPolicy Bypass -File camera-ai\tools\start_demo.ps1 -Lessons            # + bat dau 5 tiet thu toi 23:59
     powershell -ExecutionPolicy Bypass -File camera-ai\tools\start_demo.ps1 -Lessons -End 21:30
-    powershell -ExecutionPolicy Bypass -File camera-ai\tools\start_demo.ps1 -Stop               # tat 3 dich vu
+    powershell -ExecutionPolicy Bypass -File camera-ai\tools\start_demo.ps1 -Stop               # tat 2 dich vu
 
 Ket thuc tiet tren web (nut "Ket thuc") truoc khi -Stop: tat camera AI giua tiet thi tiet van "running" toi khi job bao
 cao tu dong (30 phut sau gio ket thuc) va bao cao chi co mot phan.
@@ -23,8 +25,11 @@ $ErrorActionPreference = "Stop"
 $Repo = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $Python = Join-Path $Repo "camera-ai\venv\Scripts\python.exe"
 $EdgeData = Join-Path $Repo "edge-data"
+$Dist = Join-Path $Repo "web-admin\frontend\dist\index.html"
 $PidFile = Join-Path $env:TEMP "pcv-demo-pids.json"
-$WebUrl = "http://localhost:5173"
+$Port = 8000
+# localhost, khong phai 127.0.0.1: Firebase mac dinh chi cho dang nhap Google tu localhost
+$WebUrl = "http://localhost:$Port"
 
 function Test-Port([int]$Port) {
     return [bool](Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue)
@@ -51,40 +56,40 @@ function Start-ServiceWindow([string]$Title, [string]$Dir, [string]$Command) {
 
 if ($Stop) {
     if (-not (Test-Path $PidFile)) {
-        Write-Host "Khong thay $PidFile (demo khong bat bang script nay?): dong tay 3 cua so EduTrack." -ForegroundColor Yellow
+        Write-Host "Khong thay $PidFile (demo khong bat bang script nay?): dong tay cac cua so EduTrack." -ForegroundColor Yellow
         exit 1
     }
     $started = Get-Content $PidFile -Raw | ConvertFrom-Json
     foreach ($svc in $started.PSObject.Properties) {
-        # /T: ca cay tien trinh (cua so PowerShell, python/node va tien trinh con cua chung). Qua cmd: PowerShell 5.1
-        # coi dong stderr cua chuong trinh ngoai la loi khi ErrorActionPreference = Stop
+        # /T: ca cay tien trinh (cua so PowerShell, python va tien trinh con cua chung). Qua cmd: PowerShell 5.1 coi dong
+        # stderr cua chuong trinh ngoai la loi khi ErrorActionPreference = Stop
         & cmd.exe /c "taskkill /PID $($svc.Value) /T /F >nul 2>&1"
         Write-Host ("Da tat {0} (PID {1})" -f $svc.Name, $svc.Value)
     }
     Remove-Item $PidFile
-    foreach ($port in 5000, 5173) {
-        if (Test-Port $port) { Write-Host "Cong $port van con mo: dong tay cua so do." -ForegroundColor Yellow }
-    }
+    if (Test-Port $Port) { Write-Host "Cong $Port van con mo: dong tay cua so do." -ForegroundColor Yellow }
     exit 0
 }
 
 Write-Host "== Kiem tra truoc khi bat ==" -ForegroundColor Cyan
 $missing = @()
-foreach ($path in $Python, (Join-Path $Repo "web-admin\backend\.env"), (Join-Path $Repo "web-admin\frontend\src\firebase.js"),
-        (Join-Path $Repo "web-admin\frontend\node_modules"), (Join-Path $Repo "camera-ai\config\settings.json")) {
+foreach ($path in $Python, (Join-Path $Repo "web-admin\backend\.env"), $Dist, (Join-Path $Repo "camera-ai\config\settings.json")) {
     if (-not (Test-Path $path)) { $missing += $path }
 }
 if ($missing) {
     Write-Host "Thieu:" -ForegroundColor Red
     $missing | ForEach-Object { Write-Host "  $_" }
-    Write-Host "(web-admin\frontend\node_modules: cd web-admin\frontend; npm ci)"
+    Write-Host "(dist\index.html: cd web-admin\frontend; npm run build)"
     exit 1
 }
-foreach ($port in 5000, 5173) {
-    if (Test-Port $port) {
-        Write-Host "Cong $port dang duoc dung: demo da chay? Tat bang -Stop hoac dong cua so cu truoc." -ForegroundColor Red
-        exit 1
-    }
+$newest = Get-ChildItem (Join-Path $Repo "web-admin\frontend\src") -Recurse -File |
+    Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if ($newest.LastWriteTime -gt (Get-Item $Dist).LastWriteTime) {
+    Write-Host "Ban build web admin cu hon $($newest.Name): cd web-admin\frontend; npm run build" -ForegroundColor Yellow
+}
+if (Test-Port $Port) {
+    Write-Host "Cong $Port dang duoc dung: demo da chay? Tat bang -Stop hoac dong cua so cu truoc." -ForegroundColor Red
+    exit 1
 }
 
 $os = Get-CimInstance Win32_OperatingSystem
@@ -104,13 +109,11 @@ if ($freeGb -lt 4) {
 
 Write-Host "== Bat dich vu ==" -ForegroundColor Cyan
 $startTime = Get-Date
-$backend = Start-ServiceWindow "EduTrack backend" (Join-Path $Repo "web-admin\backend") "& '$Python' app.py"
-$web = Start-ServiceWindow "EduTrack web admin" (Join-Path $Repo "web-admin\frontend") "npm run dev -- --host 127.0.0.1"
+$web = Start-ServiceWindow "EduTrack web" (Join-Path $Repo "web-admin\backend") "& '$Python' serve.py"
 $camera = Start-ServiceWindow "EduTrack camera AI" (Join-Path $Repo "camera-ai") "& '$Python' -m src.main --settings config/settings.json"
-@{ backend = $backend.Id; web = $web.Id; camera_ai = $camera.Id } | ConvertTo-Json | Set-Content $PidFile
+@{ web = $web.Id; camera_ai = $camera.Id } | ConvertTo-Json | Set-Content $PidFile
 
-$null = Wait-Until "backend (cong 5000)" 60 { Test-Port 5000 }
-$null = Wait-Until "web admin (cong 5173)" 60 { Test-Port 5173 }
+$null = Wait-Until "web (cong $Port)" 60 { Test-Port $Port }
 $cameras = @(Get-ChildItem (Join-Path $EdgeData "cameras") -Filter *.json -ErrorAction SilentlyContinue | ForEach-Object { $_.BaseName })
 Write-Host ("Camera tren web: {0}" -f ($cameras -join ", "))
 # Camera AI ghi heartbeat khi bat edge node va 30 s/lan: moi camera co heartbeat moi tuc da chay
@@ -144,8 +147,38 @@ if ($Lessons) {
     }
 }
 
+# May khac vao qua Caddy (chi khi da chay web-admin\backend\deploy\install_caddy.ps1 tren may nay)
+$caddy = Get-Service EduTrackCaddy -ErrorAction SilentlyContinue
+$urls = @()
+if ($caddy) {
+    Write-Host "== May khac vao qua Caddy ==" -ForegroundColor Cyan
+    if ($caddy.Status -ne "Running") {
+        Write-Host "Dich vu EduTrackCaddy dang $($caddy.Status). PowerShell admin: Start-Service EduTrackCaddy" -ForegroundColor Yellow
+    }
+    # Dong dia chi trong Caddyfile ma trinh cai ghi: "192.168.1.10, TEN-MAY {"
+    $config = Get-Content (Join-Path $env:ProgramFiles "Caddy\Caddyfile") -Raw
+    $sites = @([regex]::Matches($config, '(?m)^([^\s#{}][^{}\r\n]*?)[ \t]*\{[ \t]*\r?$') |
+        ForEach-Object { $_.Groups[1].Value -split "[,\s]+" } | Where-Object { $_ })
+    # IP cua card mang ra internet (bo qua card ao cua Hyper-V, VirtualBox...)
+    $ips = @(Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | ForEach-Object { $_.IPv4Address.IPAddress })
+    $urls = @($sites | Where-Object { $_ -in $ips -or $_ -notmatch '^[\d.]+$' } | ForEach-Object { "https://$_" })
+    if (-not @($sites | Where-Object { $_ -in $ips })) {
+        Write-Host "Caddy dang phuc vu $($sites -join ', ') nhung IP may nay gio la $($ips -join ', ')." -ForegroundColor Yellow
+        if ($ips) {
+            Write-Host "May khac vao bang IP thi chay (PowerShell admin, o thu muc repo):" -ForegroundColor Yellow
+            Write-Host "  powershell -ExecutionPolicy Bypass -File web-admin\backend\deploy\install_caddy.ps1 -Address `"$($ips[0]), $env:COMPUTERNAME`""
+            Write-Host "  roi them $($ips[0]) vao Firebase console > Authentication > Settings > Authorized domains"
+        }
+    }
+    foreach ($p in @(Get-NetConnectionProfile | Where-Object { $_.NetworkCategory -eq "Public" })) {
+        Write-Host "Mang '$($p.Name)' dang la Public nen firewall chan may khac. PowerShell admin:" -ForegroundColor Yellow
+        Write-Host "  Set-NetConnectionProfile -InterfaceIndex $($p.InterfaceIndex) -NetworkCategory Private"
+    }
+}
+
 if (-not $NoBrowser) { Start-Process $WebUrl }
 Write-Host ""
-Write-Host "Demo dang chay. Web admin: $WebUrl" -ForegroundColor Green
+Write-Host "Demo dang chay. Web admin tren may nay: $WebUrl" -ForegroundColor Green
+foreach ($u in $urls) { Write-Host "  may khac (da cai chung chi goc): $u" -ForegroundColor Green }
 Write-Host "Moi dich vu mot cua so 'EduTrack ...' (log hien o do). Tat het:"
 Write-Host "  powershell -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Stop"
