@@ -3,8 +3,8 @@
  * Prevents "Unexpected token '<', <!doctype ..." errors when calling backend endpoints
  * across dev server, preview builds, or network errors.
  */
-export const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:5000";
+// "": cùng địa chỉ với trang web (backend/serve.py phục vụ cả hai; khi dev Vite chuyển /api sang backend)
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "";
 
 export function buildApiUrl(path) {
   if (!path) return API_BASE_URL;
@@ -62,7 +62,7 @@ export async function safeJsonFetch(path, options = {}) {
     throw new Error(
       response.ok
         ? "Phản hồi từ máy chủ không đúng định dạng JSON."
-        : `Máy chủ trả về lỗi HTTP ${response.status}. Vui lòng kiểm tra backend đang chạy tại ${API_BASE_URL}.`
+        : `Máy chủ trả về lỗi HTTP ${response.status}. Vui lòng kiểm tra backend đang chạy tại ${API_BASE_URL || window.location.origin}.`
     );
   }
 

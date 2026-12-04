@@ -34,7 +34,7 @@ const AdminProfileModal = ({ admin, idToken, onClose, onSave }) => {
       setSaving(true);
 
       const response = await fetch(
-        `http://127.0.0.1:5000/api/admin/profile/${admin.uid}`,
+        `/api/admin/profile/${admin.uid}`,
         {
           method: "PUT",
           headers: {
@@ -109,7 +109,7 @@ const AdminProfileModal = ({ admin, idToken, onClose, onSave }) => {
       setSaving(true);
 
       const response = await fetch(
-        "http://127.0.0.1:5000/api/admin/change-password",
+        "/api/admin/change-password",
         {
           method: "POST",
           headers: {

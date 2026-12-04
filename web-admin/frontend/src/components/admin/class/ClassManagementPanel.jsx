@@ -4,7 +4,7 @@ import Icon from "../../common/Icon";
 import ConfirmModal from "../../common/ConfirmModal";
 import CustomScrollbar from "../../common/CustomScrollbar";
 
-const API_URL = "http://127.0.0.1:5000";
+import { API_BASE_URL as API_URL } from "../../../utils/api";
 
 const CLASSES_API = `${API_URL}/api/admin/classes`;
 const TEACHERS_API = `${API_URL}/api/admin/users`;

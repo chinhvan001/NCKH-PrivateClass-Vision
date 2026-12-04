@@ -36,7 +36,7 @@ const GoogleLoginForm = ({ onLogin }) => {
       }
 
       const response = await fetch(
-        "http://127.0.0.1:5000/api/auth/email-password",
+        "/api/auth/email-password",
         {
           method: "POST",
           headers: {
@@ -75,7 +75,7 @@ const GoogleLoginForm = ({ onLogin }) => {
       const user = result.user;
       const idToken = await user.getIdToken();
 
-      const response = await fetch("http://127.0.0.1:5000/api/auth/google", {
+      const response = await fetch("/api/auth/google", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
