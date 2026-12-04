@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 from repositories.session_repository import (
     PERIOD_TIMES,
     SessionRepository,
+    VN_TZ,
     _parse_time_minutes,
     lesson_timestamps,
     local_strings,
@@ -57,14 +58,19 @@ class SessionService:
     # ------------------------------------------------------------------ #
 
     @staticmethod
-    def fetch_all_schedules():
-        """Mọi tiết, mới nhất trước; không kèm monitored_students cho gọn (xem chi tiết từng tiết)."""
-        sessions = SessionRepository.get_all_sessions()
+    def fetch_all_schedules(class_id=None):
+        """Mọi tiết (hoặc các tiết của lớp class_id), mới nhất trước, kèm teacher_name, class_name (trang Lịch học khớp
+        tiết với giáo viên theo tên khi teacher_id là ID cũ); không kèm monitored_students cho gọn."""
+        sessions = SessionRepository.get_all_sessions(class_id)
+        teachers, classes = SessionRepository._build_lookup_maps()
         formatted = [
             {
                 "id": item.get("id"),
                 **json_value({k: v for k, v in item.items() if k != "monitored_students"}),
                 **local_strings(item),
+                "teacher_name": teachers.get(str(item.get("teacher_id") or "").strip())
+                or item.get("teacher_name") or "Chưa phân công",
+                "class_name": classes.get(str(item.get("class_id") or "").strip()) or item.get("class_name") or "",
             }
             for item in sessions
         ]
@@ -110,8 +116,12 @@ class SessionService:
         if not subject:
             return {"success": False, "message": "Môn học không được để trống.", "status": 400}
         try:
-            repeat_count = max(1, int(data.get("repeat_count", 1)))
             day_configs = {int(day): config or {} for day, config in (data.get("day_configs") or {}).items()}
+            # repeat_weeks (form Lịch học): số tuần, mỗi tuần một buổi cho mỗi thứ đã chọn; không có thì repeat_count buổi
+            if data.get("repeat_weeks") is not None:
+                repeat_count = max(1, int(data["repeat_weeks"])) * max(1, len(day_configs))
+            else:
+                repeat_count = max(1, int(data.get("repeat_count", 1)))
         except (AttributeError, TypeError, ValueError):
             return {"success": False, "message": "Số buổi hoặc ngày học không hợp lệ.", "status": 400}
         if not all(1 <= day <= 7 and isinstance(config, dict) for day, config in day_configs.items()):
@@ -297,6 +307,27 @@ class SessionService:
         if new_status == "completed":
             report_service.build_soon(session_id)  # job 10 phút/lần vẫn làm nếu server tắt giữa chừng
         return {"success": True, "data": {"id": updated_doc.id, **json_value(updated_doc.to_dict())}, "status": 200}
+
+    @staticmethod
+    def cancel_upcoming_session(session_id):
+        """Hủy tiết chưa bắt đầu (nút Hủy lịch học): status scheduled và chưa tới giờ bắt đầu (không rõ giờ thì đến hết
+        ngày học). Đổi trạng thái qua update_session_status như PUT .../status."""
+        _, doc = SessionRepository.get_session_by_id(session_id)
+        if not doc.exists:
+            return {"success": False, "message": "Không tìm thấy buổi học."}, 404
+        session = doc.to_dict() or {}
+        if session.get("status") == "cancelled":
+            return {"success": False, "message": "Buổi học này đã được hủy trước đó."}, 400
+        if session.get("status") != "scheduled":
+            return {"success": False, "message": "Chỉ có thể hủy các lịch học chưa bắt đầu."}, 400
+        start_time = session.get("start_time") or period_times(session.get("session_type"), session.get("period"))[0]
+        stamps = lesson_timestamps(session.get("session_date"), start_time, None)
+        if stamps and datetime.now(VN_TZ) >= (stamps["start_time"] or stamps["session_date"] + timedelta(days=1)):
+            return {"success": False, "message": "Lịch học đã bắt đầu hoặc đã kết thúc, không thể hủy."}, 400
+        result = SessionService.update_session_status(session_id, "cancelled")
+        if not result["success"]:
+            return {"success": False, "message": result["message"]}, result["status"]
+        return {"success": True, "message": "Đã hủy lịch học thành công."}, 200
 
     @staticmethod
     def finalize_session(session_id):

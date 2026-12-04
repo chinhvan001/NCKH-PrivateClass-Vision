@@ -8,6 +8,7 @@ Endpoints (đều cần admin):
   GET    /api/admin/schedules/<session_id>                 – Chi tiết session + monitored_students
   PUT    /api/admin/schedules/<session_id>                 – Sửa thông tin session (không đổi trạng thái)
   DELETE /api/admin/schedules/<session_id>                 – Xóa session cùng dữ liệu camera AI
+  POST   /api/admin/schedules/<session_id>/cancel          – Hủy tiết chưa tới giờ bắt đầu (cancelled)
   PUT    /api/admin/schedules/<session_id>/status          – Đổi trạng thái (bắt đầu/tạm dừng/kết thúc giám sát)
   POST   /api/admin/schedules/<session_id>/finalize        – Tổng hợp điểm ngay khi camera AI đã chốt
   GET    /api/admin/schedules/<session_id>/monitoring      – Giám sát trực tiếp
@@ -114,6 +115,20 @@ def update_schedule(session_id):
     except Exception as exc:
         print("Update schedule error:", exc)
         return error("Không thể cập nhật buổi học.", 500)
+
+
+@session_bp.route("/api/admin/schedules/<session_id>/cancel", methods=["POST", "PUT"])
+def cancel_schedule(session_id):
+    """Hủy lịch học chưa bắt đầu (chuyển status sang cancelled)."""
+    _, auth_error = require_admin()
+    if auth_error:
+        return auth_error
+    try:
+        result, status_code = SessionService.cancel_upcoming_session(session_id)
+        return jsonify(result), status_code
+    except Exception as exc:
+        print("Cancel schedule error:", exc)
+        return error("Không thể hủy lịch học.", 500)
 
 
 @session_bp.route("/api/admin/schedules/<session_id>/status", methods=["PUT"])

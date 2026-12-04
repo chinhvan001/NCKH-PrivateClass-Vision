@@ -584,6 +584,7 @@ body {
 .btn-primary,
 .primary-button,
 .add-account-button,
+.camera-add-button,
 .edit-teacher-save,
 .system-btn-retry {
   background: #1d4ed8 !important;
@@ -600,6 +601,7 @@ body {
 .btn-primary:hover:not(:disabled),
 .primary-button:hover:not(:disabled),
 .add-account-button:hover:not(:disabled),
+.camera-add-button:hover:not(:disabled),
 .edit-teacher-save:hover:not(:disabled),
 .system-btn-retry:hover:not(:disabled) {
   background: #1e40af !important;

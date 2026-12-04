@@ -20,88 +20,147 @@ from services.evaluation_service import level, usable
 PENDING = None  # reports_at của tiết đã kết thúc mà chưa tạo báo cáo
 
 
-NOTE_FIELDS = ("id", "session_id", "teacher_name", "subject", "period", "session_date", "start_time", "end_time",
-               "content", "created_at")
-
-
-def class_overview(rows, directory):
-    """Nhận xét của giáo viên gom theo lớp cho trang Báo cáo: mỗi lớp (kể cả lớp chưa có học sinh) có học sinh, mỗi
-    học sinh có các nhận xét của mình. rows: ReportRepository.get_all_reports (mỗi học sinh ít nhất một dòng).
-    Lớp nhiều nhận xét nhất (có thể nhiều lớp bằng nhau) có is_warning."""
-    classes = {
-        class_id: {"class_id": class_id, "class_name": info["class_name"], "teacher_name": info["teacher_name"],
-                   "students": {}}
-        for class_id, info in directory.items()
-    }
-    for row in rows:
-        if row.get("type") != "student_note" or not row.get("student_id"):
-            continue  # sự cố hệ thống, góp ý: không thuộc học sinh nào
-        class_id = row.get("class_id") or ""
-        group = classes.setdefault(class_id, {
-            "class_id": class_id, "class_name": row.get("current_class") or "Chưa phân lớp", "teacher_name": "",
-            "students": {},
-        })
-        student = group["students"].setdefault(row["student_id"], {
-            "student_id": row["student_id"], "full_name": row.get("student_name") or "Chưa rõ",
-            "birthday": row.get("student_birthday") or "", "gender": row.get("student_gender") or "", "reports": [],
-        })
-        if row.get("has_note"):
-            student["reports"].append({key: row.get(key) for key in NOTE_FIELDS})
-
-    result = []
-    for group in classes.values():
-        students = sorted(group.pop("students").values(), key=lambda student: student["full_name"])
-        for student in students:
-            student["report_count"] = len(student["reports"])
-        if not group["class_id"] and not students:
-            continue
-        result.append({
-            **group,
-            "teacher_name": group["teacher_name"] or "Chưa có",
-            "student_count": len(students),
-            "report_count": sum(student["report_count"] for student in students),
-            "students_with_reports": sum(1 for student in students if student["report_count"]),
-            "students": students,
-        })
-    top = max((group["report_count"] for group in result), default=0)
-    for group in result:
-        group["is_warning"] = top > 0 and group["report_count"] == top
-    # Lớp chưa phân lớp xếp cuối
-    return sorted(result, key=lambda group: (not group["class_id"], group["class_name"]))
-
-
 class ReportService:
+    @staticmethod
+    def _vn_first_name_key(full_name):
+        parts = str(full_name or "").strip().split()
+        first = parts[-1].lower() if parts else "zzz"
+        return (first, str(full_name or "").strip().lower())
+
     @staticmethod
     def get_reports_overview(query_params):
         """Danh sách nhận xét (data, trang cũ) và bản gom theo lớp (classes, trang Báo cáo). refresh=1 bỏ qua cache
         30 giây của repository."""
-        raw_reports = ReportRepository.get_all_reports(force_refresh=query_params.get("refresh") == "1")
-        classes = class_overview(raw_reports, ReportRepository.get_class_directory())
+        force_refresh = str((query_params or {}).get("refresh", "")).lower() in ("1", "true")
+        raw_reports = ReportRepository.get_all_reports(force_refresh=force_refresh)
+        meta = ReportRepository.get_cached_meta()
+        classes_meta = meta.get("classes_meta", {})
+        students_map = meta.get("students_map", {})
 
-        total = len(raw_reports)
-        # Thống kê theo môn học
+        # Gom nhóm nhận xét theo học sinh
+        notes_by_student = {}
         subject_stats = {}
+        total_notes = 0
         for r in raw_reports:
-            subj = r.get('subject', 'Khác')
+            if r.get("type") != "student_note" or not r.get("has_note"):
+                continue
+            total_notes += 1
+            subj = r.get("subject", "Khác")
             subject_stats[subj] = subject_stats.get(subj, 0) + 1
+            sid = str(r.get("student_id") or "")
+            if sid:
+                notes_by_student.setdefault(sid, []).append({
+                    "id": r.get("id"),
+                    "session_id": r.get("session_id"),
+                    "seat_id": r.get("seat_id"),
+                    "student_id": sid,
+                    "student_name": r.get("student_name", ""),
+                    "teacher_name": r.get("teacher_name", "Giáo viên"),
+                    "subject": r.get("subject", "---"),
+                    "period": r.get("period", "—"),
+                    "session_date": r.get("session_date") or r.get("created_at") or "",
+                    "start_time": r.get("start_time", ""),
+                    "end_time": r.get("end_time", ""),
+                    "content": r.get("content", ""),
+                })
 
-        named = [group for group in classes if group["class_id"]]
+        # Sắp xếp nhận xét mới nhất lên đầu cho mỗi học sinh
+        for sid, items in notes_by_student.items():
+            items.sort(key=lambda x: (x.get("session_date", ""), x.get("start_time", "")), reverse=True)
+
+        # Gom học sinh theo lớp
+        class_buckets = {}
+        for cid, cinfo in classes_meta.items():
+            if cinfo.get("status") == "inactive":
+                continue
+            class_buckets[cid] = {
+                "class_id": cid,
+                "class_name": cinfo.get("class_name", "Chưa rõ"),
+                "teacher_name": cinfo.get("teacher_name", "Chưa phân công"),
+                "school_year": cinfo.get("school_year", ""),
+                "students": [],
+            }
+
+        unassigned_students = []
+        for sid, smeta in students_map.items():
+            if smeta.get("is_active") is False or smeta.get("status") == "Đã thôi học":
+                continue
+            st_notes = notes_by_student.get(sid, [])
+            st_entry = {
+                "student_id": sid,
+                "full_name": smeta.get("full_name", "Chưa rõ"),
+                "gender": smeta.get("gender", ""),
+                "birthday": smeta.get("birthday", ""),
+                "report_count": len(st_notes),
+                "has_reports": len(st_notes) > 0,
+                "latest_report": st_notes[0] if st_notes else None,
+                "reports": st_notes,
+            }
+            cid = smeta.get("class_id", "")
+            if cid and cid in class_buckets:
+                class_buckets[cid]["students"].append(st_entry)
+            elif len(st_notes) > 0:
+                unassigned_students.append(st_entry)
+
+        if unassigned_students:
+            class_buckets["__unassigned__"] = {
+                "class_id": "",
+                "class_name": "Chưa phân lớp",
+                "teacher_name": "—",
+                "school_year": "",
+                "students": unassigned_students,
+            }
+
+        classes_summary = []
+        max_report_count = 0
+        for bucket in class_buckets.values():
+            bucket["students"].sort(
+                key=lambda s: (-s["report_count"], ReportService._vn_first_name_key(s["full_name"]))
+            )
+            report_count = sum(s["report_count"] for s in bucket["students"])
+            students_with_reports = sum(1 for s in bucket["students"] if s["report_count"] > 0)
+            if report_count > max_report_count:
+                max_report_count = report_count
+            classes_summary.append({
+                "class_id": bucket["class_id"],
+                "class_name": bucket["class_name"],
+                "teacher_name": bucket["teacher_name"],
+                "school_year": bucket["school_year"],
+                "student_count": len(bucket["students"]),
+                "students_with_reports": students_with_reports,
+                "report_count": report_count,
+                "students": bucket["students"],
+            })
+
+        # Đánh dấu cảnh báo cho lớp có nhiều báo cáo nhất (khi > 0)
+        most_reported_classes = []
+        for cls_item in classes_summary:
+            is_top_warning = max_report_count > 0 and cls_item["report_count"] == max_report_count
+            cls_item["is_warning"] = is_top_warning
+            if is_top_warning:
+                most_reported_classes.append({
+                    "class_id": cls_item["class_id"],
+                    "class_name": cls_item["class_name"],
+                    "report_count": cls_item["report_count"],
+                    "students_with_reports": cls_item["students_with_reports"],
+                })
+
+        # Sắp xếp lớp có nhiều báo cáo nhất lên đầu, sau đó theo tên lớp
+        classes_summary.sort(key=lambda c: (-c["report_count"], c["class_name"]))
+
         return {
             "success": True,
             "stats": {
-                "total": total,
+                "total": total_notes,
+                "total_reports": total_notes,
+                "total_classes": len(classes_summary),
+                "classes_with_reports": sum(1 for c in classes_summary if c["report_count"] > 0),
+                "students_with_reports": len(notes_by_student),
+                "most_reported_classes": most_reported_classes,
                 "subjects": subject_stats,
-                "total_reports": sum(group["report_count"] for group in classes),
-                "total_classes": len(named),
-                "classes_with_reports": sum(1 for group in named if group["report_count"]),
-                "students_with_reports": sum(group["students_with_reports"] for group in classes),
-                "most_reported_classes": [
-                    {key: group[key] for key in ("class_id", "class_name", "report_count", "students_with_reports")}
-                    for group in classes if group["is_warning"]
-                ],
             },
-            "classes": classes,
-            "data": raw_reports
+            "classes": classes_summary,
+            "data": raw_reports,
         }
 
     @staticmethod

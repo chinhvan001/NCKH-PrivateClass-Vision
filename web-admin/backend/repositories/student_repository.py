@@ -10,9 +10,9 @@ PARENT_EMAIL_KEYS = ('parent_email', 'parentEmail', 'parent_mail')  # tên cột
 
 
 def clean_text(value):
-    """Chuỗi gọn; '' cho None và 'nan'/'None' (ô trống khi đọc file)."""
+    """Chuỗi gọn; '' cho None và 'nan'/'None' (ô trống khi đọc file), 'null'/'undefined' (form gửi giá trị rỗng)."""
     text = str(value or '').strip()
-    return '' if text in ('nan', 'None') else text
+    return '' if text in ('nan', 'None', 'null', 'undefined') else text
 
 
 class StudentRepository:

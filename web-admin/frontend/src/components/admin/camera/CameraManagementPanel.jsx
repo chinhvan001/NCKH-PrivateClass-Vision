@@ -275,10 +275,10 @@ const CameraManagementPanel = () => {
 
           <button
             type="button"
-            className="camera-add-button"
+            className="add-account-button camera-add-button"
             onClick={() => setAdding(true)}
           >
-            <Icon name="plus" size={17} />
+            <Icon name="plus" size={16} />
 
             <span>Thêm camera</span>
           </button>

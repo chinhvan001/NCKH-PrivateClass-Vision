@@ -490,3 +490,30 @@ def test_schedules_show_app_timestamps_as_vietnam_dates(client, db, admin):
     assert (row["session_date"], row["start_time"], row["end_time"]) == ("2026-11-10", "07:00", "07:45")
     detail = client.get("/api/admin/schedules/app1", headers=admin).get_json()["data"]
     assert detail["session_date"] == "2026-11-10"
+
+
+def test_repeat_weeks_class_day_list_and_cancel_upcoming(client, db, admin):
+    """Web c8ca9504: repeat_weeks tạo số tuần × số thứ đã chọn; lịch trong ngày của lớp (trang Lớp học) có tên giáo
+    viên, không có tiết đã hủy; chỉ hủy được tiết scheduled chưa tới giờ bắt đầu."""
+    db.collection("classes").document("c1").set({"class_name": "10A1", "room": "301", "row_count": 2, "column_count": 2})
+    db.collection("teachers").document("t1").set({"name": "Cô Lan"})
+    created = client.post("/api/admin/schedules", headers=admin, json={
+        "class_id": "c1", "teacher_id": "t1", "subject": "Toán", "session_date": "2030-01-07",  # thứ Hai
+        "repeat_weeks": 2, "day_configs": {"1": {"shift": "morning", "period": 1}, "3": {"shift": "morning", "period": 2}},
+    })
+    assert created.status_code == 201 and created.get_json()["data"]["created_count"] == 4
+    monday = created.get_json()["data"]["session_ids"][0]
+
+    day = client.get("/api/admin/classes/c1/sessions?date=2030-01-07", headers=admin).get_json()
+    assert [(s["id"], s["teacher_name"], s["start_time"]) for s in day["data"]] == [(monday, "Cô Lan", "07:00")]
+
+    assert client.post(f"/api/admin/schedules/{monday}/cancel", headers=admin).status_code == 200
+    assert db.collection("sessions").document(monday).get().to_dict()["status"] == "cancelled"
+    assert client.post(f"/api/admin/schedules/{monday}/cancel", headers=admin).status_code == 400  # đã hủy
+    assert client.get("/api/admin/classes/c1/sessions?date=2030-01-07", headers=admin).get_json()["data"] == []
+
+    db.collection("sessions").document("past").set({
+        "class_id": "c1", "status": "scheduled", "session_date": "2026-11-25", "period": 1, "session_type": "morning",
+    })
+    assert client.post("/api/admin/schedules/past/cancel", headers=admin).status_code == 400  # đã qua giờ học
+    assert db.collection("sessions").document("past").get().to_dict()["status"] == "scheduled"

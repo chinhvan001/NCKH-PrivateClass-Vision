@@ -6,6 +6,7 @@ from repositories.parent_repository import ParentRepository
 from services.class_service import ClassService
 from routes.test_helpers import birthday_text
 from utils.cache import app_cache
+from utils.timestamp_utils import format_date_iso
 
 STUDENTS_OVERVIEW_CACHE_KEY = "students:overview"
 STUDENTS_CACHE_TTL = 60.0
@@ -45,6 +46,7 @@ class StudentService:
 
         # Nạp 1 lần bản đồ lớp học thay vì quét lại Firestore cho từng học sinh (khử N+1)
         student_class_map, classes = StudentRepository.get_student_class_map()
+        class_name_by_id = {c['id']: c['name'] for c in classes}
         
         total = len(raw_students)
         active_count = sum(1 for s in raw_students if s.get('is_active') is True or s.get('is_active') == "Đang học")
@@ -68,7 +70,7 @@ class StudentService:
             result_list.append({
                 "id": student_id,
                 "full_name": s.get('full_name', ''),
-                "birthday": s.get('birthday'),
+                "birthday": format_date_iso(s.get('birthday')),
                 "gender": gender_label(s.get('gender')),
                 "class_id": class_id,
                 "current_class": current_class,
@@ -111,6 +113,7 @@ class StudentService:
         student['status'] = StudentService._parse_status(student.get('is_active'))
 
         # Chuẩn hóa các trường bổ sung
+        student['birthday'] = format_date_iso(student.get('birthday'))
         student['e-mail'] = student.get('e-mail') or student.get('email', '')
         student['parent_id'] = student.get('parent_id', '') or ''
         parent_email = student.get('parent_email', '')
@@ -132,6 +135,7 @@ class StudentService:
                 return {"success": False, "error": "Ngày sinh không hợp lệ (ngày/tháng/năm)."}
         new_id = StudentRepository.create_student(data)
         app_cache.invalidate(STUDENTS_OVERVIEW_CACHE_KEY, "parents:overview", "dashboard:summary")
+        ClassService._invalidate_classes_cache()  # trang lớp: sĩ số, danh sách học sinh
         return {"success": True, "id": new_id, "message": "Thêm học sinh thành công"}
 
     @staticmethod

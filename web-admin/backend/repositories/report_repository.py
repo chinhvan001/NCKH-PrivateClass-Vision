@@ -3,12 +3,24 @@ from threading import Lock
 from firebase_admin import firestore as admin_firestore
 from repositories.student_repository import StudentRepository
 from services import monitoring_service
+from utils.timestamp_utils import format_date_iso, format_time_hm
 
 db = admin_firestore.client()
 
+
+def _format_period(raw_period):
+    if raw_period is None or raw_period == "":
+        return "—"
+    s = str(raw_period).strip()
+    if not s:
+        return "—"
+    if s.lower().startswith("tiết") or s.lower().startswith("tiet"):
+        return s
+    return f"Tiết {s}"
+
 class ReportRepository:
     _cache = None
-    _classes = {}  # {class_id: {class_name, teacher_name}} cùng lần tải với _cache: lớp chưa có học sinh vẫn hiện
+    _cache_meta = None
     _cache_time = 0
     _CACHE_TTL = 30  # 30 seconds
     _cache_lock = Lock()
@@ -17,7 +29,13 @@ class ReportRepository:
     def invalidate_cache(cls):
         with cls._cache_lock:
             cls._cache = None
+            cls._cache_meta = None
             cls._cache_time = 0
+
+    @classmethod
+    def get_cached_meta(cls):
+        with cls._cache_lock:
+            return dict(cls._cache_meta or {})
 
     @classmethod
     def get_all_reports(cls, force_refresh=False):
@@ -41,31 +59,39 @@ class ReportRepository:
 
             # 2. Tải trước danh sách Lớp học và sơ đồ chỗ ngồi để map học sinh -> lớp
             classes_map = {}
-            class_directory = {}
+            classes_meta = {}
             student_to_class = {}
             try:
                 for col in ['classes', 'classrooms']:
-                    for c_doc in db.collection(col).stream():
+                    docs = list(db.collection(col).stream())
+                    for c_doc in docs:
                         c_data = c_doc.to_dict() or {}
-                        c_name = c_data.get('name') or c_data.get('class_name') or c_data.get('room_name')
-                        if c_name:
-                            classes_map[c_doc.id] = c_name
-                        if col == 'classes' and c_data.get('status') != 'inactive':  # lớp đã xóa (xóa mềm) thì bỏ
-                            class_directory[c_doc.id] = {
-                                'class_name': c_name or c_doc.id,
-                                'teacher_name': teachers_map.get(str(c_data.get('teacher_id') or '').strip(), ''),
-                            }
+                        c_name = c_data.get('name') or c_data.get('class_name') or c_data.get('room_name') or 'Chưa rõ'
+                        classes_map[c_doc.id] = c_name
+                        t_id = str(c_data.get('teacher_id') or '').strip()
+                        classes_meta[c_doc.id] = {
+                            "class_id": c_doc.id,
+                            "class_name": c_name,
+                            "teacher_id": t_id,
+                            "teacher_name": teachers_map.get(t_id, "Chưa phân công"),
+                            "school_year": c_data.get("school_year", ""),
+                            "status": c_data.get("status", "active"),
+                        }
                         smap = c_data.get('seat_map', {})
                         if isinstance(smap, dict):
                             for sk, sv in smap.items():
                                 if isinstance(sv, dict) and sv.get('student_id'):
                                     student_to_class[sv.get('student_id')] = (c_doc.id, c_name)
+                    if docs:
+                        break
             except Exception:
                 pass
 
             try:
                 for m in db.collection('class_members').stream():
                     md = m.to_dict() or {}
+                    if md.get('status') not in (None, 'active'):
+                        continue
                     st_id = md.get('student_id')
                     cid = md.get('class_id')
                     if st_id and cid and st_id not in student_to_class:
@@ -73,7 +99,7 @@ class ReportRepository:
             except Exception:
                 pass
 
-            # 3. Lấy danh sách học sinh toàn trường
+            # 3. Lấy danh sách học sinh toàn trường (ưu tiên class_id trực tiếp trên document students)
             raw_students = StudentRepository.get_all_students()
             students_map = {}
             for s in raw_students:
@@ -88,16 +114,16 @@ class ReportRepository:
                     c_id, c_name = student_to_class.get(s_id, ('', 'Chưa phân lớp'))
                 students_map[s_id] = {
                     'full_name': s.get('full_name', 'Chưa rõ'),
+                    'gender': s.get('gender', ''),
+                    'birthday': format_date_iso(s.get('birthday')),
+                    'is_active': s.get('is_active', True),
+                    'status': s.get('status', 'Đang học'),
                     'class_id': c_id,
                     'current_class': c_name,
-                    'birthday': s.get('birthday') if isinstance(s.get('birthday'), str) else '',
-                    'gender': s.get('gender') or '',
                 }
 
             # 4. Truy vấn các ghi chú (note) nằm bên trong map ghế của từng session (session_seats; tiết cũ: trong
             # document tiết)
-            from repositories.session_repository import local_strings  # session_repository import gián tiếp file này
-
             students_with_notes = set()
 
             try:
@@ -116,20 +142,16 @@ class ReportRepository:
                         if clean_teacher_id in teachers_map:
                             teacher_name = teachers_map[clean_teacher_id]
 
-                    subject = s_data.get('subject') or s_data.get('ten_mon', '---')
+                    subject = s_data.get('subject') or s_data.get('ten_mon') or '---'
+                    period_label = _format_period(s_data.get('period'))
                     s_class_id = s_data.get('class_id', '')
                     s_class_name = classes_map.get(s_class_id) or s_data.get('class_name', '')
 
-                    s_date = s_data.get('session_date') or s_data.get('date') or s_data.get('created_at')
-                    if s_date and hasattr(s_date, 'isoformat'):
-                        s_date = s_date.isoformat()
-                    elif s_date:
-                        s_date = str(s_date)
+                    raw_date = s_data.get('session_date') or s_data.get('date') or s_data.get('created_at')
+                    session_date_str = format_date_iso(raw_date)
+                    start_time_str = format_time_hm(s_data.get('start_time'))
+                    end_time_str = format_time_hm(s_data.get('end_time'))
 
-                    # Ngày giờ tiết theo giờ Việt Nam (Timestamp -> "YYYY-MM-DD", "HH:MM"; dữ liệu cũ đã là chuỗi)
-                    when = {key: s_data.get(key) for key in ('session_date', 'start_time', 'end_time')}
-                    when = {key: value if isinstance(value, str) else '' for key, value in when.items()}
-                    when.update(local_strings(s_data))
                     monitored = seat_maps.get(s_id) or s_data.get('monitored_students')
                     if monitored and isinstance(monitored, dict):
                         for seat_key, st_info in monitored.items():
@@ -155,14 +177,12 @@ class ReportRepository:
                                         "current_class": st_class,
                                         "teacher_name": teacher_name,
                                         "subject": subject,
+                                        "period": period_label,
+                                        "session_date": session_date_str,
+                                        "start_time": start_time_str,
+                                        "end_time": end_time_str,
                                         "content": note_content.strip(),
-                                        "created_at": s_date,
-                                        "period": s_data.get('period'),
-                                        "session_date": when['session_date'][:10],
-                                        "start_time": when['start_time'],
-                                        "end_time": when['end_time'],
-                                        "student_birthday": student_meta.get('birthday', ''),
-                                        "student_gender": student_meta.get('gender', ''),
+                                        "created_at": session_date_str,
                                         "has_note": True,
                                         "type": "student_note"
                                     })
@@ -184,66 +204,24 @@ class ReportRepository:
                         "current_class": student_meta.get('current_class', 'Chưa phân lớp'),
                         "teacher_name": "---",
                         "subject": "---",
+                        "period": "—",
+                        "session_date": "",
+                        "start_time": "",
+                        "end_time": "",
                         "content": "Chưa có nhận xét",
-                        "student_birthday": student_meta.get('birthday', ''),
-                        "student_gender": student_meta.get('gender', ''),
                         "has_note": False,
                         "type": "student_note"
                     })
 
-            # 6. Truy vấn Báo cáo hệ thống (system_issues)
-            try:
-                for issue in db.collection('system_issues').stream():
-                    i_data = issue.to_dict() or {}
-                    reports.append({
-                        "id": issue.id,
-                        "student_id": i_data.get('sender_id', ''),
-                        "student_name": i_data.get('sender_name', 'Hệ thống'),
-                        "class_id": '',
-                        "current_class": 'Toàn hệ thống',
-                        "teacher_name": i_data.get('reporter', 'Giáo viên/Phụ huynh'),
-                        "subject": i_data.get('issue_type', 'Sự cố'),
-                        "content": i_data.get('content', ''),
-                        "has_note": True,
-                        "type": "system_issue"
-                    })
-            except Exception:
-                pass
-
-            # 7. Truy vấn Ý kiến đóng góp (user_feedbacks)
-            try:
-                for fb in db.collection('user_feedbacks').stream():
-                    f_data = fb.to_dict() or {}
-                    reports.append({
-                        "id": fb.id,
-                        "student_id": f_data.get('user_id', ''),
-                        "student_name": f_data.get('user_name', 'Người dùng'),
-                        "class_id": '',
-                        "current_class": 'Đóng góp',
-                        "teacher_name": f_data.get('role', 'Phụ huynh'),
-                        "subject": f_data.get('topic', 'Góp ý'),
-                        "content": f_data.get('content', ''),
-                        "has_note": True,
-                        "type": "user_feedback"
-                    })
-            except Exception:
-                pass
-
             with cls._cache_lock:
                 cls._cache = reports
-                cls._classes = class_directory
+                cls._cache_meta = {"classes_meta": classes_meta, "students_map": students_map}
                 cls._cache_time = time.time()
 
             return reports
         except Exception as e:
             print(f"Error fetching all reports: {e}")
             return []
-
-    @classmethod
-    def get_class_directory(cls):
-        """{class_id: {class_name, teacher_name}} của lần get_all_reports gần nhất (lớp đang hoạt động)."""
-        with cls._cache_lock:
-            return dict(cls._classes)
 
     @classmethod
     def get_notes_for_student(cls, student_id):
@@ -258,6 +236,10 @@ class ReportRepository:
                     "seat_id": r.get('seat_id'),
                     "teacher_name": r.get('teacher_name'),
                     "subject": r.get('subject'),
+                    "period": r.get('period'),
+                    "session_date": r.get('session_date'),
+                    "start_time": r.get('start_time'),
+                    "end_time": r.get('end_time'),
                     "content": r.get('content'),
                     # Ngày tiết theo giờ Việt Nam ("YYYY-MM-DD"); created_at là Timestamp UTC: 23/11 hiện thành 22/11
                     "created_at": r.get('session_date') or r.get('created_at'),

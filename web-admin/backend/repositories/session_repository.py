@@ -27,11 +27,41 @@ class SessionRepository:
     # ------------------------------------------------------------------ #
 
     @staticmethod
-    def get_all_sessions():
-        return [
-            {"id": doc.id, **(doc.to_dict() or {})}
-            for doc in db.collection("sessions").stream()
-        ]
+    def _build_lookup_maps():
+        """Tải trước map teacher_id -> name và class_id -> class_name để tránh truy vấn N+1."""
+        teachers_map = {}
+        classes_map = {}
+        try:
+            for t_doc in db.collection("teachers").stream():
+                t_data = t_doc.to_dict() or {}
+                teachers_map[t_doc.id] = (
+                    t_data.get("name")
+                    or t_data.get("full_name")
+                    or t_data.get("display_name")
+                    or t_data.get("email")
+                    or "Chưa phân công"
+                )
+        except Exception:
+            pass
+        try:
+            for c_doc in db.collection("classes").stream():
+                c_data = c_doc.to_dict() or {}
+                classes_map[c_doc.id] = (
+                    c_data.get("class_name")
+                    or c_data.get("name")
+                    or c_doc.id
+                )
+        except Exception:
+            pass
+        return teachers_map, classes_map
+
+    @staticmethod
+    def get_all_sessions(class_id=None):
+        """Mọi tiết, hoặc chỉ các tiết của lớp class_id."""
+        query = db.collection("sessions")
+        if class_id:
+            query = query.where("class_id", "==", class_id)
+        return [{"id": doc.id, **(doc.to_dict() or {})} for doc in query.stream()]
 
     @staticmethod
     def get_session_by_id(session_id):

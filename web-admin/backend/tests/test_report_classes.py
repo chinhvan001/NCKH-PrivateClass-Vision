@@ -1,4 +1,4 @@
-"""Trang Báo cáo (Web 28d01c7e): GET /api/v1/reports gom nhận xét theo lớp và học sinh."""
+"""Trang Báo cáo (Web c8ca9504): GET /api/v1/reports gom nhận xét theo lớp và học sinh."""
 
 from datetime import datetime, timedelta, timezone
 
@@ -36,7 +36,8 @@ def test_reports_are_grouped_by_class_with_the_most_reported_class_flagged(clien
     data = client.get("/api/v1/reports", headers=admin).get_json()
     assert len(data["data"]) >= 4  # danh sách phẳng của trang cũ vẫn còn
     classes = {group["class_id"]: group for group in data["classes"]}
-    assert list(classes) == ["c1", "c2", "c3", ""]  # theo tên lớp, chưa phân lớp cuối; lớp đã xóa không có
+    # Lớp nhiều nhận xét trước rồi theo tên; lớp đã xóa không có; học sinh chưa phân lớp chỉ hiện khi có nhận xét
+    assert list(classes) == ["c1", "c2", "c3"]
 
     c1 = classes["c1"]
     assert (c1["class_name"], c1["teacher_name"], c1["student_count"], c1["report_count"]) == ("10A1", "Cô Lan", 2, 2)
@@ -44,10 +45,11 @@ def test_reports_are_grouped_by_class_with_the_most_reported_class_flagged(clien
     an = next(student for student in c1["students"] if student["student_id"] == "an")
     assert (an["birthday"], an["gender"], an["report_count"]) == ("2010-05-15", "Nam", 1)
     note = an["reports"][0]
-    assert (note["teacher_name"], note["subject"], note["period"]) == ("Cô Lan", "Toán", 2)
+    assert (note["teacher_name"], note["subject"], note["period"]) == ("Cô Lan", "Toán", "Tiết 2")
     assert (note["session_date"], note["start_time"], note["end_time"], note["content"]) == (
         "2026-11-28", "07:55", "08:40", "Hay nói chuyện")  # giờ Việt Nam, không phải UTC
-    assert classes["c3"]["student_count"] == 0 and classes[""]["students"][0]["full_name"] == "Dũng"
+    assert classes["c3"]["student_count"] == 0
+    assert all(student["full_name"] != "Dũng" for group in data["classes"] for student in group["students"])
 
     stats = data["stats"]
     assert (stats["total_reports"], stats["total_classes"], stats["classes_with_reports"],

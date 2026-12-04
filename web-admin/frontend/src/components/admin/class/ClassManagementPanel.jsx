@@ -122,6 +122,70 @@ const getColumnCount = (classItem) => {
   return Number.isInteger(columns) && columns > 0 ? columns : 2;
 };
 
+const getTodayDateISO = () => {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+};
+
+const formatDateVNShort = (isoDate) => {
+  if (!isoDate) return "";
+  const parts = String(isoDate).slice(0, 10).split("-");
+  if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
+  return isoDate;
+};
+
+const getSessionStatusBadge = (session) => {
+  const rawStatus = String(session?.status || "").toLowerCase().trim();
+  const now = new Date();
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+
+  const parseMin = (hhmm) => {
+    const parts = String(hhmm || "").split(":");
+    if (parts.length < 2) return null;
+    const h = Number(parts[0]);
+    const m = Number(parts[1]);
+    return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null;
+  };
+
+  const startMin = parseMin(session?.start_time);
+  const endMin = parseMin(session?.end_time);
+
+  if (rawStatus === "completed" || rawStatus === "ended" || (endMin !== null && nowMin > endMin)) {
+    return {
+      label: "Đã kết thúc",
+      bg: "#f1f5f9",
+      border: "#cbd5e1",
+      color: "#475569",
+      dot: "#64748b",
+    };
+  }
+
+  if (
+    rawStatus === "running" ||
+    rawStatus === "in_progress" ||
+    (startMin !== null && endMin !== null && nowMin >= startMin && nowMin <= endMin)
+  ) {
+    return {
+      label: "Đang diễn ra",
+      bg: "#dcfce7",
+      border: "#86efac",
+      color: "#15803d",
+      dot: "#16a34a",
+    };
+  }
+
+  return {
+    label: "Sắp diễn ra",
+    bg: "#eff6ff",
+    border: "#bfdbfe",
+    color: "#1d4ed8",
+    dot: "#2563eb",
+  };
+};
+
 const buildSeatGrid = (classItem, seats = [], students = []) => {
   const rows = getRowCount(classItem);
   const columns = getColumnCount(classItem);
@@ -508,10 +572,16 @@ const ClassManagementPanel = () => {
       setStudentSearch("");
       setSeatEdit(null);
 
-      const [classData, studentsData, seatsData] = await Promise.all([
+      const todayISO = getTodayDateISO();
+      const [classData, studentsData, seatsData, todaySessionsRes] = await Promise.all([
         request(`${CLASSES_API}/${classItem.id}`),
         request(`${CLASSES_API}/${classItem.id}/students`),
         request(`${CLASSES_API}/${classItem.id}/seats`),
+        request(`${CLASSES_API}/${classItem.id}/sessions?date=${todayISO}`).catch(() => ({
+          success: true,
+          date: todayISO,
+          data: [],
+        })),
       ]);
 
       const currentClass = classData.data || classItem;
@@ -519,6 +589,9 @@ const ClassManagementPanel = () => {
         ? studentsData.data
         : [];
       const seats = Array.isArray(seatsData.data) ? seatsData.data : [];
+      const todaySessions = Array.isArray(todaySessionsRes?.data)
+        ? todaySessionsRes.data
+        : [];
 
       const grid = buildSeatGrid(currentClass, seats, students);
       const capacity = getClassCapacity(currentClass);
@@ -550,6 +623,8 @@ const ClassManagementPanel = () => {
         capacity,
         occupiedSeatCount,
         emptySeatCount,
+        todayDate: todaySessionsRes?.date || todayISO,
+        todaySessions,
       });
     } catch (loadError) {
       console.error("Load detail error:", loadError);
@@ -1370,6 +1445,164 @@ const ClassManagementPanel = () => {
                   </div>
                 ) : (
                 <>
+                {/* LỊCH HỌC HÔM NAY CỦA LỚP */}
+                <div
+                  style={{
+                    border: "1px solid #dce4f0",
+                    borderRadius: "10px",
+                    padding: "10px 14px",
+                    background: "#f8fafc",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: "10px",
+                      marginBottom: detail?.todaySessions?.length > 0 ? "10px" : "0",
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                      <strong style={{ fontSize: "12.5px", color: "#14213d" }}>
+                        Lịch học hôm nay ({formatDateVNShort(detail?.todayDate || getTodayDateISO())})
+                      </strong>
+                      <span
+                        style={{
+                          fontSize: "11px",
+                          fontWeight: 600,
+                          color: "#1d4ed8",
+                          background: "#eff6ff",
+                          padding: "1px 7px",
+                          borderRadius: "999px",
+                          border: "1px solid #bfdbfe",
+                        }}
+                      >
+                        {detail?.todaySessions?.length || 0} tiết
+                      </span>
+                    </div>
+
+                    {(!detail?.todaySessions || detail.todaySessions.length === 0) && (
+                      <span style={{ fontSize: "12px", color: "#64748b" }}>
+                        Hôm nay lớp chưa có lịch học nào.
+                      </span>
+                    )}
+                  </div>
+
+                  {detail?.todaySessions && detail.todaySessions.length > 0 && (
+                    <div
+                      style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        gap: "10px",
+                      }}
+                    >
+                      {detail.todaySessions.map((sess) => {
+                        const badge = getSessionStatusBadge(sess);
+                        const shiftLabel =
+                          String(sess.session_type || "").toLowerCase() === "afternoon"
+                            ? "Chiều"
+                            : String(sess.session_type || "").toLowerCase() === "evening"
+                            ? "Tối"
+                            : "Sáng";
+                        const teacherDisplay =
+                          sess.teacher_name || getTeacherName(sess.teacher_id) || "Chưa phân công";
+                        return (
+                          <div
+                            key={sess.id}
+                            style={{
+                              flex: "1 1 250px",
+                              maxWidth: "350px",
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: "8px",
+                              padding: "10px 12px",
+                              borderRadius: "8px",
+                              background: "#ffffff",
+                              border: "1px solid #e2e8f0",
+                              borderLeft: `3.5px solid ${badge.dot}`,
+                              lineHeight: 1.45,
+                            }}
+                          >
+                            <div
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "space-between",
+                                gap: "8px",
+                              }}
+                            >
+                              <div
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  gap: "5px",
+                                  fontSize: "12.5px",
+                                  fontWeight: 700,
+                                  color: "#14213d",
+                                  minWidth: 0,
+                                }}
+                              >
+                                <span>{sess.subject || "Môn học"}</span>
+                                <span style={{ fontSize: "11px", fontWeight: 500, color: "#64748b" }}>
+                                  ({shiftLabel} • T{sess.period || 1})
+                                </span>
+                              </div>
+
+                              <span
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "4px",
+                                  padding: "2px 7px",
+                                  borderRadius: "999px",
+                                  fontSize: "10.5px",
+                                  fontWeight: 700,
+                                  whiteSpace: "nowrap",
+                                  flexShrink: 0,
+                                  background: badge.bg,
+                                  color: badge.color,
+                                  border: `1px solid ${badge.border}`,
+                                }}
+                              >
+                                <span
+                                  style={{
+                                    width: "5px",
+                                    height: "5px",
+                                    borderRadius: "50%",
+                                    background: badge.dot,
+                                  }}
+                                />
+                                {badge.label}
+                              </span>
+                            </div>
+
+                            <div
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "space-between",
+                                gap: "8px",
+                                fontSize: "11.5px",
+                                color: "#475569",
+                                flexWrap: "wrap",
+                              }}
+                            >
+                              <span style={{ color: "#334155" }}>
+                                GV: <strong style={{ color: "#14213d" }}>{teacherDisplay}</strong>
+                              </span>
+                              <span style={{ fontSize: "11px", color: "#64748b", whiteSpace: "nowrap" }}>
+                                {sess.start_time && sess.end_time ? `${sess.start_time}–${sess.end_time}` : ""}
+                                {sess.room ? `${sess.start_time && sess.end_time ? " • " : ""}P.${sess.room}` : ""}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
 
                 {/* KHỐI SƠ ĐỒ (ƯU TIÊN KHÔNG GIAN RỘNG, KHÔNG CUỘN NGANG) VÀ DANH SÁCH */}
                 <div
@@ -1431,6 +1664,7 @@ const ClassManagementPanel = () => {
                           const isOccupied = Boolean(seat.student_name && seat.student_name.trim() !== "");
                           const isSelected = selectedStudentId && (seat.student_id === selectedStudentId || seat.student_name === detail?.students?.find(s => (s.student_id || s.id) === selectedStudentId)?.full_name);
                           const hasAisleAfter = seat.column % 2 === 0 && seat.column < detailColumns;
+                          const seatLabel = String(seat?.seat_id || "").replace(/^S/i, "") || String(index + 1).padStart(2, "0");
 
                           return (
                             <Fragment key={index}>
@@ -1459,10 +1693,10 @@ const ClassManagementPanel = () => {
                                   cursor: "pointer",
                                   transition: "border-color 0.15s ease, background-color 0.15s ease",
                                 }}
-                                title={seat.student_name || `Ghế ${seat?.seat_id || index + 1} (Trống)`}
+                                title={seat.student_name || `Ghế ${seatLabel} (Trống)`}
                               >
                                 <div style={{ fontSize: "10.5px", fontWeight: 700, color: isOccupied ? "#1d4ed8" : "#94a3b8", lineHeight: 1.1 }}>
-                                  {seat?.seat_id || `S${String(index + 1).padStart(2, "0")}`}
+                                  {seatLabel}
                                 </div>
 
                                 <div

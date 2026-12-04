@@ -1,10 +1,11 @@
 import time
 from datetime import datetime, timezone
 from threading import Lock
-from routes.test_helpers import db, json_value
+from routes.test_helpers import SCHOOL_TZ, db, json_value
 from repositories.class_repository import ClassRepository
 from services.monitoring_service import MAX_GRID_SIDE
 from utils.cache import app_cache
+from utils.timestamp_utils import format_date_iso
 
 DEFAULT_ROW_COUNT = 2
 DEFAULT_COLUMN_COUNT = 2
@@ -87,6 +88,8 @@ class ClassService:
         c_data = dict(data)
         c_data.setdefault("row_count", DEFAULT_ROW_COUNT)
         c_data.setdefault("column_count", DEFAULT_COLUMN_COUNT)
+        c_data.setdefault("room", "")
+        c_data.setdefault("camera_id", "")
 
         row_count, row_error = cls.positive_int(c_data.get("row_count"), "row_count")
         column_count, column_error = cls.positive_int(c_data.get("column_count"), "column_count")
@@ -109,17 +112,16 @@ class ClassService:
 
     @staticmethod
     def format_student_data(student_id, student, member):
-        birthday = student.get("birthday")
-        if birthday and not isinstance(birthday, str):  # Timestamp: ISO để trình duyệt đọc theo giờ máy
-            birthday = birthday.isoformat() if hasattr(birthday, "isoformat") else str(birthday)
+        birthday = format_date_iso(student.get("birthday"))
 
         return {
             "student_id": student_id,
             "student_code": student.get("student_code", "N/A"),
             "full_name": student.get("full_name", ""),
             "gender": student.get("gender", "Chưa rõ"),
-            "parent_phone": student.get("parent_phone", ""),
+            "parent_phone": student.get("parent_phone") or student.get("parent_phonenumber", ""),
             "parent_id": student.get("parent_id"),
+            "class_id": student.get("class_id", ""),
             "status": member.get("status", "active"),
             "birthday": birthday,
             "note": student.get("note", "")
@@ -228,6 +230,70 @@ class ClassService:
             print("Get classes error:", exc)
             return {"success": False, "message": "Không thể lấy danh sách lớp học."}, 500
 
+    @staticmethod
+    def _normalize_room_key(value):
+        """Chuẩn hóa tên phòng để khớp linh hoạt (vd: 'P301', '301', 'Phòng 301')."""
+        s = str(value or "").strip().lower()
+        for prefix in ("phòng ", "phong ", "p"):
+            if s.startswith(prefix) and len(s) > len(prefix):
+                s = s[len(prefix):].strip()
+                break
+        return s
+
+    @classmethod
+    def _resolve_room_and_camera(cls, room, camera_id):
+        """
+        Tự động liên kết giữa room và camera_id dựa trên collection `cameras` (`room_name`).
+        - Nếu có camera_id: lấy room_name từ camera (nếu room đang trống).
+        - Nếu có room mà chưa có camera_id: tìm camera có room_name khớp để tự gắn camera_id.
+        """
+        room_str = str(room or "").strip()
+        cam_id_str = str(camera_id or "").strip()
+
+        if not room_str and not cam_id_str:
+            return "", ""
+
+        try:
+            cameras = ClassRepository.get_all_cameras()
+        except Exception:
+            return room_str, cam_id_str
+
+        if cam_id_str:
+            for cam in cameras:
+                if cam.get("id") == cam_id_str:
+                    cam_room = str(
+                        cam.get("room_name")
+                        or cam.get("classroom_name")
+                        or cam.get("class_name")
+                        or ""
+                    ).strip()
+                    if not room_str and cam_room:
+                        room_str = cam_room
+                    break
+
+        if room_str and not cam_id_str:
+            room_lower = room_str.lower()
+            room_norm = cls._normalize_room_key(room_str)
+            matched_cam = None
+            for cam in cameras:
+                cam_room = str(
+                    cam.get("room_name")
+                    or cam.get("classroom_name")
+                    or cam.get("class_name")
+                    or ""
+                ).strip()
+                if not cam_room:
+                    continue
+                if cam_room.lower() == room_lower:
+                    matched_cam = cam
+                    break
+                if matched_cam is None and cls._normalize_room_key(cam_room) == room_norm:
+                    matched_cam = cam
+            if matched_cam:
+                cam_id_str = matched_cam.get("id", "")
+
+        return room_str, cam_id_str
+
     @classmethod
     def create_class(cls, data):
         values = {}
@@ -238,6 +304,12 @@ class ClassService:
             values[field] = val.strip()
 
         values["subject"] = str(data.get("subject", "")).strip()
+        resolved_room, resolved_camera_id = cls._resolve_room_and_camera(
+            data.get("room", ""),
+            data.get("camera_id", ""),
+        )
+        values["room"] = resolved_room
+        values["camera_id"] = resolved_camera_id
 
         row_count, message = cls.positive_int(data.get("row_count", DEFAULT_ROW_COUNT), "row_count")
         if message:
@@ -311,6 +383,13 @@ class ClassService:
                 return {"success": False, "message": f"{field} phải là chuỗi không rỗng."}, 400
             update_data[field] = value.strip() if isinstance(value, str) else value
 
+        if "room" in data or "camera_id" in data:
+            raw_room = data.get("room") if "room" in data else current_data.get("room", "")
+            raw_cam = data.get("camera_id") if "camera_id" in data else current_data.get("camera_id", "")
+            resolved_room, resolved_camera_id = cls._resolve_room_and_camera(raw_room, raw_cam)
+            update_data["room"] = resolved_room
+            update_data["camera_id"] = resolved_camera_id
+
         old_row_count = current_data.get("row_count", DEFAULT_ROW_COUNT)
         old_column_count = current_data.get("column_count", DEFAULT_COLUMN_COUNT)
         new_row_count = old_row_count
@@ -365,8 +444,11 @@ class ClassService:
         result = []
         student_ids_added = set()
 
-        # Học sinh của lớp: students.class_id, rồi class_members cũ, rồi học sinh đang ngồi trong seat_map
+        # Học sinh của lớp: students.class_id (trừ học sinh đã thôi học), rồi class_members cũ, rồi học sinh đang ngồi
+        # trong seat_map
         for student_id, student in ClassRepository.get_class_students(class_id):
+            if student.get("is_active") is False or student.get("status") == "Đã thôi học":
+                continue
             result.append(cls.format_student_data(student_id, student, {"status": "active"}))
             student_ids_added.add(student_id)
 
@@ -383,6 +465,7 @@ class ClassService:
                     result.append(cls.format_student_data(student_id, student, member))
                     student_ids_added.add(student_id)
 
+        # 3. Đảm bảo mọi học sinh đã có trong seat_map cũng nằm trong danh sách
         seat_map = class_data.get("seat_map", {})
         for s_id, s_info in seat_map.items():
             student_id = s_info.get("student_id")
@@ -463,3 +546,29 @@ class ClassService:
         except Exception as exc:
             print("Update seat error:", exc)
             return {"success": False, "message": "Không thể cập nhật chỗ ngồi."}, 500
+
+    @classmethod
+    def get_class_sessions(cls, class_id, target_date=None):
+        """Các tiết trong ngày target_date ("YYYY-MM-DD", mặc định hôm nay giờ Việt Nam) của lớp, trừ tiết đã hủy."""
+        from services.session_service import SessionService  # session_service import gián tiếp file này
+
+        _, class_data = ClassRepository.get_class_by_id(class_id)
+        if not class_data:
+            return {"success": False, "message": "Không tìm thấy lớp học."}, 404
+
+        date_str = str(target_date or "").strip()[:10] or datetime.now(SCHOOL_TZ).strftime("%Y-%m-%d")
+        day_sessions = [
+            s for s in SessionService.fetch_all_schedules(class_id)
+            if str(s.get("session_date") or "")[:10] == date_str
+            and str(s.get("status") or "").lower() not in ("cancelled", "cancel", "da_huy")
+        ]
+
+        shift_order = {"morning": 0, "afternoon": 1, "evening": 2}
+        day_sessions.sort(
+            key=lambda s: (
+                shift_order.get(str(s.get("session_type") or "morning").lower(), 0),
+                int(s.get("period") or 0),
+                str(s.get("start_time") or ""),
+            )
+        )
+        return {"success": True, "date": date_str, "data": day_sessions}, 200

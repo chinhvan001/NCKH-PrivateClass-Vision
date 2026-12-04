@@ -95,6 +95,15 @@ class ClassRepository:
                 cls._student_cache.clear()
 
     @staticmethod
+    def get_all_cameras():
+        results = []
+        for doc in db.collection("cameras").stream():
+            data = doc.to_dict() or {}
+            data["id"] = doc.id
+            results.append(data)
+        return results
+
+    @staticmethod
     def get_classes(filters=None):
         query = db.collection("classes")
         if filters:

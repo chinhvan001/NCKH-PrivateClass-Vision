@@ -39,7 +39,7 @@ app.register_blueprint(parent_bp)
 def home():
     return jsonify({
         "success": True,
-        "message": "EduTrack API is running"
+        "message": "EduTrack Vision API is running"
     }), 200
 
 

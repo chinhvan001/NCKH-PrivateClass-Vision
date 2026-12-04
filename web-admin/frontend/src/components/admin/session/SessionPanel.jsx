@@ -1,18 +1,21 @@
 import { useState, useEffect, useEffectEvent } from 'react';
 import {
   Users, Calendar, Clock, RefreshCw,
-  Plus, X, CheckCircle, AlertCircle
+  Plus, Trash2, X, CheckCircle, AlertCircle
 } from 'lucide-react';
 import { getAuth, onAuthStateChanged } from 'firebase/auth';
 import VietnameseDateInput from '../../common/VietnameseDateInput';
-
+import ConfirmModal from '../../common/ConfirmModal';
 import { getAuthHeaders } from '../../../utils/AuthSession';
 import SessionMonitorModal, { SessionStatusBadge } from './SessionMonitorModal';
 
-// Ngày hôm nay theo giờ máy (YYYY-MM-DD). toISOString() là giờ UTC: trước 7 giờ sáng ở Việt Nam ra ngày hôm qua.
-const localDateStr = (d) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const todayLocal = () => localDateStr(new Date());
+// Ngày theo giờ máy (YYYY-MM-DD), mặc định hôm nay. toISOString() là giờ UTC: trước 7 giờ sáng ở Việt Nam ra ngày hôm qua.
+const getLocalDateISO = (d = new Date()) => {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
 
 export default function SessionDetailPanel() {
   const [sessions, setSessions] = useState([]);
@@ -21,7 +24,7 @@ export default function SessionDetailPanel() {
   const [roomList, setRoomList] = useState([]);
   const [loading, setLoading] = useState(false);
   
-  const [selectedDate, setSelectedDate] = useState(todayLocal()); 
+  const [selectedDate, setSelectedDate] = useState(getLocalDateISO()); 
   const [selectedShift, setSelectedShift] = useState('morning'); // 'morning' | 'afternoon'
   const [viewMode, setViewMode] = useState('class'); // 'class' | 'teacher'
   const [timeFilterMode, setTimeFilterMode] = useState('day'); // 'day' | 'week' | 'month'
@@ -29,6 +32,8 @@ export default function SessionDetailPanel() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [selectedSessionDetail, setSelectedSessionDetail] = useState(null);
   const [monitorSession, setMonitorSession] = useState(null); // tiết đang mở bảng giám sát
+  const [confirmCancelSession, setConfirmCancelSession] = useState(null);
+  const [cancelLoading, setCancelLoading] = useState(false);
 
   const periodsConfigMap = {
     morning: {
@@ -53,9 +58,9 @@ export default function SessionDetailPanel() {
     subject: '',
     is_custom_subject: false,
     custom_subject_name: '',
-    session_date: todayLocal(),
+    session_date: getLocalDateISO(),
     room: '',
-    repeat_count: 5,
+    repeat_weeks: 4,
     day_configs: {
       1: { active: true, shift: 'morning', period: 1 },
       3: { active: true, shift: 'morning', period: 1 }
@@ -87,7 +92,12 @@ export default function SessionDetailPanel() {
       const teacherResult = await teacherRes.json();
       const roomResult = await roomRes.json();
 
-      if (scheduleResult.success) setSessions(scheduleResult.data || []);
+      if (scheduleResult.success) {
+        const activeSchedules = (scheduleResult.data || []).filter(
+          (s) => !['cancelled', 'cancel', 'da_huy'].includes(String(s.status || '').toLowerCase())
+        );
+        setSessions(activeSchedules);
+      }
       if (classResult.success) setClassList(classResult.data || []);
       if (teacherResult.success) setTeacherList(teacherResult.data || []);
       if (roomResult.success) setRoomList(roomResult.data || []);
@@ -107,14 +117,27 @@ export default function SessionDetailPanel() {
   const resetForm = () => {
     setFormData({
       ...initialFormState,
-      session_date: todayLocal()
+      session_date: getLocalDateISO()
     });
   };
 
-  const getTeacherName = (teacherId) => {
-    if (!teacherId) return 'Chưa phân công';
-    const found = teacherList.find(t => t.id === teacherId);
-    return found ? (found.name || found.full_name || found.email || teacherId) : teacherId;
+  const getTeacherName = (teacherId, fallbackName = '') => {
+    const cleanId = String(teacherId || '').trim();
+    if (!cleanId) return fallbackName || 'Chưa phân công';
+    const found = teacherList.find(t => String(t.id || '').trim() === cleanId);
+    if (found) return found.name || found.full_name || found.email || 'Chưa phân công';
+    if (fallbackName && fallbackName !== cleanId) return fallbackName;
+    return 'Chưa phân công';
+  };
+
+  const isSessionMatchedByTeacher = (session, teacherItem) => {
+    const tId = String(teacherItem?.id || '').trim();
+    const sTeacherId = String(session?.teacher_id || '').trim();
+    if (tId && sTeacherId && sTeacherId === tId) return true;
+    const tName = String(teacherItem?.name || teacherItem?.full_name || '').trim().toLowerCase();
+    const sTeacherName = String(session?.teacher_name || '').trim().toLowerCase();
+    if (tName && sTeacherName && sTeacherName === tName) return true;
+    return false;
   };
 
   const getClassName = (classId) => {
@@ -193,13 +216,17 @@ export default function SessionDetailPanel() {
 
     try {
       const headers = await getAuthHeaders();
+      const weeks = Math.max(1, Number(formData.repeat_weeks) || 1);
+      const daysPerWeek = Object.keys(formData.day_configs).length;
+      const totalEstimated = weeks * daysPerWeek;
       const payload = {
         class_id: formData.class_id,
         teacher_id: formData.teacher_id,
         subject: finalSubject,
         session_date: formData.session_date,
         room: formData.room,
-        repeat_count: Number(formData.repeat_count) || 1,
+        repeat_weeks: weeks,
+        repeat_count: totalEstimated,
         day_configs: formData.day_configs
       };
 
@@ -211,7 +238,7 @@ export default function SessionDetailPanel() {
       const result = await res.json();
 
       if (result.success) {
-        showNotify(result.message || 'Thêm lịch học thành công!');
+        showNotify(result.message || `Đã tạo lịch học (${totalEstimated} buổi) thành công!`);
         setShowAddModal(false);
         resetForm();
         fetchDataReal();
@@ -220,6 +247,60 @@ export default function SessionDetailPanel() {
       }
     } catch {
       showNotify('Lỗi kết nối máy chủ', 'error');
+    }
+  };
+
+  const canCancelSession = (session) => {
+    if (!session || !session.id) return false;
+    const rawStatus = String(session.status || 'scheduled').toLowerCase().trim();
+    if (rawStatus !== 'scheduled') return false;
+
+    const todayStr = getLocalDateISO();
+    const sDate = extractSessionDate(session);
+    if (!sDate) return false;
+    if (sDate < todayStr) return false;
+    if (sDate > todayStr) return true;
+
+    const now = new Date();
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    let startStr = session.start_time || '';
+    if (!startStr) {
+      const shift = session.session_type === 'afternoon' ? 'afternoon' : 'morning';
+      const slot = periodsConfigMap[shift]?.[Number(session.period || 1)];
+      startStr = slot?.start || '';
+    }
+    const parts = String(startStr).split(':');
+    if (parts.length >= 2) {
+      const startMin = Number(parts[0]) * 60 + Number(parts[1]);
+      if (Number.isFinite(startMin)) {
+        return nowMin < startMin;
+      }
+    }
+    return false;
+  };
+
+  const executeCancelSession = async () => {
+    if (!confirmCancelSession) return;
+    setCancelLoading(true);
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch(`/api/admin/schedules/${confirmCancelSession.id}/cancel`, {
+        method: 'POST',
+        headers,
+      });
+      const result = await res.json();
+      if (result.success) {
+        showNotify(result.message || 'Đã hủy lịch học thành công!');
+        setConfirmCancelSession(null);
+        setSelectedSessionDetail(null);
+        fetchDataReal();
+      } else {
+        showNotify(result.message || 'Không thể hủy lịch học.', 'error');
+      }
+    } catch {
+      showNotify('Lỗi kết nối máy chủ khi hủy lịch học.', 'error');
+    } finally {
+      setCancelLoading(false);
     }
   };
 
@@ -273,15 +354,17 @@ export default function SessionDetailPanel() {
   };
 
   const getDaysInCurrentWeek = () => {
-    const curr = new Date(selectedDate);
-    // Thứ Hai của tuần; mỗi ngày tính từ ngày đó (không sửa đè một Date: qua tháng mới sẽ nhảy cả tháng)
-    const monday = new Date(curr.getFullYear(), curr.getMonth(), curr.getDate() - curr.getDay() + (curr.getDay() === 0 ? -6 : 1));
+    const base = new Date(`${selectedDate || getLocalDateISO()}T00:00:00`);
+    const dayOfWeek = base.getDay();
+    const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+    const monday = new Date(base.getFullYear(), base.getMonth(), base.getDate() + mondayOffset);
     const week = [];
+
     for (let i = 0; i < 6; i++) {
-      const day = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
+      const nextDay = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
       week.push({
-        dateStr: localDateStr(day),
-        label: day.toLocaleDateString("vi-VN", { weekday: "short", day: "2-digit", month: "2-digit" })
+        dateStr: getLocalDateISO(nextDay),
+        label: nextDay.toLocaleDateString("vi-VN", { weekday: "short", day: "2-digit", month: "2-digit" })
       });
     }
     return week;
@@ -307,7 +390,7 @@ export default function SessionDetailPanel() {
     if (status === 'completed') {
       return { bg: '#f1f5f9', border: '#cbd5e1', textBg: '#475569', statusText: 'Đã học xong', statusColor: '#64748b' };
     }
-    const todayStr = todayLocal();
+    const todayStr = getLocalDateISO();
     const now = new Date();
     const currentTimeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
@@ -334,6 +417,9 @@ export default function SessionDetailPanel() {
 
   const teacherSubjects = getSelectedTeacherSubjects();
   const currentWeekDays = getDaysInCurrentWeek();
+  const selectedDaysCount = Object.keys(formData.day_configs).length;
+  const repeatWeeksNum = Math.max(1, Number(formData.repeat_weeks) || 1);
+  const estimatedSessions = repeatWeeksNum * selectedDaysCount;
 
   return (
     <div className="session-management">
@@ -417,7 +503,7 @@ export default function SessionDetailPanel() {
               ›
             </button>
             
-            <button onClick={() => setSelectedDate(todayLocal())} className="session-today-btn">
+            <button onClick={() => setSelectedDate(getLocalDateISO())} className="session-today-btn">
               Hôm nay
             </button>
           </div>
@@ -503,7 +589,7 @@ export default function SessionDetailPanel() {
                           const sDate = extractSessionDate(s);
                           const sShift = s.session_type || 'morning';
                           const sPeriod = Number(s.period || 1);
-                          const matchesCondition = viewMode === 'class' ? (s.class_id === itemId) : (s.teacher_id === itemId);
+                          const matchesCondition = viewMode === 'class' ? (s.class_id === itemId) : isSessionMatchedByTeacher(s, item);
                           return sDate === selectedDate && matchesCondition && sShift === selectedShift && sPeriod === p.period;
                         });
 
@@ -521,7 +607,7 @@ export default function SessionDetailPanel() {
                                   <span style={{ fontSize: '10px', fontWeight: 'bold', color: sessionStyle.statusColor, background: '#fff', padding: '2px 6px', borderRadius: '4px' }}>{sessionStyle.statusText}</span>
                                 </div>
                                 <div style={{ fontSize: '11px', color: '#475569' }}>
-                                  {viewMode === 'class' ? 'GV: ' : 'Lớp: '} <strong style={{ color: '#1e293b' }}>{viewMode === 'class' ? getTeacherName(matchedSession.teacher_id) : getClassName(matchedSession.class_id)}</strong>
+                                  {viewMode === 'class' ? 'GV: ' : 'Lớp: '} <strong style={{ color: '#1e293b' }}>{viewMode === 'class' ? getTeacherName(matchedSession.teacher_id, matchedSession.teacher_name) : getClassName(matchedSession.class_id)}</strong>
                                 </div>
                                 <div style={{ fontSize: '11px', color: '#475569' }}>Phòng: <strong style={{ color: '#1e293b' }}>{matchedSession.room || '301'}</strong></div>
                               </div>
@@ -536,7 +622,7 @@ export default function SessionDetailPanel() {
                       {timeFilterMode === 'week' && currentWeekDays.map((dayObj) => {
                         const daySessions = sessions.filter(s => {
                           const sDate = extractSessionDate(s);
-                          const matchesCondition = viewMode === 'class' ? (s.class_id === itemId) : (s.teacher_id === itemId);
+                          const matchesCondition = viewMode === 'class' ? (s.class_id === itemId) : isSessionMatchedByTeacher(s, item);
                           return sDate === dayObj.dateStr && matchesCondition;
                         });
 
@@ -584,7 +670,7 @@ export default function SessionDetailPanel() {
                             const currentMonthPrefix = selectedDate ? selectedDate.substring(0, 7) : ''; 
                             const monthSessions = sessions.filter(s => {
                               const sDate = extractSessionDate(s);
-                              const matchesCondition = viewMode === 'class' ? (s.class_id === itemId) : (s.teacher_id === itemId);
+                              const matchesCondition = viewMode === 'class' ? (s.class_id === itemId) : isSessionMatchedByTeacher(s, item);
                               return sDate && sDate.startsWith(currentMonthPrefix) && matchesCondition;
                             });
                             return (
@@ -763,9 +849,43 @@ export default function SessionDetailPanel() {
                     </div>
                   )}
 
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '6px', paddingTop: '8px', borderTop: '1px solid #e2e8f0' }}>
-                    <span style={{ fontSize: '13px', color: '#475569', fontWeight: '500' }}>Tổng số lần lặp lại (số buổi học):</span>
-                    <input type="number" min="1" max="100" className="session-form-control" style={{ width: '80px', textAlign: 'center', fontWeight: '700', height: '36px' }} value={formData.repeat_count} onChange={(e) => setFormData(prev => ({ ...prev, repeat_count: Math.max(1, Number(e.target.value)) }))} />
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap', marginTop: '6px', paddingTop: '10px', borderTop: '1px solid #e2e8f0' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <span style={{ fontSize: '13px', color: '#334155', fontWeight: '600' }}>Lặp lại theo tuần:</span>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                        <input
+                          type="number"
+                          min="1"
+                          max="52"
+                          className="session-form-control"
+                          style={{ width: '74px', textAlign: 'center', fontWeight: '700', height: '36px' }}
+                          value={formData.repeat_weeks}
+                          onChange={(e) => setFormData(prev => ({ ...prev, repeat_weeks: Math.max(1, Number(e.target.value) || 1) }))}
+                        />
+                        <span style={{ fontSize: '13px', color: '#475569', fontWeight: '500' }}>tuần</span>
+                      </div>
+                    </div>
+
+                    <div
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '6px 12px',
+                        borderRadius: '8px',
+                        background: '#eff6ff',
+                        border: '1px solid #bfdbfe',
+                        color: '#1d4ed8',
+                        fontSize: '12.5px',
+                        fontWeight: '600',
+                      }}
+                    >
+                      <span>Ước tính:</span>
+                      <strong style={{ fontSize: '13.5px' }}>{estimatedSessions} buổi học</strong>
+                      <span style={{ fontWeight: 500, color: '#3b82f6' }}>
+                        ({repeatWeeksNum} tuần × {selectedDaysCount} buổi/tuần)
+                      </span>
+                    </div>
                   </div>
                 </div>
 
@@ -773,7 +893,9 @@ export default function SessionDetailPanel() {
 
               <div className="session-modal-footer">
                 <button type="button" onClick={() => { setShowAddModal(false); resetForm(); }} className="session-secondary-btn">Hủy</button>
-                <button type="submit" className="session-primary-btn">Tạo lịch tự động ({formData.repeat_count} buổi)</button>
+                <button type="submit" className="session-primary-btn">
+                  Tạo lịch tự động ({estimatedSessions} buổi)
+                </button>
               </div>
             </form>
           </div>
@@ -802,7 +924,7 @@ export default function SessionDetailPanel() {
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', background: '#f8fafc', padding: '10px 14px', borderRadius: '8px' }}>
                 <span style={{ color: '#64748b' }}>Giáo viên giảng dạy:</span>
-                <strong style={{ color: '#0f172a' }}>{getTeacherName(selectedSessionDetail.teacher_id)}</strong>
+                <strong style={{ color: '#0f172a' }}>{getTeacherName(selectedSessionDetail.teacher_id, selectedSessionDetail.teacher_name)}</strong>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', background: '#f8fafc', padding: '10px 14px', borderRadius: '8px' }}>
                 <span style={{ color: '#64748b' }}>Phòng học:</span>
@@ -810,14 +932,40 @@ export default function SessionDetailPanel() {
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', background: '#f8fafc', padding: '10px 14px', borderRadius: '8px' }}>
                 <span style={{ color: '#64748b' }}>Buổi & Ngày học:</span>
-                <strong style={{ color: '#0f172a' }}>{selectedSessionDetail.session_date} ({selectedSessionDetail.session_type === 'afternoon' ? 'Buổi Chiều' : 'Buổi Sáng'} - Tiết {selectedSessionDetail.period})</strong>
+                <strong style={{ color: '#0f172a' }}>
+                  {selectedSessionDetail.session_date} ({selectedSessionDetail.session_type === 'afternoon' ? 'Buổi Chiều' : 'Buổi Sáng'} - Tiết {selectedSessionDetail.period})
+                </strong>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f8fafc', padding: '10px 14px', borderRadius: '8px' }}>
                 <span style={{ color: '#64748b' }}>Giám sát camera AI:</span>
                 <SessionStatusBadge status={selectedSessionDetail.status} />
               </div>
             </div>
-            <div className="session-modal-footer">
+            <div className="session-modal-footer" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                {canCancelSession(selectedSessionDetail) && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmCancelSession(selectedSessionDetail)}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      height: '38px',
+                      padding: '0 14px',
+                      borderRadius: '8px',
+                      border: '1px solid #fecaca',
+                      background: '#fef2f2',
+                      color: '#dc2626',
+                      fontSize: '13px',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Trash2 size={14} /> Hủy lịch học
+                  </button>
+                )}
+              </div>
               <button type="button" className="session-secondary-btn" onClick={() => setSelectedSessionDetail(null)}>Đóng</button>
               <button
                 type="button"
@@ -832,6 +980,20 @@ export default function SessionDetailPanel() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* XÁC NHẬN HỦY LỊCH HỌC CHƯA BẮT ĐẦU */}
+      {confirmCancelSession && (
+        <ConfirmModal
+          title="Xác nhận hủy lịch học"
+          message={`Bạn có chắc chắn muốn hủy buổi học môn ${confirmCancelSession.subject} — Lớp ${getClassName(confirmCancelSession.class_id)} vào ngày ${confirmCancelSession.session_date} (Tiết ${confirmCancelSession.period}) không?`}
+          confirmText="Xác nhận hủy lịch"
+          cancelText="Quay lại"
+          variant="danger"
+          loading={cancelLoading}
+          onConfirm={executeCancelSession}
+          onCancel={() => setConfirmCancelSession(null)}
+        />
       )}
     </div>
   );

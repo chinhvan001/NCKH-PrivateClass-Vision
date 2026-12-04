@@ -1,6 +1,7 @@
 from repositories.parent_repository import ParentRepository, clean_email, clean_text
 from routes.test_helpers import birthday_text, set_login_disabled
 from utils.cache import app_cache
+from utils.timestamp_utils import format_date_iso
 
 EDITABLE_FIELDS = ('name', 'birthday', 'phone_number')
 SECRET_FIELDS = ('password_hash', 'password_reset_token', 'password_reset_expires_at')
@@ -48,7 +49,7 @@ class ParentService:
                 "id": parent_id,
                 "uid": p.get('uid') or parent_id,
                 "name": p.get('name', ''),
-                "birthday": p.get('birthday'),
+                "birthday": format_date_iso(p.get('birthday')),
                 "email": p.get('email', ''),
                 "phone_number": p.get('phone_number', ''),
                 "status": status_str,
@@ -77,6 +78,7 @@ class ParentService:
         for key in SECRET_FIELDS:
             parent.pop(key, None)
         parent['status'] = ParentService._parse_status(parent.get('is_active'))
+        parent['birthday'] = format_date_iso(parent.get('birthday'))
         return {"success": True, "data": parent}
 
     @staticmethod
