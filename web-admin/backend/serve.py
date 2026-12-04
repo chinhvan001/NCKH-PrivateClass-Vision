@@ -4,7 +4,11 @@ thay cho server dev của Flask (debug=True có debugger cho chạy code từ xa
 (services/live_sync.py, ở app.py chỉ chạy trong chế độ debug).
 
     cd web-admin/frontend; npm run build
-    cd ../backend; python serve.py        # WEB_HOST, WEB_PORT trong .env; mặc định 0.0.0.0:8000
+    cd ../backend; python serve.py        # WEB_HOST, WEB_PORT trong .env; mặc định 127.0.0.1:8000
+
+Waitress chỉ nói HTTP. Máy khác vào qua HTTPS đặt phía trước, chuyển về 127.0.0.1:8000 (Caddy, Cloudflare Tunnel,
+Tailscale Serve): mật khẩu, token đăng nhập và hình camera trực tiếp không đi dạng rõ trên mạng của trường.
+WEB_HOST=0.0.0.0 mở thẳng HTTP ra mạng, chỉ khi đã chấp nhận điều đó.
 
 Phát triển vẫn dùng python app.py + npm run dev (Vite chuyển /api sang 127.0.0.1:5000).
 """
@@ -43,7 +47,13 @@ def main():
         sys.exit(f"Chưa có {DIST / 'index.html'}: chạy npm run build trong web-admin/frontend trước.")
     web_admin(app, DIST)
     live_sync.start()
-    host, port = os.getenv("WEB_HOST", "0.0.0.0"), int(os.getenv("WEB_PORT", "8000"))
+    host, port = os.getenv("WEB_HOST", "127.0.0.1"), int(os.getenv("WEB_PORT", "8000"))
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        print(
+            "CẢNH BÁO: HTTP không mã hóa trên mạng: mật khẩu, token đăng nhập và hình camera trực tiếp đi dạng rõ. "
+            "Nên để WEB_HOST=127.0.0.1 và cho máy khác vào qua HTTPS (Caddy, Cloudflare Tunnel, Tailscale Serve).",
+            flush=True,
+        )
     print(f"EduTrack Vision: http://{host}:{port}", flush=True)  # ra ngay cả khi stdout ghi vào file log
     # Mỗi người xem camera trực tiếp giữ một thread tới 5 phút
     serve(app, host=host, port=port, threads=16)
