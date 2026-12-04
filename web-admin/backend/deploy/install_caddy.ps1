@@ -24,14 +24,16 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 
 $ServiceName = "EduTrackCaddy"
 $RuleName = "EduTrack Vision HTTPS (Caddy)"
-# Program Files: chi admin ghi duoc, dich vu chay quyen SYSTEM khong duoc chay file nguoi dung thuong sua duoc
-$Exe = Join-Path $env:ProgramFiles "Caddy\caddy.exe"
-# Phai trung voi storage va log trong Caddyfile
-$DataRoot = "C:\ProgramData\EduTrack\caddy"
-$Config = Join-Path $DataRoot "Caddyfile"
-$RootCert = Join-Path $DataRoot "data\pki\authorities\local\root.crt"
-# Chung chi goc (khong co khoa) de chep sang may admin
-$PublicCert = "C:\ProgramData\EduTrack\EduTrack-Caddy-root.crt"
+# Moi file dich vu SYSTEM dung nam trong Program Files: nguoi dung thuong khong tao truoc, sua hay thay duoc (trong
+# ProgramData thi tao duoc thu muc truoc trinh cai)
+$Dir = Join-Path $env:ProgramFiles "Caddy"
+$Exe = Join-Path $Dir "caddy.exe"
+$Config = Join-Path $Dir "Caddyfile"
+# Chung chi goc (khong co khoa) de chep sang may admin: moi nguoi doc duoc, chi admin sua duoc
+$PublicCert = Join-Path $Dir "EduTrack-Caddy-root.crt"
+# Khoa rieng cua CA, chung chi, log (EDUTRACK_DATA trong Caddyfile)
+$Data = Join-Path $Dir "data"
+$RootCert = Join-Path $Data "pki\authorities\local\root.crt"
 
 $sites = @($Address -split "[,\s]+" | Where-Object { $_ })
 if ($sites.Count -eq 0) { throw "-Address trong." }
@@ -41,20 +43,21 @@ $service = Get-Service $ServiceName -ErrorAction SilentlyContinue
 if ($service -and $service.Status -ne "Stopped") { Stop-Service $ServiceName }
 if ($CaddyExe) {
     if (-not (Test-Path $CaddyExe)) { throw "Khong thay $CaddyExe" }
-    New-Item -ItemType Directory -Force (Split-Path $Exe) | Out-Null
+    New-Item -ItemType Directory -Force $Dir | Out-Null
     Copy-Item $CaddyExe $Exe -Force
 }
 if (-not (Test-Path $Exe)) { throw "Chua co $Exe : chay lai voi -CaddyExe <duong dan caddy.exe da tai>." }
 
-# 2. Thu muc du lieu (khoa rieng cua CA nam o day): chi SYSTEM va Administrators, theo SID de khong phu thuoc ngon ngu
-#    cua Windows
-New-Item -ItemType Directory -Force $DataRoot | Out-Null
-icacls $DataRoot /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" | Out-Null
-if ($LASTEXITCODE -ne 0) { throw "Khong dat duoc quyen cho $DataRoot" }
+# 2. Thu muc du lieu (khoa rieng cua CA nam o day; Program Files mac dinh cho Users doc): chi SYSTEM va Administrators,
+#    theo SID de khong phu thuoc ngon ngu cua Windows
+New-Item -ItemType Directory -Force $Data | Out-Null
+icacls $Data /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Khong dat duoc quyen cho $Data" }
 
-# 3. Caddyfile voi dia chi may chu (UTF-8 khong BOM)
+# 3. Caddyfile voi dia chi may chu va thu muc du lieu (UTF-8 khong BOM)
 $template = [IO.File]::ReadAllText((Join-Path $PSScriptRoot "Caddyfile"))
 $content = $template.Replace('{$EDUTRACK_HOST}', ($sites -join ", "))
+$content = $content.Replace('{$EDUTRACK_DATA}', $Data.Replace("\", "/"))
 [IO.File]::WriteAllText($Config, $content, (New-Object Text.UTF8Encoding $false))
 & $Exe validate --config $Config --adapter caddyfile
 if ($LASTEXITCODE -ne 0) { throw "Caddyfile khong hop le (loi o tren); dich vu chua duoc tao hay doi." }
@@ -74,7 +77,7 @@ while (-not (Get-NetTCPConnection -State Listen -LocalPort 443 -ErrorAction Sile
     Start-Sleep -Seconds 1
 }
 if (-not (Get-NetTCPConnection -State Listen -LocalPort 443 -ErrorAction SilentlyContinue)) {
-    throw "Caddy chua mo cong 443 (cong 80/443 bi chuong trinh khac chiem?): xem $DataRoot\caddy.log"
+    throw "Caddy chua mo cong 443 (cong 80/443 bi chuong trinh khac chiem?): xem $Data\caddy.log"
 }
 
 # 5. Firewall: cong 80 (chuyen sang HTTPS) va 443, chi tu mang LAN cua may chu
@@ -87,12 +90,12 @@ foreach ($p in $public) {
     Write-Host "    Set-NetConnectionProfile -InterfaceIndex $($p.InterfaceIndex) -NetworkCategory Private" -ForegroundColor Yellow
 }
 
-# 6. Chung chi goc: may chu tin luon, ban cong khai de chep sang may admin
+# 6. Chung chi goc: may chu tin ban trong thu muc da khoa, ban cong khai de chep sang may admin
 $deadline = (Get-Date).AddSeconds(30)
 while (-not (Test-Path $RootCert) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 1 }
-if (-not (Test-Path $RootCert)) { throw "Caddy chua tao $RootCert : xem $DataRoot\caddy.log" }
+if (-not (Test-Path $RootCert)) { throw "Caddy chua tao $RootCert : xem $Data\caddy.log" }
+$cert = Import-Certificate -FilePath $RootCert -CertStoreLocation Cert:\LocalMachine\Root
 Copy-Item $RootCert $PublicCert -Force
-$cert = Import-Certificate -FilePath $PublicCert -CertStoreLocation Cert:\LocalMachine\Root
 
 if (-not (Get-NetTCPConnection -State Listen -LocalPort 8000 -ErrorAction SilentlyContinue)) {
     Write-Host "Backend (serve.py) chua chay o 127.0.0.1:8000: Caddy se tra loi 502 toi khi no chay." -ForegroundColor Yellow

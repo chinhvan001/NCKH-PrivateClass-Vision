@@ -1,17 +1,18 @@
 # EduTrack Vision: HTTPS cho web admin trong mang LAN cua truong (huong A). Caddy nhan HTTPS o cong 443 roi chuyen ve
 # waitress (web-admin/backend/serve.py) o 127.0.0.1:8000. Chung chi do CA rieng cua Caddy cap: khong can ten mien hay
 # internet; moi may admin cai chung chi goc mot lan (README.md). install_caddy.ps1 thay EDUTRACK_HOST ben duoi bang dia
-# chi may chu (IP tinh va/hoac ten may) roi chay Caddy thanh dich vu Windows.
+# chi may chu (IP tinh va/hoac ten may), EDUTRACK_DATA bang thu muc du lieu (C:/Program Files/Caddy/data) roi chay Caddy
+# thanh dich vu Windows.
 {
-	# CA (ca khoa rieng) va chung chi: thu muc chi SYSTEM va Administrators doc duoc (install_caddy.ps1 dat quyen)
-	storage file_system C:/ProgramData/EduTrack/caddy/data
+	# CA (ca khoa rieng), chung chi, log: thu muc chi SYSTEM va Administrators doc duoc (install_caddy.ps1 dat quyen)
+	storage file_system "{$EDUTRACK_DATA}"
 	# Khong tu cai chung chi goc vao may chu: install_caddy.ps1 cai ro rang
 	skip_install_trust
 	# Tat API quan tri (localhost:2019): moi tien trinh tren may deu doi duoc cau hinh qua no. Doi cau hinh = chay lai
 	# install_caddy.ps1 (khoi dong lai dich vu)
 	admin off
 	log {
-		output file C:/ProgramData/EduTrack/caddy/caddy.log
+		output file "{$EDUTRACK_DATA}/caddy.log"
 	}
 }
 

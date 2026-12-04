@@ -30,15 +30,17 @@ powershell -ExecutionPolicy Bypass -File web-admin\backend\deploy\install_caddy.
 
 The script:
 
-1. Copies `caddy.exe` to `C:\Program Files\Caddy`, which only administrators can change.
-2. Creates `C:\ProgramData\EduTrack\caddy`, readable only by SYSTEM and Administrators. The CA's private key lives here.
-3. Writes the [Caddyfile](Caddyfile) with your address there and checks it with `caddy validate`. If the check fails,
-   it stops before touching the service.
+1. Copies `caddy.exe` to `C:\Program Files\Caddy`. Everything the service uses lives in this folder, which only
+   administrators can change.
+2. Creates `C:\Program Files\Caddy\data`, readable only by SYSTEM and Administrators. The CA's private key, the
+   certificates and `caddy.log` live here.
+3. Writes the [Caddyfile](Caddyfile) with your address to `C:\Program Files\Caddy` and checks it with `caddy validate`.
+   If the check fails, it stops before touching the service.
 4. Runs Caddy as the Windows service `EduTrackCaddy`: it starts with Windows and restarts after a crash. The script
    checks that port 443 really opens.
 5. Opens ports 80 and 443 in the firewall, for the server's local network only. Port 80 only redirects to HTTPS. If
    the network is marked Public, the script prints the command that switches it to Private.
-6. Trusts the root certificate on the server, copies it to `C:\ProgramData\EduTrack\EduTrack-Caddy-root.crt`, and
+6. Trusts the root certificate on the server, copies it to `C:\Program Files\Caddy\EduTrack-Caddy-root.crt`, and
    prints its thumbprint.
 
 ## On each admin computer
@@ -73,7 +75,7 @@ is the only way to change the configuration.
 Stop-Service EduTrackCaddy; sc.exe delete EduTrackCaddy
 Remove-NetFirewallRule -DisplayName "EduTrack Vision HTTPS (Caddy)"
 Get-ChildItem Cert:\LocalMachine\Root | Where-Object Subject -like "*Caddy Local Authority*" | Remove-Item
-Remove-Item -Recurse C:\ProgramData\EduTrack\caddy
+Remove-Item -Recurse "C:\Program Files\Caddy"
 ```
 
 Also remove the root certificate from every admin computer (the `Get-ChildItem ... | Remove-Item` line above).
@@ -81,9 +83,10 @@ Also remove the root certificate from every admin computer (the `Get-ChildItem .
 ## Notes
 
 - Keep the server's administrator accounts few. Anyone who reads the CA's private key can impersonate any website to
-  the admin computers that trust its root. If the key may have leaked, remove the root from every admin computer,
-  delete `C:\ProgramData\EduTrack\caddy` and install again.
+  the admin computers that trust its root. Leave `C:\Program Files\Caddy\data` out of backups, or keep those backups
+  where only administrators can read them. If the key may have leaked, remove the root from every admin computer,
+  delete `C:\Program Files\Caddy\data` and install again.
 - If another program uses port 80 or 443 (IIS, for example), stop it first; the installer stops with a pointer to
-  `C:\ProgramData\EduTrack\caddy\caddy.log`.
+  `C:\Program Files\Caddy\data\caddy.log`.
 - If the backend is not running, Caddy answers 502 until it starts.
 - For access from outside the school later, add Tailscale and keep this setup for the school network.
