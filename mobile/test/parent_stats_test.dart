@@ -112,4 +112,20 @@ void main() {
     expect(byId['absent']!.isAbsentAt(DateTime(2026, 11, 19)), isTrue);
     expect(byId['next']!.isAbsentAt(DateTime(2099, 1, 6)), isFalse); // chưa học: không có bản, không vắng
   });
+
+  test('tiết web đã hủy không có trên lịch và không thành thông báo', () async {
+    final db = FakeFirebaseFirestore();
+    await lesson(db, 'held', '2026-11-17', {'is_present': true}, start: '07:00', end: '07:45');
+    // Giáo viên lỡ điểm danh (vắng, có ghi chú) trước giờ rồi web mới hủy tiết
+    await lesson(db, 'cancelled', '2026-11-18', {'is_present': false, 'note': 'Quên vở'},
+        start: '07:00', end: '07:45', status: 'cancelled');
+    final service = ParentService(db: db);
+
+    final sessions = await service.getSessionsForStudent(
+      studentId: 'an',
+      classes: [ChildClass(id: 'c1', name: '11B2', schoolYear: '2026-2027')],
+    );
+    expect(sessions.map((s) => s.id), ['held']);
+    expect(await service.getNotificationsForStudent(studentId: 'an', classIds: ['c1']), isEmpty);
+  });
 }

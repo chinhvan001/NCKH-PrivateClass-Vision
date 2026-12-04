@@ -129,11 +129,18 @@ class FirestoreParsers {
     return null;
   }
 
+  /// Tiết web admin đã hủy (web ẩn cả `cancel`, `da_huy`): không hiện trên
+  /// lịch, không tính là đã học.
+  static bool sessionCancelled(Map<String, dynamic> data) => const ['cancelled', 'cancel', 'da_huy']
+      .contains((data['status'] ?? '').toString().toLowerCase());
+
   /// Tiết đã thực sự diễn ra: đã kết thúc trên web, đã bắt đầu giám sát
   /// (`started_at`), giáo viên đã điểm danh trên app (`present_student`) hoặc
   /// job báo cáo đã chạy (`reports_at`). Tiết qua giờ mà vẫn `scheduled` là
-  /// tiết không học: không tính có mặt, vắng hay điểm tập trung.
+  /// tiết không học: không tính có mặt, vắng hay điểm tập trung. Tiết đã hủy
+  /// cũng vậy, kể cả khi giáo viên lỡ điểm danh trước giờ rồi tiết mới bị hủy.
   static bool sessionHeld(Map<String, dynamic> data) {
+    if (sessionCancelled(data)) return false;
     final status = (data['status'] ?? '').toString().toLowerCase();
     return endedStatuses.contains(status) ||
         data['started_at'] != null ||

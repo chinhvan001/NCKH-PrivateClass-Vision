@@ -417,6 +417,7 @@ class ClassDetailController extends ChangeNotifier {
     if (_isDisposed) return;
     final List<SessionModel> list = [];
     for (final doc in snapshot.docs) {
+      if (FirestoreParsers.sessionCancelled(doc.data())) continue; // web đã hủy tiết
       var model = SessionModel.fromFirestore(
         doc,
         className: _classDetail?.name ?? 'Lớp học',

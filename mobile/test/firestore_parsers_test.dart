@@ -16,6 +16,8 @@ void main() {
     expect(FirestoreParsers.sessionHeld({'status': 'completed'}), isTrue);
     expect(FirestoreParsers.sessionHeld({'status': 'scheduled', 'present_student': 0}), isTrue);
     expect(FirestoreParsers.sessionHeld({'status': 'running', 'started_at': Timestamp.now()}), isTrue);
+    // Điểm danh trước giờ rồi web mới hủy tiết: vẫn là tiết không học
+    expect(FirestoreParsers.sessionHeld({'status': 'cancelled', 'present_student': 0}), isFalse);
   });
 
   test('trạng thái tiết theo web: completed đã kết thúc, running/paused đang diễn ra, còn lại theo giờ', () {

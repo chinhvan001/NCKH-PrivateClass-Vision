@@ -135,6 +135,7 @@ class SessionListController extends ChangeNotifier {
     final List<SessionModel> result = [];
     for (final doc in querySnapshot.docs) {
       final data = doc.data();
+      if (FirestoreParsers.sessionCancelled(data)) continue; // web đã hủy tiết: không có trên lịch dạy
       final String classId = FirestoreParsers.string(data, ['class_id']).trim();
       final classData = classInfoMap[classId];
       final String className = FirestoreParsers.string(

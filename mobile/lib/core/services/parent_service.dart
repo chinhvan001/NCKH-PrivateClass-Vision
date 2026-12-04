@@ -628,7 +628,8 @@ class ParentService {
       final snap = chunk.length == 1
           ? await col.where('class_id', isEqualTo: chunk.first).get()
           : await col.where('class_id', whereIn: chunk).get();
-      docs.addAll(snap.docs);
+      // Tiết web đã hủy: không có trên lịch, không tính vắng, không thông báo
+      docs.addAll(snap.docs.where((d) => !FirestoreParsers.sessionCancelled(d.data())));
     }
     return docs;
   }
