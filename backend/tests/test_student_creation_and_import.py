@@ -4,7 +4,7 @@ import pytest
 from conftest import TOKENS
 
 
-def test_student_creation_with_new_parent_email(client, db):
+def test_student_creation_with_new_parent_email(client, db, admin):
     """
     Test 1: Tạo mới học sinh khi chưa có tài khoản phụ huynh trong collection parents.
     Hệ thống phải tự động tạo tài khoản phụ huynh và gán parent_id vào học sinh.
@@ -20,7 +20,7 @@ def test_student_creation_with_new_parent_email(client, db):
         "birthday": "2010-05-15"
     }
 
-    res = client.post("/api/v1/students", json=student_payload)
+    res = client.post("/api/v1/students", json=student_payload, headers=admin)
     assert res.status_code == 201, res.get_json()
     res_data = res.get_json()
     assert res_data["success"] is True
@@ -58,7 +58,7 @@ def test_student_creation_with_new_parent_email(client, db):
     assert s_data["student_note"] == {}
 
 
-def test_student_creation_with_existing_parent_email(client, db):
+def test_student_creation_with_existing_parent_email(client, db, admin):
     """
     Test 2: Tạo mới học sinh khi email phụ huynh ĐÃ TỒN TẠI trong collection parents.
     Hệ thống không tạo thêm phụ huynh mới mà tái sử dụng parent_id hiện có.
@@ -81,7 +81,7 @@ def test_student_creation_with_existing_parent_email(client, db):
         "email": "tuananh.tran@example.com"
     }
 
-    res = client.post("/api/v1/students", json=student_payload)
+    res = client.post("/api/v1/students", json=student_payload, headers=admin)
     assert res.status_code == 201, res.get_json()
     student_id = res.get_json()["id"]
 
@@ -95,7 +95,7 @@ def test_student_creation_with_existing_parent_email(client, db):
     assert len(all_parents) == 1
 
 
-def test_import_students_via_pdf(client, db, monkeypatch):
+def test_import_students_via_pdf(client, db, admin, monkeypatch):
     """
     Test 3: Import danh sách học sinh từ file PDF.
     Trích xuất đầy đủ thông tin, tự động tạo tài khoản phụ huynh và gán parent_id.
@@ -131,7 +131,7 @@ def test_import_students_via_pdf(client, db, monkeypatch):
         'file': (io.BytesIO(b"%PDF-1.4 mock content"), 'danh_sach_hoc_sinh.pdf')
     }
 
-    res = client.post('/api/import/students', data=data, content_type='multipart/form-data')
+    res = client.post('/api/import/students', data=data, content_type='multipart/form-data', headers=admin)
     assert res.status_code == 200, res.get_json()
     res_json = res.get_json()
     assert res_json["success"] is True

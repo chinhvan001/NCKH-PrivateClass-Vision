@@ -151,6 +151,19 @@ class ParentService:
 
     @staticmethod
     def update_parent(parent_id, data):
+        data = dict(data or {})
+        student_ids = data.pop('student_ids', None)
+        has_student_ids = student_ids is not None
+
+        if 'email' in data:
+            new_email = str(data.get('email') or '').strip().lower()
+            if not new_email:
+                return {"success": False, "error": "Email phụ huynh không được để trống"}
+            existing = ParentRepository.find_parent_by_email(new_email)
+            if existing and existing.get('id') != parent_id:
+                return {"success": False, "error": "Email này đã được sử dụng bởi phụ huynh khác"}
+            data['email'] = new_email
+
         if 'status' in data:
             data['is_active'] = (data.pop('status') == "Hoạt động")
         if 'birthday' in data:
@@ -164,14 +177,14 @@ class ParentService:
                 print(f"Warning: could not update Auth user status for {parent_id}: {auth_err}")
 
         # Nếu có cập nhật liên kết học sinh
-        if 'student_ids' in data or 'name' in data or 'phone_number' in data:
+        if has_student_ids or 'name' in data or 'phone_number' in data:
             parent = ParentRepository.get_parent_by_id(parent_id) or {}
             ParentRepository.link_parent_to_students(
                 parent_id=parent_id,
-                parent_email=parent.get('email', ''),
+                parent_email=data.get('email') or parent.get('email', ''),
                 parent_phone=data.get('phone_number') or parent.get('phone_number', ''),
                 parent_name=data.get('name') or parent.get('name', ''),
-                student_ids=data.get('student_ids')
+                student_ids=student_ids
             )
 
         success = ParentRepository.update_parent(parent_id, data)

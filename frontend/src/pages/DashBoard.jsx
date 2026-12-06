@@ -6,6 +6,7 @@ import AdminSidebar from "../components/admin/AdminSidebar";
 import DashboardPanel from "../components/admin/DashboardPanel";
 
 import { logoutAdmin } from "../utils/AuthSession";
+import { buildApiUrl } from "../utils/api";
 
 
 const Dashboard = () => {
@@ -26,7 +27,7 @@ const Dashboard = () => {
             }
 
             const response = await fetch(
-                "http://127.0.0.1:5000/api/admin/users",
+                buildApiUrl("/api/admin/users"),
                 {
                     method: "GET",
                     headers: {

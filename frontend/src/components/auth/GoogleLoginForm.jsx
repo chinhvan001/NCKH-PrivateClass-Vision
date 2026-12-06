@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { signInWithPopup } from "firebase/auth";
 import { auth, googleProvider } from "../../firebase";
 import { saveAdminSession } from "../../utils/AuthSession";
+import { buildApiUrl } from "../../utils/api";
 import Input from "../common/Input";
 import ConfirmModal from "../common/ConfirmModal";
 
@@ -43,7 +44,7 @@ const GoogleLoginForm = ({ onLogin }) => {
       }
 
       const response = await fetch(
-        "http://127.0.0.1:5000/api/auth/email-password",
+        buildApiUrl("/api/auth/email-password"),
         {
           method: "POST",
           headers: {
@@ -82,7 +83,7 @@ const GoogleLoginForm = ({ onLogin }) => {
       const user = result.user;
       const idToken = await user.getIdToken();
 
-      const response = await fetch("http://127.0.0.1:5000/api/auth/google", {
+      const response = await fetch(buildApiUrl("/api/auth/google"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

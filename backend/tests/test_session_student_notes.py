@@ -2,7 +2,7 @@ import pytest
 from repositories.report_repository import ReportRepository
 from repositories.student_repository import StudentRepository
 
-def test_session_monitored_students_notes_and_detail(client, db):
+def test_session_monitored_students_notes_and_detail(client, db, admin):
     """
     Kiểm tra logic hiển thị ghi chú học sinh từ session (monitored_students):
     1. Lấy note từ sessions -> monitored_students
@@ -72,7 +72,7 @@ def test_session_monitored_students_notes_and_detail(client, db):
     })
 
     # 5. Gọi API GET /api/v1/reports
-    res = client.get('/api/v1/reports')
+    res = client.get('/api/v1/reports', headers=admin)
     assert res.status_code == 200
     res_data = res.get_json()
     assert res_data['success'] is True
@@ -98,7 +98,7 @@ def test_session_monitored_students_notes_and_detail(client, db):
     assert r2['id'] is None
 
     # 6. Kiểm tra API GET /api/v1/students/student_01 (Hồ sơ chi tiết)
-    detail_res = client.get('/api/v1/students/student_01')
+    detail_res = client.get('/api/v1/students/student_01', headers=admin)
     assert detail_res.status_code == 200
     detail_data = detail_res.get_json()['data']
     assert detail_data['id'] == 'student_01'
@@ -110,7 +110,7 @@ def test_session_monitored_students_notes_and_detail(client, db):
     assert note_item['subject'] == 'Toán học'
 
     # 7. Kiểm tra xóa ghi chú qua API DELETE /api/v1/students/<student_id>/reports/<report_id>
-    del_res = client.delete(f'/api/v1/students/student_01/reports/{session_id}_S01')
+    del_res = client.delete(f'/api/v1/students/student_01/reports/{session_id}_S01', headers=admin)
     assert del_res.status_code == 200
     assert del_res.get_json()['success'] is True
 
@@ -120,7 +120,7 @@ def test_session_monitored_students_notes_and_detail(client, db):
     assert session_dict['monitored_students']['S01']['note'] == ''
 
     # 9. Tải lại reports, student_01 không còn note
-    res_after = client.get('/api/v1/reports')
+    res_after = client.get('/api/v1/reports', headers=admin)
     reports_after = res_after.get_json()['data']
     st1_after = [r for r in reports_after if r.get('student_id') == 'student_01' and r.get('type') == 'student_note'][0]
     assert st1_after['has_note'] is False

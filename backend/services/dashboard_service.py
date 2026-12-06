@@ -69,15 +69,16 @@ class DashboardService:
                 if isinstance(seat_map, dict):
                     student_count = sum(1 for seat_info in seat_map.values() if isinstance(seat_info, dict) and seat_info.get("student_id"))
 
+            is_live = status in ("running", "in_progress")
             session_info = {
                 "id": session.get("id"),
                 "class_name": class_name,
                 "teacher": teacher_name,
                 "students": student_count if student_count > 0 else "--",
-                "status": "Đang hoạt động" if status == "running" else ("Sắp diễn ra" if status == "scheduled" else "Hoàn thành")
+                "status": "Đang hoạt động" if is_live else ("Sắp diễn ra" if status == "scheduled" else "Hoàn thành")
             }
 
-            if status == "running":
+            if is_live:
                 active_sessions.append(session_info)
 
             # 1. Quét dữ liệu tập trung từ aggregated_evaluation trong session

@@ -6,6 +6,7 @@ import AdminSidebar from "../components/admin/AdminSidebar";
 import AccountManagementPanel from "../components/admin/AccountManagementPanel";
 
 import { clearAdminSession, logoutAdmin } from "../utils/AuthSession";
+import { buildApiUrl } from "../utils/api";
 
 const AccountManagement = () => {
   const navigate = useNavigate();
@@ -23,7 +24,7 @@ const AccountManagement = () => {
         throw new Error("Không tìm thấy phiên đăng nhập");
       }
 
-      const response = await fetch("http://127.0.0.1:5000/api/admin/users", {
+      const response = await fetch(buildApiUrl("/api/admin/users"), {
         method: "GET",
         headers: {
           Authorization: `Bearer ${idToken}`,
@@ -67,7 +68,7 @@ const AccountManagement = () => {
         throw new Error("Không xác định được ID giáo viên");
       }
 
-      const response = await fetch(`http://127.0.0.1:5000/api/users/${teacherId}`, {
+      const response = await fetch(buildApiUrl(`/api/users/${teacherId}`), {
         method: "PUT",
         headers: {
           Authorization: `Bearer ${idToken}`,
@@ -132,7 +133,7 @@ const AccountManagement = () => {
       }
 
       const response = await fetch(
-        `http://127.0.0.1:5000/api/admin/teachers/${teacherId}`,
+        buildApiUrl(`/api/admin/teachers/${teacherId}`),
         {
           method: "DELETE",
           headers: {

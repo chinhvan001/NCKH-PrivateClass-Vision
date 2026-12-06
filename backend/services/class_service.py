@@ -404,6 +404,11 @@ class ClassService:
                 return {"success": False, "message": message}, 400
             update_data["column_count"] = new_column_count
 
+        if "class_name" in update_data:
+            dup_doc = ClassRepository.find_by_name(update_data["class_name"])
+            if dup_doc is not None and dup_doc.id != class_id:
+                return {"success": False, "message": "Tên lớp học này đã tồn tại."}, 409
+
         if "teacher_id" in update_data:
             if not ClassRepository.teacher_exists(update_data["teacher_id"]):
                 return {"success": False, "message": "Không tìm thấy giáo viên."}, 404

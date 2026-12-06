@@ -114,6 +114,10 @@ def extract_student_email(item):
 
 @import_bp.route('/api/import/<data_type>', methods=['POST'])
 def import_file(data_type):
+    from routes.test_helpers import require_admin
+    _, auth_error = require_admin()
+    if auth_error:
+        return auth_error
     if 'file' not in request.files:
         return jsonify({"success": False, "message": "Không tìm thấy file tải lên"}), 400
 
@@ -165,6 +169,7 @@ def import_file(data_type):
                 email = str(item.get("Email", item.get("Gmail", item.get("email", "")))).strip()
                 phone = str(item.get("Số điện thoại", item.get("SĐT", item.get("phone_number", "")))).strip()
                 subject = str(item.get("Bộ môn", item.get("Môn", item.get("subject", "")))).strip()
+                birthday_raw = get_field_val(item, ["Ngày sinh", "Birthday", "birthday", "dob"])
                 status = str(item.get("Trạng thái", "Đang hoạt động")).strip()
 
                 if not name or name == "nan" or name == "None":
@@ -192,10 +197,11 @@ def import_file(data_type):
                     "email": formatted_email,
                     "phone_number": phone if phone and phone != "nan" else "",
                     "subject": subject if subject and subject != "nan" else "Chưa cập nhật",
+                    "birthday": to_firestore_timestamp(birthday_raw),
                     "is_active": False if "vô hiệu" in status.lower() else True,
                     "auth_provider": "google",
                     "auth_status": "active",
-                    "create_date": datetime.now(),
+                    "create_date": datetime.now(VN_TZ),
                 }
 
                 if auth_uid:
