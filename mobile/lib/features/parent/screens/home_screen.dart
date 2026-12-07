@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:edutrack_vision/core/models/parent_model.dart';
-import 'package:edutrack_vision/core/services/parent_service.dart';
+import 'package:edutrack_vision/core/utils/subject_group.dart';
 import 'package:edutrack_vision/features/parent/controllers/parent_session.dart';
 import 'package:edutrack_vision/features/parent/screens/widgets/bottom_nav_bar.dart';
 import 'package:edutrack_vision/features/parent/screens/widgets/common_widgets.dart';
@@ -150,7 +150,6 @@ class _HomeContent extends StatefulWidget {
 }
 
 class _HomeContentState extends State<_HomeContent> {
-  final ParentService _parentService = ParentService();
   final ParentSession _session = ParentSession.instance;
 
   Future<OverviewStats>? _overviewFuture;
@@ -159,8 +158,24 @@ class _HomeContentState extends State<_HomeContent> {
   String _selectedPeriod = 'Tất cả';
   final List<String> _periods = const ['Tất cả', 'Tuần này', 'Tháng này'];
 
-  /// null = tất cả môn
-  String? _selectedSubject;
+  // Bộ lọc danh sách môn học (không ảnh hưởng thẻ KPI và biểu đồ)
+  static const String _all = 'Tất cả';
+  static const List<String> _levels = [
+    _all,
+    'Tốt',
+    'Khá',
+    'Cần chú ý',
+    'Chưa có điểm',
+  ];
+  static const List<String> _sorts = [
+    'Tên A–Z',
+    'Tập trung cao nhất',
+    'Tập trung thấp nhất',
+    'Vắng nhiều nhất',
+  ];
+  String _level = _all;
+  String _group = _all;
+  String _sort = _sorts.first;
 
   static const List<Color> _palette = [
     AppColors.primary,
@@ -191,7 +206,7 @@ class _HomeContentState extends State<_HomeContent> {
     if (!mounted) return;
     if (_keyOf(_session.selectedChild) != _loadedKey) {
       setState(() {
-        _selectedSubject = null;
+        _clearFilters();
         _loadOverview();
       });
     }
@@ -202,7 +217,7 @@ class _HomeContentState extends State<_HomeContent> {
     _loadedKey = _keyOf(child);
     _overviewFuture = child == null
         ? Future.value(const OverviewStats())
-        : _parentService.getOverviewStats(
+        : _session.service.getOverviewStats(
             studentId: child.id,
             classIds: child.classes.map((c) => c.id).toList(),
             period: _selectedPeriod,
@@ -226,6 +241,38 @@ class _HomeContentState extends State<_HomeContent> {
       _selectedPeriod = period;
       _loadOverview();
     });
+  }
+
+  void _clearFilters() {
+    _level = _all;
+    _group = _all;
+  }
+
+  /// Danh sách môn sau khi lọc và sắp xếp; môn chưa có điểm luôn xếp cuối khi
+  /// sắp theo độ tập trung.
+  List<SubjectFocus> _filterSubjects(List<SubjectFocus> subjects, String group) {
+    final avg = {for (final s in subjects) s: _avgPercent(s.dailyRecords)};
+    final order = {for (final (i, s) in subjects.indexed) s: i};
+    String levelOf(SubjectFocus s) {
+      final a = avg[s];
+      return a == null ? 'Chưa có điểm' : _levelLabel(a);
+    }
+
+    int compare(SubjectFocus a, SubjectFocus b) => switch (_sort) {
+          'Tập trung cao nhất' => (avg[b] ?? -1).compareTo(avg[a] ?? -1),
+          'Tập trung thấp nhất' => (avg[a] ?? 101).compareTo(avg[b] ?? 101),
+          'Vắng nhiều nhất' => b.absentSessions.compareTo(a.absentSessions),
+          _ => 0,
+        };
+
+    return subjects
+        .where((s) => _level == _all || levelOf(s) == _level)
+        .where((s) => group == _all || subjectGroup(s.subject) == group)
+        .toList()
+      ..sort((a, b) {
+        final c = compare(a, b);
+        return c != 0 ? c : order[a]!.compareTo(order[b]!);
+      });
   }
 
   String _periodRange() {
@@ -473,26 +520,20 @@ class _HomeContentState extends State<_HomeContent> {
         }
 
         final subjects = (snap.data ?? const OverviewStats()).subjects;
-        final String? selected =
-            subjects.any((s) => s.subject == _selectedSubject)
-                ? _selectedSubject
-                : null;
-        final shown = selected == null
-            ? subjects
-            : subjects.where((s) => s.subject == selected).toList();
+        // Chỉ đưa ra các khối mà học sinh có môn; đổi kỳ làm mất khối đang chọn thì về Tất cả
+        final present = subjects.map((s) => subjectGroup(s.subject)).toSet();
+        final groups = [_all, ...subjectGroups.where(present.contains)];
+        final group = groups.contains(_group) ? _group : _all;
+        final shown = _filterSubjects(subjects, group);
 
         return Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildKpiGrid(shown),
-              const SizedBox(height: 16),
-              if (subjects.isNotEmpty) ...[
-                _buildSubjectChips(subjects, selected),
-                const SizedBox(height: 14),
-              ],
-              _buildTrendCard(shown, selected),
+              _buildKpiRow(subjects),
+              const SizedBox(height: 12),
+              _buildTrendCard(subjects),
               const SizedBox(height: 18),
               Row(
                 children: [
@@ -503,15 +544,32 @@ class _HomeContentState extends State<_HomeContent> {
                 ],
               ),
               const SizedBox(height: 10),
+              if (subjects.isNotEmpty) ...[
+                _buildSubjectFilters(groups, group),
+                const SizedBox(height: 12),
+              ],
               if (shown.isEmpty)
                 AppCard(
                   child: Center(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 16),
-                      child: Text(
-                        'Chưa có dữ liệu buổi học trong kỳ này',
-                        style: AppTextStyles.caption,
-                      ),
+                      child: subjects.isEmpty
+                          ? const Text(
+                              'Chưa có dữ liệu buổi học trong kỳ này',
+                              style: AppTextStyles.caption,
+                            )
+                          : Column(
+                              children: [
+                                const Text(
+                                  'Không có môn nào khớp bộ lọc',
+                                  style: AppTextStyles.caption,
+                                ),
+                                TextButton(
+                                  onPressed: () => setState(_clearFilters),
+                                  child: const Text('Bỏ lọc'),
+                                ),
+                              ],
+                            ),
                     ),
                   ),
                 )
@@ -533,124 +591,82 @@ class _HomeContentState extends State<_HomeContent> {
     );
   }
 
-  // ── 4 thẻ KPI ────────────────────────────────────────────────────────────
-  Widget _buildKpiGrid(List<SubjectFocus> shown) {
-    final records = shown.expand((s) => s.dailyRecords).toList();
-    final avg = _avgPercent(records);
-    final attended = shown.fold<int>(0, (a, s) => a + s.attendedSessions);
-    final absent = shown.fold<int>(0, (a, s) => a + s.absentSessions);
+  // ── 3 thẻ KPI trên một dòng ──────────────────────────────────────────────
+  Widget _buildKpiRow(List<SubjectFocus> subjects) {
+    final avg = _avgPercent(subjects.expand((s) => s.dailyRecords));
+    final attended = subjects.fold<int>(0, (a, s) => a + s.attendedSessions);
+    final absent = subjects.fold<int>(0, (a, s) => a + s.absentSessions);
     final total = attended + absent;
     final rate = total > 0 ? (attended * 100 / total).round() : null;
 
-    SubjectFocus? best;
-    int bestAvg = -1;
-    for (final s in shown) {
-      final a = _avgPercent(s.dailyRecords);
-      if (a != null && a > bestAvg) {
-        best = s;
-        bestAvg = a;
-      }
-    }
-
-    return Column(
+    return Row(
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: _KpiCard(
-                icon: Icons.track_changes_rounded,
-                color: avg != null ? _levelColor(avg) : AppColors.textSecondary,
-                label: 'Tập trung trung bình',
-                value: avg != null ? '$avg%' : '--',
-                sub: avg != null ? _levelLabel(avg) : 'Chưa có dữ liệu',
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _KpiCard(
-                icon: Icons.emoji_events_rounded,
-                color: AppColors.primary,
-                label: 'Môn tập trung nhất',
-                value: best != null ? best.subject : '--',
-                sub: best != null ? '$bestAvg%' : 'Chưa có dữ liệu',
-              ),
-            ),
-          ],
+        Expanded(
+          child: _KpiCard(
+            icon: Icons.track_changes_rounded,
+            color: avg != null ? _levelColor(avg) : AppColors.textSecondary,
+            label: 'Tập trung TB',
+            value: avg != null ? '$avg%' : '--',
+            sub: avg != null ? _levelLabel(avg) : 'Chưa có dữ liệu',
+          ),
         ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: _KpiCard(
-                icon: Icons.check_circle_rounded,
-                color: AppColors.green,
-                label: 'Số buổi có mặt',
-                value: '$attended',
-                sub: 'trên $total buổi',
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _KpiCard(
-                icon: Icons.cancel_rounded,
-                color: AppColors.red,
-                label: 'Số buổi vắng',
-                value: '$absent',
-                sub: rate != null ? 'Chuyên cần $rate%' : 'Chưa có dữ liệu',
-              ),
-            ),
-          ],
+        const SizedBox(width: 8),
+        Expanded(
+          child: _KpiCard(
+            icon: Icons.check_circle_rounded,
+            color: AppColors.green,
+            label: 'Số buổi có mặt',
+            value: '$attended',
+            sub: 'trên $total buổi',
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _KpiCard(
+            icon: Icons.cancel_rounded,
+            color: AppColors.red,
+            label: 'Số buổi vắng',
+            value: '$absent',
+            sub: rate != null ? 'Chuyên cần $rate%' : 'Chưa có dữ liệu',
+          ),
         ),
       ],
     );
   }
 
-  // ── Chip lọc môn ─────────────────────────────────────────────────────────
-  Widget _buildSubjectChips(List<SubjectFocus> subjects, String? selected) {
-    final names = <String>['Tất cả môn', ...subjects.map((s) => s.subject)];
-    return SizedBox(
-      height: 36,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: names.length,
-        separatorBuilder: (context, index) => const SizedBox(width: 8),
-        itemBuilder: (context, i) {
-          final isAll = i == 0;
-          final name = names[i];
-          final active = isAll ? selected == null : selected == name;
-          return GestureDetector(
-            onTap: () => setState(() => _selectedSubject = isAll ? null : name),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: active ? AppColors.primary : Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: active ? AppColors.primary : AppColors.divider,
-                ),
-              ),
-              child: Text(
-                name,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: active ? Colors.white : AppColors.textSecondary,
-                ),
-              ),
-            ),
-          );
-        },
-      ),
+  // ── Bộ lọc danh sách môn ─────────────────────────────────────────────────
+  Widget _buildSubjectFilters(List<String> groups, String group) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        _FilterMenu(
+          label: 'Tập trung',
+          options: _levels,
+          value: _level,
+          onSelected: (v) => setState(() => _level = v),
+        ),
+        _FilterMenu(
+          label: 'Khối môn',
+          options: groups,
+          value: group,
+          onSelected: (v) => setState(() => _group = v),
+        ),
+        _FilterMenu(
+          label: 'Sắp xếp',
+          options: _sorts,
+          value: _sort,
+          onSelected: (v) => setState(() => _sort = v),
+        ),
+      ],
     );
   }
 
   // ── Biểu đồ xu hướng ─────────────────────────────────────────────────────
-  Widget _buildTrendCard(List<SubjectFocus> shown, String? selected) {
+  Widget _buildTrendCard(List<SubjectFocus> subjects) {
     final Map<String, List<int>> byDate = {};
     final Set<String> noScoreDates = {}; // ngày có mặt nhưng chưa có điểm
-    for (final s in shown) {
+    for (final s in subjects) {
       for (final r in s.dailyRecords) {
         if (r.isPresent && r.percent >= 0) {
           byDate.putIfAbsent(r.date, () => []).add(r.percent);
@@ -728,7 +744,7 @@ class _HomeContentState extends State<_HomeContent> {
                   style: AppTextStyles.heading3,
                 ),
               ),
-              Text(selected ?? 'Tất cả môn', style: AppTextStyles.caption),
+              const Text('Tất cả môn', style: AppTextStyles.caption),
             ],
           ),
           const SizedBox(height: 16),
@@ -1077,7 +1093,7 @@ class _KpiCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
@@ -1092,45 +1108,96 @@ class _KpiCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.13),
-              borderRadius: BorderRadius.circular(11),
-            ),
-            child: Icon(icon, size: 20, color: color),
+          Row(
+            children: [
+              Icon(icon, size: 20, color: color),
+              const SizedBox(width: 6),
+              Expanded(
+                child: _fit(
+                  value,
+                  const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 12),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              color: AppColors.textPrimary,
-            ),
-          ),
+          const SizedBox(height: 4),
+          _fit(label, AppTextStyles.caption),
           const SizedBox(height: 2),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.caption,
-          ),
-          const SizedBox(height: 3),
-          Text(
+          _fit(
             sub,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              color: color,
-            ),
+            TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: color),
           ),
         ],
+      ),
+    );
+  }
+
+  // Một dòng, thu nhỏ chữ trên màn hình hẹp thay vì cắt bớt
+  Widget _fit(String text, TextStyle style) => FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Text(text, maxLines: 1, style: style),
+      );
+}
+
+// ─── Nút lọc có menu thả xuống ───────────────────────────────────────────────
+/// Lựa chọn đầu tiên là mặc định: nút hiện tên bộ lọc; chọn mục khác thì nút
+/// đổi màu và hiện mục đó.
+class _FilterMenu extends StatelessWidget {
+  final String label;
+  final List<String> options;
+  final String value;
+  final ValueChanged<String> onSelected;
+
+  const _FilterMenu({
+    required this.label,
+    required this.options,
+    required this.value,
+    required this.onSelected,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final active = value != options.first;
+    final color = active ? Colors.white : AppColors.textSecondary;
+    return PopupMenuButton<String>(
+      tooltip: label,
+      initialValue: value,
+      onSelected: onSelected,
+      position: PopupMenuPosition.under,
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(20),
+      itemBuilder: (_) => [
+        for (final o in options)
+          CheckedPopupMenuItem(value: o, checked: o == value, child: Text(o)),
+      ],
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+        decoration: BoxDecoration(
+          color: active ? AppColors.primary : Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: active ? AppColors.primary : AppColors.divider,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              active ? value : label,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: color,
+              ),
+            ),
+            Icon(Icons.arrow_drop_down_rounded, size: 20, color: color),
+          ],
+        ),
       ),
     );
   }

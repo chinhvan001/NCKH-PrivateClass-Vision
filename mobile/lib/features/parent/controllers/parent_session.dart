@@ -18,6 +18,7 @@ class ParentSession extends ChangeNotifier {
   static ParentSession instance = ParentSession();
 
   final ParentService _service;
+  ParentService get service => _service;
   StreamSubscription<List<LinkedChild>>? _sub;
   String? _uid;
   String? _email;

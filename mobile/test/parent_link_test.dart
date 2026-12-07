@@ -193,6 +193,61 @@ void main() {
       expect(find.text('Đổi'), findsNothing);
     }));
 
+    testWidgets('lọc môn theo độ tập trung, khối và sắp xếp; thẻ KPI vẫn tính mọi môn', (tester) async => ignoringOverflow(() async {
+      final db = await tester.runAsync(() async {
+        final db = await seedDb();
+        // (có mặt, điểm) của từng môn; Hóa học có mặt nhưng chưa có điểm
+        const lessons = {'Toán': (true, 90), 'Vật lý': (true, 50), 'Ngữ văn': (true, 70), 'Hóa học': (true, null), 'Lịch sử': (false, null)};
+        for (final MapEntry(key: subject, value: (present, score)) in lessons.entries) {
+          await db.collection('sessions').doc(subject).set({
+            'class_id': 'c1', 'subject': subject, 'session_date': '2026-11-16', 'start_time': '07:00',
+            'end_time': '07:45', 'period': 1, 'status': 'completed',
+          });
+          await db.collection('students').doc('s1').collection('reports').doc(subject).set({
+            'session_id': subject, 'class_id': 'c1', 'is_present': present, 'attention_score': score,
+          });
+        }
+        return db;
+      });
+      await pumpHome(tester, db!, 'p1');
+      await tester.binding.setSurfaceSize(const Size(430, 2000)); // thấy hết danh sách môn
+      await settle(tester);
+
+      // Các môn đang hiện, từ trên xuống
+      List<String> shown() {
+        final names = ['Toán', 'Vật lý', 'Ngữ văn', 'Hóa học', 'Lịch sử'].where((s) => find.text(s).evaluate().isNotEmpty).toList();
+        return names..sort((a, b) => tester.getTopLeft(find.text(a)).dy.compareTo(tester.getTopLeft(find.text(b)).dy));
+      }
+
+      Future<void> choose(String filter, String option) async {
+        await tester.tap(find.byTooltip(filter));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(option).last, warnIfMissed: false); // chữ nằm trong IgnorePointer của mục menu
+        await tester.pumpAndSettle();
+      }
+
+      expect(shown(), hasLength(5));
+      expect(find.text('Môn tập trung nhất'), findsNothing);
+
+      await choose('Sắp xếp', 'Tập trung thấp nhất');
+      expect(shown().take(3), ['Vật lý', 'Ngữ văn', 'Toán']); // chưa có điểm xếp cuối
+      await choose('Khối môn', 'Tự nhiên');
+      expect(shown(), ['Vật lý', 'Toán', 'Hóa học']);
+      await choose('Sắp xếp', 'Tập trung cao nhất');
+      expect(shown(), ['Toán', 'Vật lý', 'Hóa học']);
+      await choose('Tập trung', 'Cần chú ý');
+      expect(shown(), ['Vật lý']);
+      expect(find.text('70%'), findsWidgets); // trung bình của 90, 50, 70: không đổi theo bộ lọc
+
+      await choose('Tập trung', 'Khá'); // không có môn tự nhiên nào
+      expect(shown(), isEmpty);
+      await tester.tap(find.text('Bỏ lọc'));
+      await tester.pumpAndSettle();
+      expect(shown(), hasLength(5));
+      await choose('Sắp xếp', 'Vắng nhiều nhất');
+      expect(shown().first, 'Lịch sử');
+    }));
+
     testWidgets('phụ huynh chưa liên kết: hiện màn hình Chưa liên kết học sinh', (tester) async => ignoringOverflow(() async {
       final db = await tester.runAsync(seedDb);
       await pumpHome(tester, db!, 'p_empty', email: 'x@gmail.com');
