@@ -28,6 +28,8 @@ class _MainScreenState extends State<MainScreen> {
   final GlobalKey<SessionListScreenState> _sessionsKey =
       GlobalKey<SessionListScreenState>();
   final GlobalKey<ClassScreenState> _classesKey = GlobalKey<ClassScreenState>();
+  final GlobalKey<SeatingManagerScreenState> _homeroomKey =
+      GlobalKey<SeatingManagerScreenState>();
 
   late final List<Widget> _screens = [
     SessionListScreen(
@@ -40,7 +42,11 @@ class _MainScreenState extends State<MainScreen> {
       firestore: widget.firestore,
       teacherId: widget.teacherId,
     ),
-    const SeatingManagerScreen(),
+    SeatingManagerScreen(
+      key: _homeroomKey,
+      firestore: widget.firestore,
+      teacherId: widget.teacherId,
+    ),
     AccountScreen(onLogout: () => widget.onLogout?.call()),
   ];
 
@@ -52,6 +58,9 @@ class _MainScreenState extends State<MainScreen> {
         break;
       case 1:
         _classesKey.currentState?.reload(silent: true);
+        break;
+      case 2:
+        _homeroomKey.currentState?.reload();
         break;
     }
   }
@@ -109,13 +118,13 @@ class _MainScreenState extends State<MainScreen> {
             BottomNavigationBarItem(
               icon: Padding(
                 padding: EdgeInsets.symmetric(vertical: 4.0),
-                child: Icon(Icons.grid_view_rounded, size: 22),
+                child: Icon(Icons.groups_outlined, size: 22),
               ),
               activeIcon: Padding(
                 padding: EdgeInsets.symmetric(vertical: 4.0),
-                child: Icon(Icons.grid_view_rounded, size: 22),
+                child: Icon(Icons.groups, size: 22),
               ),
-              label: 'Sơ đồ lớp',
+              label: 'Lớp chủ nhiệm',
             ),
             BottomNavigationBarItem(
               icon: Padding(

@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:edutrack_vision/features/teacher/seating_manager/screens/seating_grid.dart';
@@ -6,6 +7,11 @@ import 'package:edutrack_vision/features/teacher/seating_manager/screens/seating
 import 'package:edutrack_vision/features/teacher/seating_manager/screens/student_picker_sheet.dart';
 
 import '../../../../../core/constants/app_colors.dart';
+import '../../../../core/models/parent_model.dart';
+import '../../../../core/models/session_model.dart';
+import '../../../../core/services/parent_service.dart';
+import '../../../parent/screens/widgets/student_overview.dart';
+import '../widgets/homeroom_overview.dart';
 import 'seat_models.dart';
 import '../widgets/seating_components.dart';
 import 'seating_manager_repository.dart';
@@ -23,14 +29,21 @@ class _NotLoggedInException implements Exception {
 
 class SeatingManagerScreen extends StatefulWidget {
   final String? classId;
+  final FirebaseFirestore? firestore;
+  final String? teacherId;
 
-  const SeatingManagerScreen({super.key, this.classId});
+  const SeatingManagerScreen({
+    super.key,
+    this.classId,
+    this.firestore,
+    this.teacherId,
+  });
 
   @override
-  State<SeatingManagerScreen> createState() => _SeatingManagerScreenState();
+  State<SeatingManagerScreen> createState() => SeatingManagerScreenState();
 }
 
-class _SeatingManagerScreenState extends State<SeatingManagerScreen> {
+class SeatingManagerScreenState extends State<SeatingManagerScreen> {
   String? _targetClassId;
   // Một stream duy nhất từ classes: thông tin lớp + seat_map + roster.
   Stream<ClassSeatData>? _classSeatStream;
@@ -41,7 +54,10 @@ class _SeatingManagerScreenState extends State<SeatingManagerScreen> {
   int _rows = ClassInfo.fallback.rows;
   int _cols = ClassInfo.fallback.cols;
 
-  final SeatingManagerRepository _repository = SeatingManagerRepository();
+  late final SeatingManagerRepository _repository = SeatingManagerRepository(
+    firestore: widget.firestore,
+  );
+  Future<List<SessionModel>>? _sessionsFuture;
 
   ManagerMode _mode = ManagerMode.view;
   bool _isSaving = false;
@@ -57,7 +73,7 @@ class _SeatingManagerScreenState extends State<SeatingManagerScreen> {
   @override
   void initState() {
     super.initState();
-    _teacherId = FirebaseAuth.instance.currentUser?.uid;
+    _teacherId = widget.teacherId ?? FirebaseAuth.instance.currentUser?.uid;
     _savedSeats = List.filled(_rows * _cols, null);
     _draftSeats = List.filled(_rows * _cols, null);
     _resolveFuture = _resolveClass();
@@ -75,6 +91,20 @@ class _SeatingManagerScreenState extends State<SeatingManagerScreen> {
       classId,
       teacherId: teacherId,
     );
+    _sessionsFuture = _repository.classSessions(classId);
+  }
+
+  /// Đọc lại các tiết của lớp cho phần tổng quan (sơ đồ tự cập nhật theo stream).
+  Future<void> reload() async {
+    final classId = _targetClassId;
+    if (classId == null || !mounted) return;
+    final future = _repository.classSessions(classId);
+    setState(() => _sessionsFuture = future);
+    try {
+      await future;
+    } catch (_) {
+      // Lỗi đã hiển thị bởi FutureBuilder
+    }
   }
 
   // Cập nhật lại kích thước ma trận khi classes.row_count/column_count
@@ -112,8 +142,8 @@ class _SeatingManagerScreenState extends State<SeatingManagerScreen> {
     bool hasGhost(List<String?> seats) =>
         seats.any((s) => s != null && !_rosterIds.contains(s));
     List<String?> clean(List<String?> seats) => [
-          for (final s in seats) (s != null && _rosterIds.contains(s)) ? s : null,
-        ];
+      for (final s in seats) (s != null && _rosterIds.contains(s)) ? s : null,
+    ];
     if (hasGhost(_draftSeats)) _draftSeats = clean(_draftSeats);
     if (hasGhost(_savedSeats)) _savedSeats = clean(_savedSeats);
   }
@@ -124,17 +154,17 @@ class _SeatingManagerScreenState extends State<SeatingManagerScreen> {
           .length;
 
   String _accessErrorMessage(Object? error) {
-  if (error is NoClassFoundException) {
-    return 'Bạn không có lớp chủ nhiệm nào cả.';
+    if (error is NoClassFoundException) {
+      return 'Bạn không có lớp chủ nhiệm nào cả.';
+    }
+    if (error is ClassAccessDeniedException) {
+      return 'Bạn không có quyền truy cập lớp học này.';
+    }
+    if (error is _NotLoggedInException) {
+      return 'Vui lòng đăng nhập để xem sơ đồ lớp.';
+    }
+    return 'Không tải được thông tin lớp học: $error';
   }
-  if (error is ClassAccessDeniedException) {
-    return 'Bạn không có quyền truy cập lớp học này.';
-  }
-  if (error is _NotLoggedInException) {
-    return 'Vui lòng đăng nhập để xem sơ đồ lớp.';
-  }
-  return 'Không tải được thông tin lớp học: $error';
-}
 
   List<SeatStudent> _unassignedStudents(List<SeatStudent> allStudents) {
     final usedIds = _draftSeats.where((s) => s != null).toSet();
@@ -214,8 +244,10 @@ class _SeatingManagerScreenState extends State<SeatingManagerScreen> {
       setState(() {
         _savedSeats = List.from(_draftSeats);
         // Báo trước chữ ký sau khi lưu để snapshot cũ không ghi đè sơ đồ.
-        _lastRosterSignature =
-            SeatingLayoutBuilder.signatureAfterSave(_draftSeats, _cols);
+        _lastRosterSignature = SeatingLayoutBuilder.signatureAfterSave(
+          _draftSeats,
+          _cols,
+        );
         _mode = ManagerMode.view;
         _isSaving = false;
       });
@@ -256,7 +288,8 @@ class _SeatingManagerScreenState extends State<SeatingManagerScreen> {
             ),
           );
         }
-        return _buildScreen(context);
+        // Bọc cả chế độ sửa: sửa xong quay lại đúng tab Sơ đồ lớp
+        return DefaultTabController(length: 3, child: _buildScreen(context));
       },
     );
   }
@@ -324,10 +357,10 @@ class _SeatingManagerScreenState extends State<SeatingManagerScreen> {
   Widget _buildHeader(ClassInfo classInfo) {
     final title = _mode == ManagerMode.edit
         ? 'Sắp xếp chỗ ngồi'
-        : 'Quản lý sơ đồ lớp';
+        : 'Lớp chủ nhiệm';
     final subtitle = _mode == ManagerMode.edit
         ? 'Sơ đồ ${_rows}x$_cols · ${classInfo.className}'
-        : 'Phòng ${classInfo.roomName} · Lớp chủ nhiệm';
+        : '${classInfo.className} · Phòng ${classInfo.roomName}';
 
     return Container(
       width: double.infinity,
@@ -478,28 +511,183 @@ class _SeatingManagerScreenState extends State<SeatingManagerScreen> {
       'size': roster.length,
     };
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
+    const padding = EdgeInsets.fromLTRB(16, 16, 16, 24);
+    // Nền màu ở trên che mực của ListTile và TabBar nếu thiếu Material này
+    return Material(
+      type: MaterialType.transparency,
       child: Column(
         children: [
-          HomeroomInfoCard(info: homeroomInfo),
-          const SizedBox(height: 20),
-          if (_assignedCount > 0)
-            ..._buildAssignedView(roster)
-          else
-            ..._buildEmptyView(roster),
+          const TabBar(
+            labelColor: AppColors.brand,
+            unselectedLabelColor: AppColors.muted,
+            indicatorColor: AppColors.brand,
+            dividerColor: AppColors.hair,
+            labelStyle: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+            tabs: [
+              Tab(text: 'Tổng quan'),
+              Tab(text: 'Sơ đồ lớp'),
+              Tab(text: 'Học sinh'),
+            ],
+          ),
+          Expanded(
+            child: TabBarView(
+              children: [
+                RefreshIndicator(
+                  onRefresh: reload,
+                  child: ListView(
+                    padding: padding,
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: [
+                      HomeroomInfoCard(info: homeroomInfo),
+                      const SizedBox(height: 12),
+                      CountCard(
+                        assignedCount: _assignedCount,
+                        totalSize: roster.length,
+                      ),
+                      const SizedBox(height: 16),
+                      _buildStats(roster.length),
+                    ],
+                  ),
+                ),
+                SingleChildScrollView(
+                  padding: padding,
+                  child: Column(
+                    children: _assignedCount > 0
+                        ? _buildAssignedView(roster)
+                        : _buildEmptyView(roster),
+                  ),
+                ),
+                _buildStudentList(roster, classInfo, padding),
+              ],
+            ),
+          ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildStats(int classSize) {
+    return FutureBuilder<List<SessionModel>>(
+      future: _sessionsFuture,
+      builder: (context, snap) {
+        if (snap.hasError) {
+          return Text(
+            'Không tải được thông số của lớp: ${snap.error}',
+            style: const TextStyle(fontSize: 13, color: Colors.red),
+          );
+        }
+        final sessions = snap.data;
+        if (sessions == null) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        return HomeroomStatsView(stats: homeroomStats(sessions, classSize));
+      },
+    );
+  }
+
+  Widget _buildStudentList(
+    List<SeatStudent> roster,
+    ClassInfo classInfo,
+    EdgeInsets padding,
+  ) {
+    if (roster.isEmpty) {
+      return const Center(
+        child: Text(
+          'Lớp chưa có học sinh.',
+          style: TextStyle(fontSize: 14, color: AppColors.muted),
+        ),
+      );
+    }
+    return ListView.separated(
+      padding: padding,
+      itemCount: roster.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
+      itemBuilder: (context, i) {
+        final student = roster[i];
+        final seat = _savedSeats.indexOf(student.id);
+        return ListTile(
+          tileColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: const BorderSide(color: AppColors.hair),
+          ),
+          leading: CircleAvatar(
+            backgroundColor: AppColors.lightBlue,
+            child: Text(
+              student.short.characters.first.toUpperCase(),
+              style: const TextStyle(
+                fontWeight: FontWeight.w800,
+                color: AppColors.brand,
+              ),
+            ),
+          ),
+          title: Text(
+            student.name,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: AppColors.navy,
+            ),
+          ),
+          subtitle: Text(
+            seat < 0 ? 'Chưa xếp chỗ' : 'Ghế ${seatIdForIndex(seat)}',
+            style: const TextStyle(fontSize: 12, color: AppColors.muted),
+          ),
+          trailing: const Icon(Icons.chevron_right, color: AppColors.muted),
+          onTap: () => _openStudent(student, classInfo),
+        );
+      },
+    );
+  }
+
+  /// Thông số của một học sinh, giống trang chủ phụ huynh.
+  void _openStudent(SeatStudent student, ClassInfo classInfo) {
+    final child = LinkedChild(
+      id: student.id,
+      name: student.name,
+      birthday: '',
+      gender: '',
+      classes: [
+        ChildClass(
+          id: _targetClassId!,
+          name: classInfo.className,
+          schoolYear: classInfo.schoolYear,
+        ),
+      ],
+    );
+    final service = ParentService(db: widget.firestore);
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (context) => Scaffold(
+          backgroundColor: AppColors.appBg,
+          body: StudentOverview(
+            child: child,
+            service: service,
+            leading: const BackButton(color: Colors.white),
+          ),
+        ),
       ),
     );
   }
 
   List<Widget> _buildAssignedView(List<SeatStudent> roster) {
     return [
-      CountCard(
-        assignedCount: _assignedCount,
-        totalSize: roster.isNotEmpty ? roster.length : (_rows * _cols),
+      Align(
+        alignment: Alignment.centerRight,
+        child: TextButton.icon(
+          style: TextButton.styleFrom(
+            foregroundColor: AppColors.brand,
+            visualDensity: VisualDensity.compact,
+          ),
+          onPressed: () => setState(() {
+            _draftSeats = List.from(_savedSeats);
+            _mode = ManagerMode.edit;
+          }),
+          icon: const Icon(Icons.edit, size: 15),
+          label: const Text('Chỉnh sửa', style: TextStyle(fontSize: 13)),
+        ),
       ),
-      const SizedBox(height: 16),
       SeatingGrid(
         rows: _rows,
         cols: _cols,
@@ -509,33 +697,6 @@ class _SeatingManagerScreenState extends State<SeatingManagerScreen> {
         lockedCells: _lockedCells,
         onTapCell: (_) {},
         onSwapSeats: (_, _) {},
-      ),
-      const SizedBox(height: 16),
-      SizedBox(
-        width: double.infinity,
-        height: 48,
-        child: ElevatedButton.icon(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.brand,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            elevation: 0,
-          ),
-          onPressed: () => setState(() {
-            _draftSeats = List.from(_savedSeats);
-            _mode = ManagerMode.edit;
-          }),
-          icon: const Icon(Icons.edit, size: 18, color: Colors.white),
-          label: const Text(
-            'Chỉnh sửa sơ đồ',
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
-            ),
-          ),
-        ),
       ),
     ];
   }

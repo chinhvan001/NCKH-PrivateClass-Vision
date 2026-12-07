@@ -4,11 +4,14 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/constants/firestore_constants.dart';
+import '../../shared/seat_status.dart';
 
 /// Giám sát trực tiếp của tiết đang diễn ra: backend chép kết quả camera AI
 /// (30 giây/lần) lên `session_live/{sessionId}`, chỉ giáo viên của tiết đọc.
-/// Bản đó theo ghế (S01...), không có tên hay mã học sinh: [seatNames] ghép
-/// ghế với tên từ map ghế của tiết. Có cảnh báo mới thì báo bằng SnackBar.
+/// Mỗi kết quả là một thông báo theo giờ; chạm để xem từng em. Bản đó theo
+/// ghế (S01...), không có tên hay mã học sinh: [seatNames] ghép ghế với tên từ
+/// map ghế của tiết. Có cảnh báo mới thì báo bằng SnackBar.
 class LiveMonitorCard extends StatefulWidget {
   const LiveMonitorCard({
     super.key,
@@ -25,23 +28,30 @@ class LiveMonitorCard extends StatefulWidget {
   State<LiveMonitorCard> createState() => _LiveMonitorCardState();
 }
 
-const _seatStatus = {
-  'focused': ('Tập trung', Color(0xFF137A41)),
-  'distracted': ('Mất tập trung', Color(0xFFD97706)),
-  'drowsy': ('Buồn ngủ', Color(0xFFDC2626)),
-  'away': ('Không có mặt', Color(0xFF6B7280)),
-};
-
 const _alertTypes = {
   'head_drop': 'Cúi đầu kéo dài',
   'back_turn': 'Quay lưng lại',
   'side_conversation': 'Nói chuyện riêng',
 };
 
+/// Một thông báo: giờ camera AI gửi và các ghế theo trạng thái.
+typedef _Notice = ({DateTime at, Map<SeatStatus, List<String>> seats});
+
 class _LiveMonitorCardState extends State<LiveMonitorCard> {
+  static const int _collapsedCount = 4;
+
+  // Em cần chú ý hiện trước
+  static const _order = [
+    SeatStatus.drowsy,
+    SeatStatus.distracted,
+    SeatStatus.focused,
+    SeatStatus.away,
+  ];
+
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _subscription;
   Map<String, dynamic>? _live;
   bool _loaded = false;
+  bool _showAll = false;
   String? _error;
   final Set<String> _seenAlerts = {};
 
@@ -49,7 +59,7 @@ class _LiveMonitorCardState extends State<LiveMonitorCard> {
   void initState() {
     super.initState();
     _subscription = (widget.firestore ?? FirebaseFirestore.instance)
-        .collection('session_live')
+        .collection(FirestoreConstants.sessionLive)
         .doc(widget.sessionId)
         .snapshots()
         .listen(_onSnapshot, onError: (Object e) {
@@ -67,6 +77,9 @@ class _LiveMonitorCardState extends State<LiveMonitorCard> {
     final id = (seat ?? '').toString();
     return widget.seatNames[id] ?? 'Ghế $id';
   }
+
+  /// Ở đây `away` là camera không thấy em đó lúc gửi, chưa chắc vắng cả tiết.
+  String _label(SeatStatus s) => s == SeatStatus.away ? 'Không thấy' : s.label;
 
   List<Map<String, dynamic>> _alerts(Map<String, dynamic>? live) => [
         for (final a in (live?['alerts'] as List? ?? const []))
@@ -103,26 +116,47 @@ class _LiveMonitorCardState extends State<LiveMonitorCard> {
     }
   }
 
+  /// Các thông báo, mới nhất trước. Backend cũ chưa ghi `history` thì chỉ có
+  /// bản mới nhất.
+  List<_Notice> _notices(Map<String, dynamic>? live) {
+    final notices = <_Notice>[];
+    for (final entry in (live?['history'] as List? ?? const [])) {
+      if (entry is! Map || entry['at'] is! Timestamp) continue;
+      notices.add(_notice(entry['at'] as Timestamp, {
+        for (final status in SeatStatus.values)
+          for (final seat in (entry[status.name] as List? ?? const []))
+            seat.toString(): status,
+      }));
+    }
+    final seats = live?['seats'];
+    final at = live?['captured_at'];
+    if (notices.isEmpty && seats is Map && seats.isNotEmpty && at is Timestamp) {
+      notices.add(_notice(at, {
+        for (final e in seats.entries)
+          if (e.value is Map)
+            e.key.toString(): SeatStatus.parse((e.value as Map)['status']) ?? SeatStatus.away,
+      }));
+    }
+    return notices.reversed.toList();
+  }
+
+  /// Tính theo học sinh của tiết: em camera chưa thấy lần nào không có trong kết
+  /// quả vẫn được đếm, người ở ghế không có học sinh thì bỏ qua.
+  _Notice _notice(Timestamp at, Map<String, SeatStatus> statuses) {
+    final ids = widget.seatNames.isEmpty ? statuses.keys : widget.seatNames.keys;
+    final seats = <SeatStatus, List<String>>{};
+    for (final id in ids) {
+      seats.putIfAbsent(statuses[id] ?? SeatStatus.away, () => []).add(id);
+    }
+    return (at: at.toDate().toLocal(), seats: seats);
+  }
+
   @override
   Widget build(BuildContext context) {
     final live = _live;
-    final seats = <String, Map<String, dynamic>>{
-      for (final e in ((live?['seats'] as Map?) ?? const {}).entries)
-        if (e.value is Map) e.key.toString(): Map<String, dynamic>.from(e.value as Map),
-    };
-    final counts = <String, int>{};
-    for (final s in seats.values) {
-      final status = (s['status'] ?? '').toString();
-      counts[status] = (counts[status] ?? 0) + 1;
-    }
-    final attention = seats.entries
-        .where((e) => e.value['status'] == 'drowsy' || e.value['status'] == 'distracted')
-        .toList()
-      ..sort((a, b) => ((a.value['concentration'] as num?) ?? 0)
-          .compareTo((b.value['concentration'] as num?) ?? 0));
-    final captured = live?['captured_at'];
-    final updated = captured is Timestamp ? captured.toDate() : null;
-    final paused = live?['session_status'] == 'paused';
+    final notices = _notices(live);
+    final shown = _showAll ? notices : notices.take(_collapsedCount).toList();
+    final alerts = _alerts(live);
 
     return Container(
       width: double.infinity,
@@ -132,73 +166,132 @@ class _LiveMonitorCardState extends State<LiveMonitorCard> {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: const Color(0xFFE5E7EB)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.videocam_outlined, color: AppColors.brand, size: 20),
-              const SizedBox(width: 8),
-              const Expanded(
-                child: Text(
-                  'Giám sát trực tiếp',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.navy),
-                ),
-              ),
-              Text(
-                paused
-                    ? 'Tạm dừng'
-                    : updated == null
-                        ? ''
-                        : 'Cập nhật ${_hms(updated.toLocal())}',
-                style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          if (_error != null)
-            Text('Không đọc được dữ liệu trực tiếp: $_error',
-                style: const TextStyle(color: Colors.redAccent, fontSize: 13))
-          else if (!_loaded || seats.isEmpty)
-            const Text(
-              'Đang chờ camera AI gửi kết quả (30 giây/lần)...',
-              style: TextStyle(fontSize: 13, color: Color(0xFF6B7280)),
-            )
-          else ...[
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                for (final entry in _seatStatus.entries)
-                  _chip('${entry.value.$1}: ${counts[entry.key] ?? 0}', entry.value.$2),
+                const Icon(Icons.videocam_outlined, color: AppColors.brand, size: 20),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'Giám sát trực tiếp',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.navy),
+                  ),
+                ),
+                Text(
+                  live?['session_status'] == 'paused' ? 'Tạm dừng' : '30 giây/lần',
+                  style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+                ),
               ],
             ),
-            if (attention.isNotEmpty) ...[
-              const SizedBox(height: 14),
-              const Text('Cần chú ý',
-                  style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.navy)),
-              const SizedBox(height: 6),
-              for (final e in attention.take(6))
-                _line(
-                  _who(e.key),
-                  '${_seatStatus[e.value['status']]?.$1 ?? e.value['status']} · ${e.value['concentration'] ?? '--'}%',
-                  _seatStatus[e.value['status']]?.$2 ?? Colors.grey,
+            const SizedBox(height: 12),
+            if (_error != null)
+              Text('Không đọc được dữ liệu trực tiếp: $_error',
+                  style: const TextStyle(color: Colors.redAccent, fontSize: 13))
+            else if (notices.isEmpty)
+              const Text(
+                'Đang chờ camera AI gửi kết quả (30 giây/lần)...',
+                style: TextStyle(fontSize: 13, color: Color(0xFF6B7280)),
+              )
+            else ...[
+              for (final (i, n) in shown.indexed) _buildNotice(n, newest: i == 0),
+              if (notices.length > _collapsedCount)
+                Center(
+                  child: TextButton(
+                    onPressed: () => setState(() => _showAll = !_showAll),
+                    child: Text(_showAll ? 'Thu gọn' : 'Xem tất cả ${notices.length} thông báo'),
+                  ),
                 ),
             ],
-          ],
-          if (_alerts(live).isNotEmpty) ...[
-            const SizedBox(height: 14),
-            Text('Cảnh báo gần đây (${live?['alert_count'] ?? _alerts(live).length})',
-                style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.navy)),
-            const SizedBox(height: 6),
-            for (final a in _alerts(live).take(5))
-              _line(
-                '${_alertTypes[a['type']] ?? a['type']} · ${_who(a['seat_id'])}',
-                'phút ${(((a['start_sec'] as num?) ?? 0) / 60).floor()} · ${((a['duration_sec'] as num?) ?? 0).round()} giây',
-                const Color(0xFFB45309),
+            if (alerts.isNotEmpty)
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                shape: const Border(),
+                title: Text('Cảnh báo gần đây (${live?['alert_count'] ?? alerts.length})',
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.navy)),
+                children: [
+                  for (final a in alerts.take(5))
+                    _alertLine(
+                      '${_alertTypes[a['type']] ?? a['type']} · ${_who(a['seat_id'])}',
+                      'phút ${(((a['start_sec'] as num?) ?? 0) / 60).floor()} · ${((a['duration_sec'] as num?) ?? 0).round()} giây',
+                    ),
+                ],
               ),
           ],
-        ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNotice(_Notice notice, {required bool newest}) {
+    final seats = notice.seats;
+    return Container(
+      // Khóa theo giờ: thông báo đang mở vẫn mở khi có thông báo mới chen lên đầu
+      key: ValueKey(notice.at),
+      margin: const EdgeInsets.only(bottom: 8),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: newest ? const Color(0xFFEFF6FF) : AppColors.appBg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: newest ? const Color(0xFFBFDBFE) : AppColors.hair),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: ExpansionTile(
+          tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+          childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          expandedCrossAxisAlignment: CrossAxisAlignment.start,
+          shape: const Border(),
+          title: Row(
+            children: [
+              const Icon(Icons.notifications_none_rounded, size: 16, color: AppColors.brand),
+              const SizedBox(width: 6),
+              Text(_hms(notice.at),
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppColors.navy)),
+              if (newest) ...[
+                const SizedBox(width: 8),
+                const Text('Mới nhất',
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.brand)),
+              ],
+            ],
+          ),
+          subtitle: Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final s in SeatStatus.values)
+                  if (s != SeatStatus.away || seats.containsKey(s))
+                    _chip('${_label(s)}: ${seats[s]?.length ?? 0}', s),
+              ],
+            ),
+          ),
+          children: [
+            for (final s in _order)
+              if (seats[s] case final ids?) ...[
+                Padding(
+                  padding: const EdgeInsets.only(top: 8, bottom: 4),
+                  child: Text('${_label(s)} (${ids.length})',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: s.color)),
+                ),
+                for (final id in ids)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
+                      children: [
+                        _dot(s.color),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text(_who(id), style: const TextStyle(fontSize: 13))),
+                      ],
+                    ),
+                  ),
+              ],
+          ],
+        ),
       ),
     );
   }
@@ -206,23 +299,27 @@ class _LiveMonitorCardState extends State<LiveMonitorCard> {
   static String _hms(DateTime t) =>
       '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}:${t.second.toString().padLeft(2, '0')}';
 
-  Widget _chip(String text, Color color) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+  Widget _dot(Color color) =>
+      Container(width: 6, height: 6, decoration: BoxDecoration(color: color, shape: BoxShape.circle));
+
+  Widget _chip(String text, SeatStatus status) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.1),
+          color: status.background,
           borderRadius: BorderRadius.circular(20),
         ),
-        child: Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: color)),
+        child: Text(text, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: status.color)),
       );
 
-  Widget _line(String left, String right, Color color) => Padding(
+  Widget _alertLine(String left, String right) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 3),
         child: Row(
           children: [
-            Container(width: 6, height: 6, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+            _dot(const Color(0xFFB45309)),
             const SizedBox(width: 8),
             Expanded(child: Text(left, style: const TextStyle(fontSize: 13))),
-            Text(right, style: TextStyle(fontSize: 12, color: color, fontWeight: FontWeight.w600)),
+            Text(right,
+                style: const TextStyle(fontSize: 12, color: Color(0xFFB45309), fontWeight: FontWeight.w600)),
           ],
         ),
       );

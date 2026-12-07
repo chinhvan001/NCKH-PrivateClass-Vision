@@ -7,12 +7,15 @@ import '../../../../core/constants/firestore_constants.dart';
 import '../../../../core/models/session_model.dart';
 import '../../../../core/models/session_student_model.dart';
 import '../../../../core/models/student_model.dart';
+import '../../../../core/utils/firestore_parsers.dart';
+import '../../shared/seat_status.dart';
 
 class SessionDetailController extends ChangeNotifier {
   final String sessionId;
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final FirebaseFirestore _firestore;
 
-  SessionDetailController({required this.sessionId}) {
+  SessionDetailController({required this.sessionId, FirebaseFirestore? firestore})
+      : _firestore = firestore ?? FirebaseFirestore.instance {
     init();
   }
 
@@ -32,6 +35,7 @@ class SessionDetailController extends ChangeNotifier {
   final Map<String, StudentModel> _studentDetails = {};
   StreamSubscription? _subscription;
   StreamSubscription? _seatsSubscription;
+  StreamSubscription? _liveSubscription;
 
   /// Document tiết và map ghế (session_seats) mới nhất; dựng lại danh sách
   /// khi có đủ cả hai.
@@ -39,6 +43,16 @@ class SessionDetailController extends ChangeNotifier {
   Map<String, dynamic>? _seatsData;
   bool _seatsLoaded = false;
   String _classId = '';
+
+  /// Bản trực tiếp của tiết (session_live), null khi tiết chưa từng giám sát.
+  Map<String, dynamic>? _live;
+
+  /// Điểm danh đã được lưu (giáo viên bấm Lưu hoặc job báo cáo): trước đó map
+  /// ghế chỉ có giá trị mặc định "có mặt".
+  bool _attendanceSaved = false;
+
+  /// Học sinh giáo viên vừa điểm danh tay trên màn này, chưa lưu.
+  final Set<String> _touched = {};
 
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
@@ -48,10 +62,59 @@ class SessionDetailController extends ChangeNotifier {
   bool get isSaving => _isSaving;
 
   int get totalStudents => _sessionStudents.length;
-  int get presentCount => _sessionStudents.where((s) => s.isPresent).length;
-  int get absentCount => _sessionStudents.where((s) => !s.isPresent).length;
-  int get distractedCount =>
-      _sessionStudents.where((s) => s.isPresent && !s.isAttention).length;
+
+  /// Số học sinh theo trạng thái đang hiện trên sơ đồ.
+  int countOf(SeatStatus status) =>
+      _sessionStudents.where((s) => statusOf(s) == status).length;
+
+  Map? get _liveSeats => _live?['seats'] as Map?;
+
+  /// Camera AI đang giám sát tiết và đã thấy học sinh.
+  bool get liveActive =>
+      FirestoreParsers.liveStatuses.contains(_live?['session_status']) &&
+      (_liveSeats?.isNotEmpty ?? false);
+
+  /// Trạng thái một em trên sơ đồ. Đang giám sát: theo camera AI, trừ em giáo
+  /// viên đã điểm danh (vắng thì luôn vắng; có mặt mà camera không thấy thì vẫn
+  /// có mặt). Tiết vừa xong, chưa điểm danh và job báo cáo chưa chạy: theo điểm
+  /// cả tiết của camera. Còn lại: theo điểm danh và mức tập trung đã ghi.
+  SeatStatus statusOf(SessionStudentModel s) {
+    if (!s.isPresent) return SeatStatus.away;
+    final confirmed = _attendanceSaved || _touched.contains(s.studentId);
+    final seat = _liveSeats?[s.seatId] as Map?;
+    var attentive = s.isAttention;
+    if (liveActive) {
+      final seen = SeatStatus.parse(seat?['status']) ?? SeatStatus.away;
+      if (seen != SeatStatus.away || !confirmed) return seen;
+    } else if (!confirmed && (_liveSeats?.isNotEmpty ?? false)) {
+      if (seat == null) return SeatStatus.away;
+      // 70: ngưỡng is_attention của job báo cáo
+      attentive = (seat['avg_concentration'] as num? ?? 100) >= 70;
+    }
+    if (attentive) return SeatStatus.focused;
+    return _mostlyDrowsy(s.seatId) ? SeatStatus.drowsy : SeatStatus.distracted;
+  }
+
+  /// Điểm tập trung từ đầu tiết (%), null khi vắng hoặc chưa có điểm.
+  int? percentOf(SessionStudentModel s) {
+    if (statusOf(s) == SeatStatus.away) return null;
+    final live = (_liveSeats?[s.seatId]?['avg_concentration'] as num?)?.round();
+    return liveActive ? live : s.attentionScore?.round() ?? live;
+  }
+
+  /// Lúc mất tập trung, em này buồn ngủ nhiều hơn (theo các mốc 30 s của tiết).
+  bool _mostlyDrowsy(String seatId) {
+    int times(SeatStatus status) => (_live?['history'] as List? ?? const [])
+        .where((e) => ((e as Map)[status.name] as List?)?.contains(seatId) ?? false)
+        .length;
+    return times(SeatStatus.drowsy) > times(SeatStatus.distracted);
+  }
+
+  /// Em camera không thấy mà giáo viên chưa điểm danh: hỏi lại khi lưu, vì map
+  /// ghế vẫn đang để mặc định "có mặt".
+  List<SessionStudentModel> get unconfirmedAway => _sessionStudents
+      .where((s) => s.isPresent && statusOf(s) == SeatStatus.away)
+      .toList();
 
   void init() {
     _isLoading = true;
@@ -64,12 +127,14 @@ class SessionDetailController extends ChangeNotifier {
   void dispose() {
     _subscription?.cancel();
     _seatsSubscription?.cancel();
+    _liveSubscription?.cancel();
     super.dispose();
   }
 
   void _listenToSession() {
     _subscription?.cancel();
     _seatsSubscription?.cancel();
+    _liveSubscription?.cancel();
     _subscription = _firestore
         .collection(FirestoreConstants.sessions)
         .doc(sessionId)
@@ -89,6 +154,17 @@ class SessionDetailController extends ChangeNotifier {
       _seatsLoaded = true;
       _rebuild();
     }, onError: _onError);
+    _liveSubscription = _firestore
+        .collection(FirestoreConstants.sessionLive)
+        .doc(sessionId)
+        .snapshots()
+        .listen((snapshot) {
+      _live = snapshot.data();
+      notifyListeners();
+    }, onError: (Object e) {
+      // Không đọc được bản trực tiếp: sơ đồ vẫn dùng được theo điểm danh
+      debugPrint('Lỗi đọc session_live: $e');
+    });
   }
 
   void _onError(Object error) {
@@ -111,6 +187,7 @@ class SessionDetailController extends ChangeNotifier {
       final data = snapshot.data() ?? {};
       _session = SessionModel.fromFirestore(snapshot);
       _classId = data['class_id']?.toString() ?? '';
+      _attendanceSaved = data['present_student'] != null;
 
       // Build a lookup from seat key (e.g. "S01") -> {row, column} from the
       // class seatmap so we can resolve coordinates for entries without them.
@@ -226,6 +303,7 @@ class SessionDetailController extends ChangeNotifier {
     final updatedStudents = _sessionStudents
         .map((s) => s.copyWith(isPresent: true, isAttention: true))
         .toList();
+    _touched.addAll(updatedStudents.map((s) => s.studentId));
     _sessionStudents = updatedStudents;
     _hasChanges = true;
     notifyListeners();
@@ -245,35 +323,29 @@ class SessionDetailController extends ChangeNotifier {
     final index = _sessionStudents.indexWhere((s) => s.studentId == studentId);
     if (index == -1) return;
 
-    final student = _sessionStudents[index];
-    final bool currentPresent = student.isPresent;
-    final bool currentAttention = student.isAttention;
-
-    bool nextPresent = currentPresent;
-    bool nextAttention = currentAttention;
-
-    // Cycle: Present & Attention -> Present & Not Attention -> Not Present -> Present & Attention
-    if (currentPresent && currentAttention) {
-      nextPresent = true;
-      nextAttention = false;
-    } else if (currentPresent && !currentAttention) {
-      nextPresent = false;
-      nextAttention = false;
-    } else {
-      nextPresent = true;
-      nextAttention = true;
+    final status = statusOf(_sessionStudents[index]);
+    if (liveActive) {
+      // Đang giám sát thì mức tập trung do camera AI: chạm chỉ đổi có mặt / vắng
+      final present = status == SeatStatus.away;
+      updateStudentSessionData(
+        studentId,
+        isPresent: present,
+        isAttention: present,
+      );
+      return;
     }
 
+    // Tập trung -> Mất tập trung -> Vắng -> Tập trung
     updateStudentSessionData(
       studentId,
-      isPresent: nextPresent,
-      isAttention: nextAttention,
+      isPresent: status == SeatStatus.focused || status == SeatStatus.away,
+      isAttention: status == SeatStatus.away,
     );
   }
 
   void updateStudentSessionData(
     String studentId, {
-    required bool isPresent,
+    bool? isPresent, // null: giữ nguyên điểm danh (chỉ sửa ghi chú)
     bool? isAttention,
     String? note,
   }) {
@@ -282,6 +354,7 @@ class SessionDetailController extends ChangeNotifier {
 
     final updatedStudents = List<SessionStudentModel>.from(_sessionStudents);
     final current = updatedStudents[index];
+    if (isPresent != null) _touched.add(studentId);
 
     updatedStudents[index] = current.copyWith(
       isPresent: isPresent,
@@ -297,6 +370,7 @@ class SessionDetailController extends ChangeNotifier {
   void cancelChanges() {
     _sessionStudents = List<SessionStudentModel>.from(_originalSessionStudents);
     _hasChanges = false;
+    _touched.clear();
     notifyListeners();
   }
 
@@ -365,6 +439,8 @@ class SessionDetailController extends ChangeNotifier {
         _sessionStudents,
       );
       _hasChanges = false;
+      _attendanceSaved = true;
+      _touched.clear();
       return true;
     } on FirebaseException catch (e) {
       debugPrint("FirebaseException saving session changes: ${e.message}");

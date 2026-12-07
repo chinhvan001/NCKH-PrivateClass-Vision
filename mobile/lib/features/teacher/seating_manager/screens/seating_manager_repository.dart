@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../../../../core/models/session_model.dart';
 import 'seat_models.dart';
 import 'seating_save_validator.dart';
 
@@ -30,8 +31,10 @@ class ClassInfo {
     required this.roomName,
     required this.rows,
     required this.cols,
+    this.schoolYear = '',
   });
 
+  final String schoolYear;
   final String className;
   final String roomName;
   final int rows;
@@ -70,9 +73,10 @@ class ClassSeatData {
 
 /// Gom toàn bộ thao tác Firestore của màn hình Sơ đồ chỗ ngồi.
 class SeatingManagerRepository {
-  SeatingManagerRepository();
+  SeatingManagerRepository({FirebaseFirestore? firestore})
+      : _firestore = firestore ?? FirebaseFirestore.instance;
 
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final FirebaseFirestore _firestore;
 
   // Cache họ tên, lớp (class_id) theo student_id để không đọc lại students mỗi lần snapshot.
   final Map<String, String?> _nameCache = {};
@@ -91,6 +95,15 @@ class SeatingManagerRepository {
 
     final ids = snap.docs.map((d) => d.id).toList()..sort();
     return ids.first;
+  }
+
+  /// Mọi tiết của lớp (mọi môn, mọi giáo viên) cho phần tổng quan.
+  Future<List<SessionModel>> classSessions(String classId) async {
+    final snap = await _firestore
+        .collection('sessions')
+        .where('class_id', isEqualTo: classId)
+        .get();
+    return snap.docs.map(SessionModel.fromFirestore).toList();
   }
 
   /// Stream dữ liệu lớp + sơ đồ. [teacherId] PHẢI khớp `teacher_id`, nếu không
@@ -129,6 +142,7 @@ class SeatingManagerRepository {
       roomName: (data['room'] ?? 'Chưa cập nhật').toString(),
       rows: _asInt(data['row_count']) ?? ClassInfo.fallback.rows,
       cols: _asInt(data['column_count']) ?? ClassInfo.fallback.cols,
+      schoolYear: (data['school_year'] ?? '').toString(),
     );
 
     final entries = _parseSeatMap(data['seat_map']);

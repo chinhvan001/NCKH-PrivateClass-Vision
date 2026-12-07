@@ -1,7 +1,9 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../../core/constants/app_colors.dart';
 import '../../../../core/models/session_student_model.dart';
+import '../../shared/seat_status.dart';
 import '../controllers/session_detail_controller.dart';
 import 'student_list_screen.dart';
 import '../widgets/live_monitor_card.dart';
@@ -19,8 +21,9 @@ class SeatInfo {
   final String parentPhone;
   bool present;
   bool distracted;
-  int? attention;
+  int? attention; // % tập trung từ đầu tiết
   String note;
+  final SeatStatus status; // màu trên sơ đồ
 
   SeatInfo({
     required this.id,
@@ -32,6 +35,7 @@ class SeatInfo {
     required this.distracted,
     this.attention,
     this.note = '',
+    this.status = SeatStatus.away,
   });
 
   SeatInfo copyWith({
@@ -50,6 +54,7 @@ class SeatInfo {
       distracted: distracted ?? this.distracted,
       attention: attention ?? this.attention,
       note: note ?? this.note,
+      status: status,
     );
   }
 }
@@ -66,6 +71,7 @@ class SessionDetailScreen extends StatefulWidget {
   final String end;
   final String? date;
   final String status;
+  final FirebaseFirestore? firestore;
 
   const SessionDetailScreen({
     super.key,
@@ -77,6 +83,7 @@ class SessionDetailScreen extends StatefulWidget {
     this.end = '09:00',
     this.date,
     this.status = 'Đang diễn ra',
+    this.firestore,
   });
 
   @override
@@ -89,7 +96,10 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
   @override
   void initState() {
     super.initState();
-    _controller = SessionDetailController(sessionId: widget.sessionId);
+    _controller = SessionDetailController(
+      sessionId: widget.sessionId,
+      firestore: widget.firestore,
+    );
     _controller.addListener(_onControllerChanged);
   }
 
@@ -145,9 +155,10 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
 
       final studentId = sData.studentId;
       final studentModel = _controller.getStudentInfo(studentId);
-      final isPresent = sData.isPresent;
+      final status = _controller.statusOf(sData);
+      final isPresent = status != SeatStatus.away;
       final isAttention = sData.isAttention;
-      final attentionScore = sData.attentionScore?.toInt();
+      final attentionScore = _controller.percentOf(sData);
       final note = sData.note;
 
       return SeatInfo(
@@ -166,11 +177,12 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
         distracted: isPresent && !isAttention,
         attention: attentionScore,
         note: note,
+        status: status,
       );
     });
   }
 
-  // Chuyển đổi trạng thái tuần tự: Có mặt -> Mất tập trung -> Vắng -> Có mặt
+  // Đang giám sát: Có mặt <-> Vắng. Còn lại: Có mặt -> Mất tập trung -> Vắng -> Có mặt
   void _toggleSeatStatus(SeatInfo seat) {
     if (seat.id.isEmpty) return;
     _controller.toggleAttendance(seat.id);
@@ -186,7 +198,46 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
     );
   }
 
+  /// Camera không thấy các em này nhưng giáo viên chưa điểm danh: hỏi lại thay vì
+  /// lặng lẽ lưu "có mặt" khi sơ đồ đang hiện vắng. False: giáo viên đóng hộp thoại.
+  Future<bool> _confirmAway() async {
+    final away = _controller.unconfirmedAway;
+    if (away.isEmpty) return true;
+    final names = away
+        .map((s) => _controller.getStudentInfo(s.studentId)?.name ?? s.seatId)
+        .join(', ');
+    final absent = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Camera không thấy ${away.length} học sinh'),
+        content: SingleChildScrollView(
+          child: Text('$names\n\nLưu các em này là vắng hay có mặt?'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Có mặt'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Vắng'),
+          ),
+        ],
+      ),
+    );
+    if (absent == null || !mounted) return false;
+    for (final s in away) {
+      _controller.updateStudentSessionData(
+        s.studentId,
+        isPresent: !absent,
+        isAttention: !absent,
+      );
+    }
+    return true;
+  }
+
   void _handleSave() async {
+    if (!await _confirmAway()) return;
     final success = await _controller.saveChanges();
     if (!mounted) return;
     if (success) {
@@ -211,9 +262,8 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final total = _controller.totalStudents;
-    final present = _controller.presentCount;
-    final absent = _controller.absentCount;
-    final distracted = _controller.distractedCount;
+    final absent = _controller.countOf(SeatStatus.away);
+    final present = total - absent;
 
     return Scaffold(
       backgroundColor: AppColors.appBg,
@@ -235,15 +285,14 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
                   child: Column(
                     children: [
-                      _buildInfoAndStatsCard(
-                        total,
-                        present,
-                        absent,
-                        distracted,
-                      ),
+                      _buildInfoAndStatsCard(total, present, absent),
                       if (_status == 'Đang diễn ra') ...[
                         const SizedBox(height: 16),
-                        LiveMonitorCard(sessionId: widget.sessionId, seatNames: _seatNames),
+                        LiveMonitorCard(
+                          sessionId: widget.sessionId,
+                          seatNames: _seatNames,
+                          firestore: widget.firestore,
+                        ),
                       ],
                       const SizedBox(height: 16),
                       _buildBulkAttendanceButtons(),
@@ -325,12 +374,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
     );
   }
 
-  Widget _buildInfoAndStatsCard(
-    int total,
-    int present,
-    int absent,
-    int distracted,
-  ) {
+  Widget _buildInfoAndStatsCard(int total, int present, int absent) {
     bool isFuture = _status == 'Sắp diễn ra';
 
     return Card(
@@ -490,19 +534,25 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
                 _buildStatItem(
                   'Có mặt',
                   isFuture ? '-' : present.toString(),
-                  const Color(0xFF137A41),
+                  SeatStatus.focused.color,
                 ),
                 _buildDivider(),
                 _buildStatItem(
                   'Vắng',
                   isFuture ? '-' : absent.toString(),
-                  const Color(0xFF94A3B8),
+                  SeatStatus.away.color,
                 ),
                 _buildDivider(),
                 _buildStatItem(
-                  'Mất tập trung',
-                  isFuture ? '-' : distracted.toString(),
-                  const Color(0xFFD9822B),
+                  SeatStatus.distracted.label,
+                  isFuture ? '-' : '${_controller.countOf(SeatStatus.distracted)}',
+                  SeatStatus.distracted.color,
+                ),
+                _buildDivider(),
+                _buildStatItem(
+                  SeatStatus.drowsy.label,
+                  isFuture ? '-' : '${_controller.countOf(SeatStatus.drowsy)}',
+                  SeatStatus.drowsy.color,
                 ),
               ],
             ),
@@ -539,13 +589,14 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
       Container(height: 30, width: 1, color: AppColors.hair);
 
   Widget _buildSeatingChart() {
+    final seats = this.seats;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: const [
-            Text(
+          children: [
+            const Text(
               'Sơ đồ lớp',
               style: TextStyle(
                 fontSize: 15,
@@ -554,12 +605,40 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
               ),
             ),
             Text(
-              'Chạm để đổi màu',
-              style: TextStyle(fontSize: 11, color: AppColors.muted),
+              _controller.liveActive
+                  ? 'Chạm để đổi có mặt / vắng'
+                  : 'Chạm để đổi trạng thái',
+              style: const TextStyle(fontSize: 11, color: AppColors.muted),
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 12,
+          runSpacing: 4,
+          children: [
+            for (final s in SeatStatus.values)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: s.color,
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    s.label,
+                    style: const TextStyle(fontSize: 11, color: AppColors.muted),
+                  ),
+                ],
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
@@ -607,18 +686,10 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
                     bgColor = AppColors.appBg;
                     borderColor = AppColors.hair;
                     textColor = Colors.transparent;
-                  } else if (!seat.present) {
-                    bgColor = const Color(0xFFF1F5F9);
-                    borderColor = const Color(0xFFCBD5E1);
-                    textColor = const Color(0xFF64748B);
-                  } else if (seat.distracted) {
-                    bgColor = const Color(0xFFFFF4E3);
-                    borderColor = const Color(0xFFF0CFA0);
-                    textColor = const Color(0xFF7A4D13);
                   } else {
-                    bgColor = const Color(0xFFE9F8EF);
-                    borderColor = const Color(0xFFBFE6CF);
-                    textColor = const Color(0xFF137A41);
+                    bgColor = seat.status.background;
+                    borderColor = seat.status.border;
+                    textColor = seat.status.color;
                   }
 
                   return InkWell(
@@ -634,15 +705,30 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
                         borderRadius: BorderRadius.circular(6),
                       ),
                       alignment: Alignment.center,
-                      child: Text(
-                        seat.name,
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: textColor,
+                      padding: const EdgeInsets.all(2),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Column(
+                          children: [
+                            Text(
+                              seat.name,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: textColor,
+                              ),
+                            ),
+                            if (seat.attention != null)
+                              Text(
+                                '${seat.attention}%',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                  color: textColor,
+                                ),
+                              ),
+                          ],
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                   );
@@ -1069,8 +1155,6 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
                                               if (!newValue) {
                                                 student.distracted = false;
                                                 student.attention = null;
-                                              } else {
-                                                student.attention = 100;
                                               }
                                             });
                                             _controller
@@ -1086,7 +1170,9 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
                                       ),
                                     ),
                                   ),
-                                  if (student.distracted) ...[
+                                  if (student.present &&
+                                      (student.status == SeatStatus.distracted ||
+                                          student.status == SeatStatus.drowsy)) ...[
                                     const SizedBox(width: 8),
                                     Container(
                                       padding: const EdgeInsets.symmetric(
@@ -1094,23 +1180,23 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
                                         vertical: 4,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: const Color(0xFFFFF4E3),
+                                        color: student.status.background,
                                         borderRadius: BorderRadius.circular(20),
                                       ),
                                       child: Row(
-                                        children: const [
+                                        children: [
                                           Icon(
                                             Icons.notifications_active_outlined,
                                             size: 12,
-                                            color: Color(0xFFD9822B),
+                                            color: student.status.color,
                                           ),
-                                          SizedBox(width: 4),
+                                          const SizedBox(width: 4),
                                           Text(
-                                            'Mất tập trung',
+                                            student.status.label,
                                             style: TextStyle(
                                               fontSize: 11,
                                               fontWeight: FontWeight.bold,
-                                              color: Color(0xFFD9822B),
+                                              color: student.status.color,
                                             ),
                                           ),
                                         ],
@@ -1240,9 +1326,11 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
                           color: AppColors.appBg,
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: const Text(
-                          'Học sinh vắng mặt — không có dữ liệu tập trung.',
-                          style: TextStyle(
+                        child: Text(
+                          student.present
+                              ? 'Chưa có điểm tập trung của tiết này.'
+                              : 'Học sinh vắng mặt — không có dữ liệu tập trung.',
+                          style: const TextStyle(
                             fontSize: 13,
                             color: AppColors.muted,
                           ),
@@ -1270,8 +1358,6 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
                         student.note = val;
                         _controller.updateStudentSessionData(
                           student.id,
-                          isPresent: student.present,
-                          isAttention: !student.distracted,
                           note: val,
                         );
                       },

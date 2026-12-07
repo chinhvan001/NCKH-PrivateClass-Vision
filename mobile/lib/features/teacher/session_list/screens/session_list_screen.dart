@@ -2,6 +2,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/models/session_model.dart';
+import '../../shared/seat_status.dart';
 import '../../shared/widgets/shared_session_card.dart';
 import '../../session_detail/screens/session_detail_screen.dart';
 import '../controllers/session_list_controller.dart';
@@ -107,19 +109,57 @@ class SessionListScreenState extends State<SessionListScreen> {
     }
   }
 
-  int _getTotalCount(List<DateTime> dates) {
-    int total = 0;
-    for (final d in dates) {
-      final dateStr = _formatDate(d);
-      total += _controller.sessions.where((h) => h.date == dateStr).length;
-    }
-    return total;
+  List<SessionModel> _visibleSessions(List<DateTime> dates) {
+    final days = dates.map(_formatDate).toSet();
+    return _controller.sessions.where((s) => days.contains(s.date)).toList();
   }
+
+  /// Số tiết theo trạng thái trong ngày/tuần đang xem, cùng màu với thẻ tiết.
+  Widget _buildSummary(List<SessionModel> sessions) {
+    final live = sessions.where((s) => s.status == 'Đang diễn ra').length;
+    final ended = sessions.where((s) => s.isEnded).length;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: Row(
+        children: [
+          _summaryTile('Đang diễn ra', live, SeatStatus.focused.color),
+          const SizedBox(width: 8),
+          _summaryTile('Sắp diễn ra', sessions.length - live - ended, AppColors.brand),
+          const SizedBox(width: 8),
+          _summaryTile('Đã diễn ra', ended, AppColors.muted),
+        ],
+      ),
+    );
+  }
+
+  Widget _summaryTile(String label, int count, Color color) => Expanded(
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Column(
+            children: [
+              Text(
+                '$count',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: color),
+              ),
+              Text(
+                label,
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: color),
+              ),
+            ],
+          ),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
     final visibleDates = _getVisibleDates();
-    final totalSessions = _getTotalCount(visibleDates);
+    final visibleSessions = _visibleSessions(visibleDates);
+    final totalSessions = visibleSessions.length;
+    final todayStr = _formatDate(DateTime.now());
 
     return Scaffold(
       backgroundColor: AppColors.appBg,
@@ -129,9 +169,10 @@ class SessionListScreenState extends State<SessionListScreen> {
             color: Colors.white,
             child: Column(
               children: [
-                _buildHeader(totalSessions),
+                _buildHeader(),
                 Container(height: 1, color: AppColors.hair),
                 _buildFilterNavigator(),
+                if (totalSessions > 0) _buildSummary(visibleSessions),
               ],
             ),
           ),
@@ -230,7 +271,9 @@ class SessionListScreenState extends State<SessionListScreen> {
                                       vertical: 8,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: AppColors.navy,
+                                      color: dateStr == todayStr
+                                          ? AppColors.brand
+                                          : AppColors.navy,
                                       borderRadius: BorderRadius.circular(20),
                                     ),
                                     child: Row(
@@ -318,7 +361,7 @@ class SessionListScreenState extends State<SessionListScreen> {
     );
   }
 
-  Widget _buildHeader(int count) {
+  Widget _buildHeader() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 56, 16, 16),
       child: Row(
