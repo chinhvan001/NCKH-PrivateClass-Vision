@@ -158,9 +158,10 @@ erDiagram
         string teacher_id FK "only this teacher reads it"
         string session_status "running, paused, completed"
         timestamp captured_at "camera AI result time"
-        map seats "S01...: status, concentration (no student id)"
+        map seats "S01...: status, concentration (last 60 s), avg_concentration (whole lesson); no student id"
         array alerts "20 newest: id, seat_id, type, start_sec, duration_sec"
         int alert_count
+        array history "one entry per result (30 s), 240 newest: at, seat ids by status"
     }
     frozen_seats {
         string id PK "seat id, sessions/{id}/monitored_students"

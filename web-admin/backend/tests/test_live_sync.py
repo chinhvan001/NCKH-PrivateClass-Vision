@@ -37,8 +37,8 @@ def test_live_results_reach_only_the_lesson_s_teacher_document_and_stop_after_th
     assert sync.step() == 1
     live = db.docs["session_live/s1"]
     assert live["teacher_id"] == "t1" and live["session_status"] == "running"
-    assert live["seats"] == {"S01": {"status": "focused", "concentration": 92},
-                             "S02": {"status": "drowsy", "concentration": 40}}
+    assert live["seats"] == {"S01": {"status": "focused", "concentration": 92, "avg_concentration": None},
+                             "S02": {"status": "drowsy", "concentration": 40, "avg_concentration": None}}
     assert "student_id" not in json.dumps(live, default=str)  # app ghép ghế với học sinh qua map ghế của tiết
     assert live["alerts"][0]["type"] == "head_drop" and live["alert_count"] == 1
 
@@ -51,6 +51,31 @@ def test_live_results_reach_only_the_lesson_s_teacher_document_and_stop_after_th
     assert sync.step() == 1
     assert db.docs["session_live/s1"]["session_status"] == "completed"
     assert sync.step() == 0
+
+
+def test_history_keeps_every_result_across_a_restart_and_seats_carry_the_whole_lesson_score(db, edge_files):
+    db.document("sessions/s1").set({"class_id": "c1", "teacher_id": "t1", "status": "running"})
+    order("CAM-1", "s1", "running")
+    edge_store.write_session_file("s1", "result.json", {"captured_at": T0, "monitoring_status": "running", "result_map": {}})
+    sync = live_sync.LiveSync()
+    assert sync.step() == 1
+    assert db.docs["session_live/s1"]["history"] == []  # đầu tiết camera AI chưa thấy ai
+
+    first, second = T0 + timedelta(seconds=30), T0 + timedelta(seconds=60)
+    edge_result("s1", first)
+    sync.step()
+    order("CAM-1", "s1", "paused")  # đổi trạng thái, cùng kết quả: không thêm mốc
+    sync.step()
+    order("CAM-1", "s1", "running")
+    edge_result("s1", second)
+    window = {"run": "0" * 8, "seq": 0, "start_sec": 0, "end_sec": 30, "captured_at": second.isoformat(), "seats": {
+        "S02": {"normal_sec": 15, "slumping_sec": 0, "head_drop_sec": 5, "last_seen_sec": 30, "last_state": "head_drop"}}}
+    (edge_store.ROOT / "sessions" / "s1" / "windows.jsonl").write_text(json.dumps(window) + "\n", encoding="utf-8")
+    live_sync.LiveSync().step()  # backend khởi động lại giữa tiết
+
+    live = db.docs["session_live/s1"]
+    assert live["history"] == [{"at": at, "focused": ["S01"], "drowsy": ["S02"]} for at in (first, second)]
+    assert live["seats"]["S02"]["avg_concentration"] == 75 and live["seats"]["S02"]["concentration"] == 40
 
 
 def test_lessons_never_seen_live_are_not_copied_after_a_restart(db, edge_files):
