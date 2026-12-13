@@ -42,8 +42,8 @@ flutter_launcher_icons:
   remove_alpha_ios: true
   web:
     generate: true
-    background_color: "#1E3A8A"
-    theme_color: "#1E3A8A"
+    background_color: "#FFFFFF"
+    theme_color: "#49B6F1"
   windows:
     generate: true
     icon_size: 256
