@@ -22,6 +22,7 @@ Map<String, dynamic> live(List<Map<String, dynamic>> alerts) => {
           'at': Timestamp.fromDate(DateTime(2026, 11, 28, 22, 40, 35)),
           'focused': ['S01', 'S09'], // S09 không có học sinh: không đếm
           'drowsy': ['S02'],
+          'scores': {'S01': 95, 'S02': 40, 'S09': 80},
         },
       ],
       'alerts': alerts,
@@ -68,6 +69,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Buồn ngủ (1)'), findsOneWidget);
     expect(find.text('Trần Bình'), findsOneWidget);
+    expect(find.text('40%'), findsOneWidget); // điểm 60 s gần nhất của từng em ở mốc đó
     expect(find.text('Lê Chi'), findsOneWidget);
 
     expect(find.text('Cảnh báo gần đây (1)'), findsOneWidget);

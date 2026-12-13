@@ -9,6 +9,7 @@ import '../../../../core/models/session_student_model.dart';
 import '../../../../core/models/student_model.dart';
 import '../../../../core/utils/firestore_parsers.dart';
 import '../../shared/seat_status.dart';
+import '../../shared/widgets/focus_timeline_chart.dart';
 
 class SessionDetailController extends ChangeNotifier {
   final String sessionId;
@@ -101,6 +102,22 @@ class SessionDetailController extends ChangeNotifier {
     final live = (_liveSeats?[s.seatId]?['avg_concentration'] as num?)?.round();
     return liveActive ? live : s.attentionScore?.round() ?? live;
   }
+
+  /// Diễn biến của một ghế qua các mốc 30 s của tiết (session_live.history),
+  /// cũ trước: trạng thái lúc đó và điểm tập trung 60 s gần nhất. Ghế không có
+  /// trong mốc là camera không thấy em lúc đó; mốc của backend cũ không có điểm.
+  List<FocusPoint> timelineOf(String seatId) => [
+        for (final entry in (_live?['history'] as List? ?? const []))
+          if (entry is Map && entry['at'] is Timestamp)
+            (
+              at: (entry['at'] as Timestamp).toDate().toLocal(),
+              status: SeatStatus.values.firstWhere(
+                (s) => (entry[s.name] as List?)?.contains(seatId) ?? false,
+                orElse: () => SeatStatus.away,
+              ),
+              score: ((entry['scores'] as Map?)?[seatId] as num?)?.round(),
+            ),
+      ];
 
   /// Lúc mất tập trung, em này buồn ngủ nhiều hơn (theo các mốc 30 s của tiết).
   bool _mostlyDrowsy(String seatId) {

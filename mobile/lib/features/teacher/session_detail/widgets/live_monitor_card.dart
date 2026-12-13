@@ -34,8 +34,9 @@ const _alertTypes = {
   'side_conversation': 'Nói chuyện riêng',
 };
 
-/// Một thông báo: giờ camera AI gửi và các ghế theo trạng thái.
-typedef _Notice = ({DateTime at, Map<SeatStatus, List<String>> seats});
+/// Một thông báo: giờ camera AI gửi, các ghế theo trạng thái và điểm 60 s gần
+/// nhất của từng ghế (mốc của backend cũ không có điểm).
+typedef _Notice = ({DateTime at, Map<SeatStatus, List<String>> seats, Map<String, int> scores});
 
 class _LiveMonitorCardState extends State<LiveMonitorCard> {
   static const int _collapsedCount = 4;
@@ -126,6 +127,9 @@ class _LiveMonitorCardState extends State<LiveMonitorCard> {
         for (final status in SeatStatus.values)
           for (final seat in (entry[status.name] as List? ?? const []))
             seat.toString(): status,
+      }, {
+        for (final e in ((entry['scores'] as Map?) ?? const {}).entries)
+          if (e.value is num) e.key.toString(): (e.value as num).round(),
       }));
     }
     final seats = live?['seats'];
@@ -135,6 +139,10 @@ class _LiveMonitorCardState extends State<LiveMonitorCard> {
         for (final e in seats.entries)
           if (e.value is Map)
             e.key.toString(): SeatStatus.parse((e.value as Map)['status']) ?? SeatStatus.away,
+      }, {
+        for (final e in seats.entries)
+          if (e.value is Map && (e.value as Map)['concentration'] is num)
+            e.key.toString(): ((e.value as Map)['concentration'] as num).round(),
       }));
     }
     return notices.reversed.toList();
@@ -142,13 +150,13 @@ class _LiveMonitorCardState extends State<LiveMonitorCard> {
 
   /// Tính theo học sinh của tiết: em camera chưa thấy lần nào không có trong kết
   /// quả vẫn được đếm, người ở ghế không có học sinh thì bỏ qua.
-  _Notice _notice(Timestamp at, Map<String, SeatStatus> statuses) {
+  _Notice _notice(Timestamp at, Map<String, SeatStatus> statuses, Map<String, int> scores) {
     final ids = widget.seatNames.isEmpty ? statuses.keys : widget.seatNames.keys;
     final seats = <SeatStatus, List<String>>{};
     for (final id in ids) {
       seats.putIfAbsent(statuses[id] ?? SeatStatus.away, () => []).add(id);
     }
-    return (at: at.toDate().toLocal(), seats: seats);
+    return (at: at.toDate().toLocal(), seats: seats, scores: scores);
   }
 
   @override
@@ -286,6 +294,9 @@ class _LiveMonitorCardState extends State<LiveMonitorCard> {
                         _dot(s.color),
                         const SizedBox(width: 8),
                         Expanded(child: Text(_who(id), style: const TextStyle(fontSize: 13))),
+                        if (notice.scores[id] case final score?)
+                          Text('$score%',
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: focusColor(score))),
                       ],
                     ),
                   ),

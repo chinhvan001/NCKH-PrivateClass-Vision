@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../../../core/constants/app_colors.dart';
 import '../../../../core/models/session_student_model.dart';
 import '../../shared/seat_status.dart';
+import '../../shared/widgets/focus_timeline_chart.dart';
 import '../controllers/session_detail_controller.dart';
 import 'student_list_screen.dart';
 import '../widgets/live_monitor_card.dart';
@@ -15,6 +16,7 @@ import '../widgets/live_monitor_card.dart';
 // ==========================================
 class SeatInfo {
   final String id;
+  final String seatId; // S01... của tiết, để lấy diễn biến trong session_live
   final String name;
   final String fullName;
   final String dob;
@@ -27,6 +29,7 @@ class SeatInfo {
 
   SeatInfo({
     required this.id,
+    this.seatId = '',
     required this.name,
     required this.fullName,
     required this.dob,
@@ -46,6 +49,7 @@ class SeatInfo {
   }) {
     return SeatInfo(
       id: id,
+      seatId: seatId,
       name: name,
       fullName: fullName,
       dob: dob,
@@ -163,6 +167,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
 
       return SeatInfo(
         id: studentId,
+        seatId: sData.seatId,
         name:
             studentModel?.short ??
             (studentModel?.name.isNotEmpty == true
@@ -606,8 +611,8 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
             ),
             Text(
               _controller.liveActive
-                  ? 'Chạm để đổi có mặt / vắng'
-                  : 'Chạm để đổi trạng thái',
+                  ? 'Chạm xem biểu đồ · giữ đổi có mặt/vắng'
+                  : 'Chạm xem biểu đồ · giữ đổi trạng thái',
               style: const TextStyle(fontSize: 11, color: AppColors.muted),
             ),
           ],
@@ -692,10 +697,11 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
                     textColor = seat.status.color;
                   }
 
+                  // Chạm: chi tiết và biểu đồ tập trung của em; giữ: điểm danh nhanh
                   return InkWell(
-                    onTap: hasStudent ? () => _toggleSeatStatus(seat) : null,
+                    onTap: hasStudent ? () => _showStudentDetails(seat) : null,
                     onLongPress: hasStudent
-                        ? () => _showStudentDetails(seat)
+                        ? () => _toggleSeatStatus(seat)
                         : null,
                     borderRadius: BorderRadius.circular(6),
                     child: Container(
@@ -1333,6 +1339,38 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
                           style: const TextStyle(
                             fontSize: 13,
                             color: AppColors.muted,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                    ],
+
+                    if (_status != 'Sắp diễn ra' && student.seatId.isNotEmpty) ...[
+                      const Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'Diễn biến tập trung theo thời gian',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.navy,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppColors.appBg,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppColors.hair),
+                        ),
+                        // Đang giám sát thì vẽ lại mỗi khi có mốc 30 s mới
+                        child: ListenableBuilder(
+                          listenable: _controller,
+                          builder: (context, _) => FocusTimelineChart(
+                            points: _controller.timelineOf(student.seatId),
                           ),
                         ),
                       ),
