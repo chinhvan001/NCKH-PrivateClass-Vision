@@ -4,6 +4,7 @@ import 'package:edutrack_vision/features/parent/screens/widgets/bottom_nav_bar.d
 import 'package:edutrack_vision/features/parent/screens/widgets/student_overview.dart';
 import 'package:edutrack_vision/features/parent/utils/app_colors.dart';
 
+import 'ai_chat_screen.dart';
 import 'session_history_screen.dart';
 import 'notification_screen.dart';
 import 'profile_screen.dart';
@@ -74,6 +75,23 @@ class _HomeScreenState extends State<HomeScreen> {
         return Scaffold(
           backgroundColor: AppColors.backgroundGrey,
           body: _buildBody(),
+          // Bong bóng nổi mở trợ lý AI về con đang chọn
+          floatingActionButton: FloatingActionButton(
+            tooltip: 'Trợ lý AI EduTrack',
+            backgroundColor: AppColors.primary,
+            foregroundColor: Colors.white,
+            shape: const CircleBorder(),
+            onPressed: () {
+              final child = _session.selectedChild;
+              if (child == null) return;
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => AiChatScreen(child: child, service: _session.service),
+                ),
+              );
+            },
+            child: const Icon(Icons.auto_awesome_rounded),
+          ),
           bottomNavigationBar: AppBottomNavBar(
             currentIndex: _currentIndex,
             onTap: (i) => setState(() => _currentIndex = i),

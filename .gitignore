@@ -7,6 +7,8 @@ serviceAccountKey.json
 *firebase-adminsdk*.json
 *service-account*.json
 *service_account*.json
+# Gemini API key of the parent AI assistant (flutter build ... --dart-define-from-file=gemini.json)
+mobile/gemini.json
 # Local instructions for Claude Code and other assistants: never committed
 /CLAUDE.md
 GEMINI.md
