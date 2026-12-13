@@ -1,7 +1,7 @@
 <#
 Bat demo tren mot may, chay nhu may chu o truong: web (web-admin/backend/serve.py: API + web admin da build,
-127.0.0.1:8000) va camera AI (moi camera tren trang Quan ly camera, lich giam sat ca ngay), moi dich vu mot cua so
-PowerShell rieng. Co Caddy (web-admin/backend/deploy) thi may khac vao qua https://<IP may nay>: script kiem tra Caddy
+127.0.0.1:8000) va camera AI (moi camera tren trang Quan ly camera tru cac camera trong -Skip, mac dinh "Camera 201":
+camera do tu bat tay o cua so rieng, script in lenh), moi dich vu mot cua so PowerShell rieng. Co Caddy (web-admin/backend/deploy) thi may khac vao qua https://<IP may nay>: script kiem tra Caddy
 dang chay, dung IP hien tai va mang khong de Public.
 Huong dan day du: camera-ai/docs/five_camera_test.md.
 
@@ -9,6 +9,7 @@ Chay tu bat ky dau (may nay chan .ps1 mac dinh nen can -ExecutionPolicy Bypass):
     powershell -ExecutionPolicy Bypass -File camera-ai\tools\start_demo.ps1                     # bat 2 dich vu
     powershell -ExecutionPolicy Bypass -File camera-ai\tools\start_demo.ps1 -Lessons            # + bat dau 5 tiet thu toi 23:59
     powershell -ExecutionPolicy Bypass -File camera-ai\tools\start_demo.ps1 -Lessons -End 21:30
+    powershell -ExecutionPolicy Bypass -File camera-ai\tools\start_demo.ps1 -Skip @()           # chay ca Camera 201
     powershell -ExecutionPolicy Bypass -File camera-ai\tools\start_demo.ps1 -Stop               # tat 2 dich vu
 
 Ket thuc tiet tren web (nut "Ket thuc") truoc khi -Stop: tat camera AI giua tiet thi tiet van "running" toi khi job bao
@@ -18,7 +19,9 @@ param(
     [switch]$Lessons,
     [string]$End = "23:59",
     [switch]$Stop,
-    [switch]$NoBrowser
+    [switch]$NoBrowser,
+    # camera bo qua: camera AI cua script khong chay va khong cho chung; tu bat tay (lenh in o cuoi)
+    [string[]]$Skip = @("Camera 201")
 )
 
 $ErrorActionPreference = "Stop"
@@ -110,12 +113,16 @@ if ($freeGb -lt 4) {
 Write-Host "== Bat dich vu ==" -ForegroundColor Cyan
 $startTime = Get-Date
 $web = Start-ServiceWindow "EduTrack web" (Join-Path $Repo "web-admin\backend") "& '$Python' serve.py"
-$camera = Start-ServiceWindow "EduTrack camera AI" (Join-Path $Repo "camera-ai") "& '$Python' -m src.main --settings config/settings.json"
+$skipArgs = ($Skip | ForEach-Object { "--skip-camera '$($_ -replace "'", "''")'" }) -join " "
+$camera = Start-ServiceWindow "EduTrack camera AI" (Join-Path $Repo "camera-ai") "& '$Python' -m src.main --settings config/settings.json $skipArgs"
 @{ web = $web.Id; camera_ai = $camera.Id } | ConvertTo-Json | Set-Content $PidFile
 
 $null = Wait-Until "web (cong $Port)" 60 { Test-Port $Port }
-$cameras = @(Get-ChildItem (Join-Path $EdgeData "cameras") -Filter *.json -ErrorAction SilentlyContinue | ForEach-Object { $_.BaseName })
-Write-Host ("Camera tren web: {0}" -f ($cameras -join ", "))
+$onWeb = @(Get-ChildItem (Join-Path $EdgeData "cameras") -Filter *.json -ErrorAction SilentlyContinue | ForEach-Object { $_.BaseName })
+$cameras = @($onWeb | Where-Object { $_ -notin $Skip })
+$skipped = @($onWeb | Where-Object { $_ -in $Skip })
+Write-Host ("Camera tren web: {0}" -f ($onWeb -join ", "))
+if ($skipped) { Write-Host ("Bo qua (tu bat tay): {0}" -f ($skipped -join ", ")) -ForegroundColor Yellow }
 # Camera AI ghi heartbeat khi bat edge node va 30 s/lan: moi camera co heartbeat moi tuc da chay
 $camerasUp = Wait-Until "camera AI ($($cameras.Count) camera)" 180 {
     $fresh = @($cameras | Where-Object {
@@ -180,5 +187,9 @@ if (-not $NoBrowser) { Start-Process $WebUrl }
 Write-Host ""
 Write-Host "Demo dang chay. Web admin tren may nay: $WebUrl" -ForegroundColor Green
 foreach ($u in $urls) { Write-Host "  may khac (da cai chung chi goc): $u" -ForegroundColor Green }
+foreach ($c in $Skip) {
+    Write-Host "Bat tay $c (cua so PowerShell moi, o thu muc camera-ai):" -ForegroundColor Yellow
+    Write-Host "  & '$Python' -m src.main --settings config/settings.json --camera '$c'"
+}
 Write-Host "Moi dich vu mot cua so 'EduTrack ...' (log hien o do). Tat het:"
 Write-Host "  powershell -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Stop"

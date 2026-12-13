@@ -45,6 +45,8 @@ def test_check_camera_reads_every_camera_added_on_the_web(tmp_path, web, capsys,
     output = capsys.readouterr()
     assert "Camera 201" in output.out and "320x240" in output.out and "Camera 202" in output.err
     assert main(["--check-camera", "0.5", "--camera", "Camera 201"]) == 0
+    assert list_cameras(web.root, skip=["Camera 201"]) == {"Camera 202": "top_down"}
+    assert main(["--check-camera", "0.5", "--skip-camera", "Camera 202"]) == 0  # chi con Camera 201
 
 
 def test_video_stands_in_for_the_camera_address(web, capsys, synthetic_video):

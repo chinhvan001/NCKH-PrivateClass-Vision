@@ -18,7 +18,7 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Collection
 
 from src.capture import CameraOpenError, CaptureConfig, CaptureWorker
 from src.capture.camera_capture import redact_source
@@ -42,6 +42,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--settings", type=Path, help="File cai dat chung JSON (config/README.md); mac dinh: san.")
     parser.add_argument("--model", default="models/yolov8n-pose.pt", help="Model YOLOv8-pose.")
     parser.add_argument("--camera", help="Chi chay camera nay (ten camera tren web), vd khi thu.")
+    parser.add_argument(
+        "--skip-camera",
+        action="append",
+        default=[],
+        metavar="TEN",
+        help="Bo qua camera nay (lap lai de bo nhieu camera), vd de tu chay no o cua so khac.",
+    )
     parser.add_argument(
         "--check-camera",
         type=float,
@@ -72,11 +79,11 @@ def pose_detector(model: str, thresholds) -> PoseDetector:
     )
 
 
-def list_cameras(root: Path, only: str | None = None) -> dict[str, str]:
-    """{camera_id: goc camera} cua cac camera tren trang Quan ly camera."""
+def list_cameras(root: Path, only: str | None = None, skip: Collection[str] = ()) -> dict[str, str]:
+    """{camera_id: goc camera} cua cac camera tren trang Quan ly camera, tru cac camera trong ``skip``."""
     angles = {}
     for camera_id, data in cameras(root).items():
-        if only is None or camera_id == only:
+        if (only is None or camera_id == only) and camera_id not in skip:
             angle = data.get("angle_type")
             angles[camera_id] = angle if angle in CAMERA_ANGLE_TYPES else "frontal"
     return angles
@@ -112,10 +119,15 @@ def check_camera(name: str, capture_config: CaptureConfig, seconds: float) -> in
 
 
 def check_cameras(
-    root: Path, settings: EdgeSettings, video: CaptureConfig | None, only: str | None, seconds: float
+    root: Path,
+    settings: EdgeSettings,
+    video: CaptureConfig | None,
+    only: str | None,
+    seconds: float,
+    skip: Collection[str] = (),
 ) -> int:
     try:
-        angles = list_cameras(root, only)
+        angles = list_cameras(root, only, skip)
     except (OSError, ValueError) as error:  # chi ten loi: file camera chua URL kem mat khau
         print(f"Khong doc duoc danh sach camera tren web ({type(error).__name__}).", file=sys.stderr)
         return 1
@@ -239,7 +251,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.video is not None:  # thay nguon cua moi camera: lop va o ghe van lay tu web
         video = CaptureConfig(str(args.video), target_fps=settings.sampling.capture_fps, live_video=True)
     if args.check_camera is not None:
-        return check_cameras(root, settings, video, args.camera, args.check_camera)
+        return check_cameras(root, settings, video, args.camera, args.check_camera, args.skip_camera)
 
     setup_logging()
     detector = pose_detector(args.model, settings.thresholds)
@@ -262,7 +274,7 @@ def main(argv: list[str] | None = None) -> int:
                 if removed := prune_sessions(root, settings.privacy.retention_days):
                     logger.info("Da xoa du lieu %d tiet cu hon %d ngay.", removed, settings.privacy.retention_days)
             try:
-                wanted = list_cameras(root, args.camera)
+                wanted = list_cameras(root, args.camera, args.skip_camera)
             except (OSError, ValueError) as error:  # file sua tay hong: giu cac camera dang chay
                 logger.warning("Khong doc duoc danh sach camera tren web (%s), giu nguyen.", type(error).__name__)
             else:
