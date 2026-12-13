@@ -248,7 +248,12 @@ def test_live_view_and_dashboard_show_the_edge_output_and_alerts_can_be_handled(
     assert (data["edge"]["camera_id"], data["edge"]["online"], data["edge"]["status"]) == ("CAM-1", True, "monitoring")
     assert data["result"]["result_map"]["S01"] == {"concentration": 40, "interaction": 0, "status": "drowsy"}
     assert data["result"]["captured_at"] == NOW.isoformat()
+    assert data["history"] == []  # live_sync chưa chép mốc nào
     assert [alert["id"] for alert in data["alerts"]] == [f"a{i}" for i in range(24, 4, -1)]  # 20 cảnh báo mới nhất
+    # Các mốc 30 s: cùng lịch sử app giáo viên đọc ở session_live
+    db.document("session_live/s1").set({"history": [{"at": NOW, "drowsy": ["S01"], "scores": {"S01": 40}}]})
+    history = client.get("/api/admin/schedules/s1/monitoring", headers=admin).get_json()["data"]["history"]
+    assert history == [{"at": NOW.isoformat(), "drowsy": ["S01"], "scores": {"S01": 40}}]
 
     def handle(alert_id, status):
         return client.put(f"/api/admin/schedules/s1/alerts/{alert_id}", json={"status": status}, headers=admin)

@@ -74,7 +74,9 @@ def test_history_keeps_every_result_across_a_restart_and_seats_carry_the_whole_l
     live_sync.LiveSync().step()  # backend khởi động lại giữa tiết
 
     live = db.docs["session_live/s1"]
-    assert live["history"] == [{"at": at, "focused": ["S01"], "drowsy": ["S02"]} for at in (first, second)]
+    assert live["history"] == [
+        {"at": at, "focused": ["S01"], "drowsy": ["S02"], "scores": {"S01": 92, "S02": 40}} for at in (first, second)
+    ]  # điểm từng mốc: biểu đồ tập trung của từng em trên app giáo viên
     assert live["seats"]["S02"]["avg_concentration"] == 75 and live["seats"]["S02"]["concentration"] == 40
 
 

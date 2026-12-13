@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, Ban, Camera, Pause, Play, RefreshCw, Square, Trash2, X } from "lucide-react";
+import { AlertTriangle, Ban, Bell, Camera, Pause, Play, RefreshCw, Square, Trash2, X } from "lucide-react";
 
 import { getAuthHeaders } from "../../../utils/AuthSession";
 
@@ -54,6 +54,24 @@ const SEAT_STATUS = {
   away: { label: "Không có mặt", tone: "gray" },
 };
 
+// Các mốc 30 giây, như thẻ giám sát của app giáo viên (mobile/.../live_monitor_card.dart): mới nhất trước, mở ra xem
+// từng em. Em cần chú ý hiện trước; "away" ở một mốc là camera không thấy em lúc đó, chưa chắc vắng cả tiết.
+const NOTICE_ORDER = ["drowsy", "distracted", "focused", "away"];
+const NOTICE_LABEL = { ...Object.fromEntries(Object.entries(SEAT_STATUS).map(([k, v]) => [k, v.label])), away: "Không thấy" };
+const NOTICES_COLLAPSED = 4;
+
+// Một mốc tính theo học sinh của tiết: em camera chưa thấy lần nào vẫn được đếm (không thấy), ghế không có học sinh
+// thì bỏ qua. Chưa tải được sơ đồ thì tính theo các ghế camera AI gửi.
+const noticeOf = (entry, studentSeats) => {
+  const statusOf = {};
+  for (const status of NOTICE_ORDER) for (const seat of entry[status] || []) statusOf[seat] = status;
+  const seats = {};
+  for (const seat of studentSeats.length ? studentSeats : Object.keys(statusOf)) {
+    (seats[statusOf[seat] || "away"] ||= []).push(seat);
+  }
+  return { at: entry.at, seats, scores: entry.scores || {} };
+};
+
 const EDGE_STATUS = {
   idle: "Sẵn sàng",
   monitoring: "Đang giám sát",
@@ -96,6 +114,7 @@ export default function SessionMonitorModal({ session, className, teacherName, o
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [version, setVersion] = useState(0);
+  const [showAllNotices, setShowAllNotices] = useState(false);
   const status = live?.session?.status || session.status;
 
   useEffect(() => {
@@ -190,6 +209,11 @@ export default function SessionMonitorModal({ session, className, teacherName, o
   const result = live?.result;
   const seatResults = result?.result_map || {};
   const names = Object.fromEntries((plan?.seats || []).map((seat) => [seat.seat_id, seat.student_name]));
+  const studentSeats = (plan?.seats || []).filter((seat) => seat.student_id).map((seat) => seat.seat_id);
+  const notices = (live?.history || []).filter((entry) => entry.at).map((entry) => noticeOf(entry, studentSeats)).reverse();
+  const shownNotices = showAllNotices ? notices : notices.slice(0, NOTICES_COLLAPSED);
+  const alerts = live?.alerts || [];
+  const who = (seat) => names[seat] || `Ghế ${seat}`;
 
   return (
     <div className="session-modal-overlay" onClick={onClose}>
@@ -269,37 +293,94 @@ export default function SessionMonitorModal({ session, className, teacherName, o
           )}
 
           <h3 className="monitor-section-title">
-            <AlertTriangle size={16} /> Cảnh báo gần đây
+            <Bell size={16} /> Diễn biến theo thời gian <span className="monitor-section-note">30 giây/lần</span>
           </h3>
-          {live?.alerts?.length ? (
-            <ul className="monitor-alerts">
-              {live.alerts.map((alert) => (
-                <li key={alert.id}>
-                  <div>
-                    <strong>{ALERT_TYPES[alert.type] || alert.type}</strong>
-                    <span>
-                      Ghế {alert.seat_id}
-                      {names[alert.seat_id] ? ` · ${names[alert.seat_id]}` : ""} · phút{" "}
-                      {Math.floor(alert.start_sec / 60) + 1} · {Math.round(alert.duration_sec)} giây
+          {notices.length ? (
+            <>
+              {shownNotices.map((notice, index) => (
+                // Khóa theo giờ: mốc đang mở vẫn mở khi có mốc mới chen lên đầu
+                <details key={notice.at} className={`monitor-notice${index === 0 ? " newest" : ""}`}>
+                  <summary>
+                    <span className="monitor-notice-time">
+                      {formatTime(notice.at)}
+                      {index === 0 && <em>Mới nhất</em>}
                     </span>
-                  </div>
-                  {ALERT_STATUS[alert.status] ? (
-                    <span className="monitor-muted">{ALERT_STATUS[alert.status]}</span>
-                  ) : (
-                    <div className="monitor-alert-actions">
-                      <button type="button" className="session-secondary-btn" onClick={() => handleAlert(alert.id, "dismissed")}>
-                        Bỏ qua
-                      </button>
-                      <button type="button" className="session-primary-btn" onClick={() => handleAlert(alert.id, "acknowledged")}>
-                        Đã xử lý
-                      </button>
+                    <span className="monitor-notice-chips">
+                      {["focused", "distracted", "drowsy", "away"]
+                        .filter((s) => s !== "away" || notice.seats.away)
+                        .map((s) => (
+                          <span key={s} className={`monitor-badge ${SEAT_STATUS[s].tone}`}>
+                            {NOTICE_LABEL[s]}: {notice.seats[s]?.length || 0}
+                          </span>
+                        ))}
+                    </span>
+                  </summary>
+                  {NOTICE_ORDER.filter((s) => notice.seats[s]).map((s) => (
+                    <div key={s} className="monitor-notice-group">
+                      <strong className={`monitor-notice-label ${SEAT_STATUS[s].tone}`}>
+                        {NOTICE_LABEL[s]} ({notice.seats[s].length})
+                      </strong>
+                      <ul>
+                        {notice.seats[s].map((seat) => (
+                          <li key={seat}>
+                            {who(seat)}
+                            {notice.scores[seat] != null && <span> · {notice.scores[seat]}%</span>}
+                          </li>
+                        ))}
+                      </ul>
                     </div>
-                  )}
-                </li>
+                  ))}
+                </details>
               ))}
-            </ul>
+              {notices.length > NOTICES_COLLAPSED && (
+                <button type="button" className="monitor-link-btn" onClick={() => setShowAllNotices((value) => !value)}>
+                  {showAllNotices ? "Thu gọn" : `Xem tất cả ${notices.length} mốc`}
+                </button>
+              )}
+            </>
           ) : (
-            <p className="monitor-muted">Chưa có cảnh báo.</p>
+            <p className="monitor-muted">
+              {["running", "paused"].includes(status)
+                ? "Đang chờ camera AI gửi kết quả (30 giây/lần)..."
+                : "Tiết chưa có diễn biến theo thời gian."}
+            </p>
+          )}
+
+          {alerts.length > 0 && (
+            <details className="monitor-alerts-box">
+              <summary>
+                <AlertTriangle size={15} /> Cảnh báo gần đây ({alerts.length}
+                {alerts.some((alert) => !ALERT_STATUS[alert.status]) &&
+                  ` · ${alerts.filter((alert) => !ALERT_STATUS[alert.status]).length} chưa xử lý`}
+                )
+              </summary>
+              <ul className="monitor-alerts">
+                {alerts.map((alert) => (
+                  <li key={alert.id}>
+                    <div>
+                      <strong>{ALERT_TYPES[alert.type] || alert.type}</strong>
+                      <span>
+                        Ghế {alert.seat_id}
+                        {names[alert.seat_id] ? ` · ${names[alert.seat_id]}` : ""} · phút{" "}
+                        {Math.floor(alert.start_sec / 60) + 1} · {Math.round(alert.duration_sec)} giây
+                      </span>
+                    </div>
+                    {ALERT_STATUS[alert.status] ? (
+                      <span className="monitor-muted">{ALERT_STATUS[alert.status]}</span>
+                    ) : (
+                      <div className="monitor-alert-actions">
+                        <button type="button" className="session-secondary-btn" onClick={() => handleAlert(alert.id, "dismissed")}>
+                          Bỏ qua
+                        </button>
+                        <button type="button" className="session-primary-btn" onClick={() => handleAlert(alert.id, "acknowledged")}>
+                          Đã xử lý
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </details>
           )}
         </div>
 

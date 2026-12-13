@@ -3,7 +3,8 @@
 Camera AI ghi kết quả theo ghế 30 s/lần và cảnh báo vào edge-data/ trên máy này; app chỉ đọc Firestore. Mỗi khi camera
 AI ghi kết quả mới của một tiết đang giám sát, backend chép lên session_live/{session_id}: trạng thái và điểm theo ghế
 (seat_id, không tên hay mã học sinh: app ghép ghế với học sinh qua map ghế của tiết), các cảnh báo mới nhất và lịch
-sử 30 s/lần (history) để app hiện từng thông báo của tiết, kể cả khi giáo viên mở màn hình giữa tiết. Rules
+sử 30 s/lần (history: trạng thái và điểm từng ghế) để app hiện từng thông báo của tiết và biểu đồ tập trung của từng
+em, kể cả khi giáo viên mở màn hình giữa tiết hay xem lại sau tiết; trang giám sát của admin đọc cùng lịch sử này. Rules
 chỉ cho giáo viên của tiết (teacher_id) đọc, không client nào ghi. Khoảng 2 lượt ghi + 2 lượt đọc mỗi phút mỗi tiết
 đang giám sát; tiết kết thúc thì ghi thêm bản cuối rồi thôi. Xóa tiết thì xóa luôn (monitoring_service.delete_session).
 """
@@ -17,20 +18,23 @@ from services.monitoring_service import LIVE_STATUSES
 
 COLLECTION = "session_live"
 ALERT_LIMIT = 20
-HISTORY_LIMIT = 240  # 2 giờ; mỗi mốc khoảng 300 byte với lớp 40 em, document Firestore tối đa 1 MiB
+HISTORY_LIMIT = 240  # 2 giờ; mỗi mốc khoảng 800 byte với lớp 40 em (kèm điểm), document Firestore tối đa 1 MiB
 POLL_SEC = 5
 FINAL_STATUSES = ("completed", "incomplete")  # monitoring_status camera AI ghi khi đã chốt kết quả
 ALERT_FIELDS = ("id", "seat_id", "type", "start_sec", "duration_sec", "status")
 
 
 def history_entry(result):
-    """Một mốc của lịch sử: ghế theo trạng thái, {"at", "focused": ["S01", ...], "drowsy": [...]}. None khi camera AI
-    chưa thấy ai (kết quả đầu tiết)."""
-    entry = {}
+    """Một mốc của lịch sử: ghế theo trạng thái và điểm 60 s gần nhất của ghế đang thấy,
+    {"at", "focused": ["S01", ...], "drowsy": [...], "scores": {"S01": 92, ...}}. None khi camera AI chưa thấy ai
+    (kết quả đầu tiết)."""
+    entry, scores = {}, {}
     for seat, value in sorted((result.get("result_map") or {}).items()):
         if isinstance(value, dict) and value.get("status"):
             entry.setdefault(value["status"], []).append(seat)
-    return {"at": result.get("captured_at"), **entry} if entry else None
+            if isinstance(value.get("concentration"), (int, float)):
+                scores[seat] = value["concentration"]
+    return {"at": result.get("captured_at"), **entry, "scores": scores} if entry else None
 
 
 def live_document(session_id, session, order_status, result, history):

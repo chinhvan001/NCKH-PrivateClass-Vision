@@ -226,6 +226,20 @@ def report_loop():
         time.sleep(15)
 
 
+def live_loop():
+    """Bản trực tiếp session_live như serve.py chạy: các mốc 30 s của trang giám sát."""
+    from services import live_sync
+
+    sync = live_sync.LiveSync()
+    while True:
+        try:
+            with LOCK:
+                sync.step()
+        except Exception as error:  # như live_sync.start: lỗi một lượt thì thử lại lượt sau
+            print("Live sync error:", type(error).__name__, error, flush=True)
+        time.sleep(live_sync.POLL_SEC)
+
+
 def person(x, y, head_drop=False, turn=0.0, face=True):
     """Skeleton giả: chỉ mũi, vai, hông, cổ tay. turn: mũi lệch ngang (quay sang bạn bên cạnh)."""
     points = [(0.0, 0.0, 0.0)] * 17
@@ -355,6 +369,7 @@ def main():
     from routes.test_helpers import json_document
 
     threading.Thread(target=report_loop, daemon=True).start()
+    threading.Thread(target=live_loop, daemon=True).start()
     threading.Thread(target=edge_loop, args=(video,), daemon=True).start()
     if video:
         print(

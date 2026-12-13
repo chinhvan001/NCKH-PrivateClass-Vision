@@ -559,6 +559,103 @@
     font-weight: 700;
 }
 
+.monitor-section-note {
+    margin-left: auto;
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 500;
+}
+
+/* Các mốc 30 giây, như thẻ giám sát của app giáo viên */
+.monitor-notice {
+    margin-bottom: 8px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #f8fafc;
+}
+
+.monitor-notice.newest {
+    border-color: #bfdbfe;
+    background: #eff6ff;
+}
+
+.monitor-notice summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 10px 12px;
+    cursor: pointer;
+}
+
+.monitor-notice-time {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 150px;
+    color: #0f172a;
+    font-weight: 700;
+}
+
+.monitor-notice-time em {
+    color: #2563eb;
+    font-size: 11px;
+    font-style: normal;
+}
+
+.monitor-notice-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.monitor-notice-group {
+    padding: 0 14px 10px;
+    font-size: 13px;
+}
+
+.monitor-notice-group ul {
+    margin: 4px 0 0;
+    padding-left: 18px;
+    color: #334155;
+    columns: 2;
+}
+
+.monitor-notice-group li span {
+    color: #64748b;
+}
+
+.monitor-notice-label.green { color: #15803d; }
+.monitor-notice-label.orange { color: #c2410c; }
+.monitor-notice-label.red { color: #b91c1c; }
+.monitor-notice-label.gray { color: #64748b; }
+
+.monitor-link-btn {
+    display: block;
+    margin: 4px auto 0;
+    border: none;
+    background: none;
+    color: #2563eb;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.monitor-alerts-box {
+    margin-top: 16px;
+}
+
+.monitor-alerts-box summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 0;
+    color: #0f172a;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
 .monitor-alerts {
     margin: 0;
     padding: 0;

@@ -331,7 +331,8 @@ def session_camera(session):
 
 
 def live_view(session_id):
-    """Trạng thái tiết, heartbeat, kết quả trực tiếp và cảnh báo mới nhất (UC07, UC09), None nếu không có tiết."""
+    """Trạng thái tiết, heartbeat, kết quả trực tiếp, các mốc 30 s của tiết và cảnh báo mới nhất (UC07, UC09), None
+    nếu không có tiết. Các mốc là lịch sử live_sync chép lên session_live/{tiết}, cùng bản app giáo viên đọc."""
     session_doc = db.collection("sessions").document(session_id).get()
     if not session_doc.exists:
         return None
@@ -339,10 +340,12 @@ def live_view(session_id):
 
     session = session_doc.to_dict() or {}
     result = edge_store.result(session_id)
+    live_doc = db.collection("session_live").document(session_id).get()
     return {
         "session": {"id": session_id, **json_value(session), **local_strings(session)},
         "edge": edge_status(session_camera(session)),
         "result": json_value(result) if result else None,
+        "history": json_value((live_doc.to_dict() or {}).get("history") or []) if live_doc.exists else [],
         "alerts": recent_alerts(session_id),
     }
 
