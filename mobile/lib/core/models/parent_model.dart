@@ -196,6 +196,9 @@ class StudentSession {
   final DateTime? startTime;
   final DateTime? endTime;
   final int period;
+
+  /// session_type của web: morning / afternoon
+  final String sessionType;
   final String subject;
   final String room;
   final String teacherName;
@@ -214,6 +217,7 @@ class StudentSession {
     required this.period,
     required this.subject,
     required this.isPresent,
+    this.sessionType = '',
     this.startTime,
     this.endTime,
     this.room = '',
@@ -222,6 +226,22 @@ class StudentSession {
     this.statusEnded = false,
     this.statusLive = false,
   });
+
+  /// Web lưu tiết chiều là tiết 1-5 kèm session_type afternoon; dữ liệu cũ có
+  /// thể ghi tiết 6-10, thiếu session_type thì xét giờ bắt đầu.
+  bool get isAfternoon {
+    final type = sessionType.trim().toLowerCase();
+    if (type == 'afternoon' || type == 'chiều' || type == 'chieu') return true;
+    if (period > 5) return true;
+    if (type.isNotEmpty) return false;
+    return (startTime?.hour ?? 0) >= 12;
+  }
+
+  /// Số tiết trong buổi (1-5)
+  int get periodInShift => period > 5 ? period - 5 : period;
+
+  /// Hàng trên lịch tuần: sáng 1-5, chiều 6-10
+  int get slot => isAfternoon ? periodInShift + 5 : periodInShift;
 
   /// Theo trạng thái thật trên web trước (kết thúc sớm là đã kết thúc ngay),
   /// chưa bắt đầu thì theo giờ trên thời khóa biểu.

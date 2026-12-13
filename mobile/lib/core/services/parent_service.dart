@@ -597,6 +597,8 @@ class ParentService {
             startTime: start,
             endTime: end,
             period: period,
+            sessionType:
+                (data['session_type'] ?? data['sesion_type'] ?? '').toString(),
             subject: _subjectOf(doc.id, data),
             room: (data['room'] ?? '').toString(),
             teacherName: teacherName,

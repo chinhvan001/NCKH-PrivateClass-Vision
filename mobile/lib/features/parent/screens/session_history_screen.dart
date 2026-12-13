@@ -92,7 +92,7 @@ class _SessionHistoryScreenState extends State<SessionHistoryScreen> {
   Map<String, StudentSession> _buildIndex(List<StudentSession> list) {
     final result = <String, StudentSession>{};
     for (final s in list) {
-      final key = _slotKey(s.date, s.period);
+      final key = _slotKey(s.date, s.slot);
       final old = result[key];
       if (old == null) {
         result[key] = s;
@@ -731,7 +731,8 @@ class _SessionDetailDialog extends StatelessWidget {
             _InfoRow(
               icon: Icons.format_list_numbered_rounded,
               label: 'Tiết',
-              value: 'Tiết ${s.period} (${s.period <= 5 ? 'Sáng' : 'Chiều'})',
+              value:
+                  'Tiết ${s.periodInShift} (${s.isAfternoon ? 'Chiều' : 'Sáng'})',
             ),
             _InfoRow(
               icon: Icons.play_circle_outline_rounded,
