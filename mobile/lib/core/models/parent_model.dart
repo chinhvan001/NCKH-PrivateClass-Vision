@@ -184,6 +184,9 @@ class AbsenceRecord {
 enum NotificationType {
   absence,
   reminder,
+
+  /// Ghi chú chung của tiết (sessions.note): phụ huynh cả lớp cùng thấy
+  lessonNote,
 }
 
 enum SessionState { upcoming, ongoing, ended }
@@ -277,6 +280,9 @@ class ParentNotification {
   final String room;
   final String note;
 
+  /// Tiết chưa bắt đầu: ghi chú viết trước cho tiết sắp tới
+  final bool upcoming;
+
   const ParentNotification({
     required this.id,
     required this.sessionId,
@@ -289,6 +295,7 @@ class ParentNotification {
     this.teacherName = '',
     this.room = '',
     this.note = '',
+    this.upcoming = false,
   });
 }
 

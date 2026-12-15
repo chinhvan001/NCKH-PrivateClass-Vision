@@ -504,19 +504,6 @@ class ClassDetailController extends ChangeNotifier {
     _listenToSessions();
   }
 
-  Future<bool> updateSessionNote(String sessionId, String newNote) async {
-    try {
-      await _firestore
-          .collection(FirestoreConstants.sessions)
-          .doc(sessionId)
-          .update({'note': newNote});
-      return true;
-    } catch (e) {
-      debugPrint('Lỗi cập nhật ghi chú buổi học: $e');
-      return false;
-    }
-  }
-
   @override
   void dispose() {
     _isDisposed = true;

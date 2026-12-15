@@ -285,18 +285,21 @@ class ParentService {
       for (final doc in docs) {
         final data = doc.data() as Map<String, dynamic>? ?? {};
         final seat = records[doc.id];
-        if (seat == null) continue;
-
         final (startTime, endTime) = _times(data);
 
-        final isPresent = seat['is_present'] == true;
-        final note = (seat['note'] ?? '').toString().trim();
-        final hasNote = note.isNotEmpty && note != '""';
-        final isAbsent = !isPresent && _hasEnded(data, startTime, endTime, now);
+        // Ghi chú riêng cho con (bản của con) và ghi chú chung của tiết (con có thể chưa có bản)
+        final note = _noteOf(seat);
+        final lessonNote = _noteOf(data);
+        final isAbsent = seat != null &&
+            seat['is_present'] != true &&
+            _hasEnded(data, startTime, endTime, now);
 
-        if (!isAbsent && !hasNote) continue;
+        if (!isAbsent && note.isEmpty && lessonNote.isEmpty) continue;
 
         final timestamp = endTime ?? startTime ?? now;
+        // Web có thể bắt đầu tiết sớm hơn giờ trên thời khóa biểu
+        final upcoming =
+            FirestoreParsers.webEnded(data) == null && (startTime?.isAfter(now) ?? false);
         final subject = _subjectOf(doc.id, data);
         final period = (data['period'] is num) ? (data['period'] as num).toInt() : null;
         final room = (data['room'] ?? '').toString();
@@ -318,14 +321,18 @@ class ParentService {
             teacherName: teacherName,
             room: room,
             note: note,
+            upcoming: upcoming,
           );
         }
 
         if (isAbsent) {
           result.add(build(NotificationType.absence, 'absent'));
         }
-        if (hasNote) {
+        if (note.isNotEmpty) {
           result.add(build(NotificationType.reminder, 'note', note: note));
+        }
+        if (lessonNote.isNotEmpty) {
+          result.add(build(NotificationType.lessonNote, 'lesson_note', note: lessonNote));
         }
       }
 
@@ -713,6 +720,12 @@ class ParentService {
       return start.isBefore(today);
     }
     return false;
+  }
+
+  /// Ghi chú của giáo viên, '' khi không có (dữ liệu cũ có chỗ lưu chuỗi '""').
+  String _noteOf(Map<String, dynamic>? data) {
+    final note = (data?['note'] ?? '').toString().trim();
+    return note == '""' ? '' : note;
   }
 
   String _subjectOf(String docId, Map<String, dynamic> data) {

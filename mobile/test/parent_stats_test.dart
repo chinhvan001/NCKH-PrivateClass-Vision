@@ -1,8 +1,11 @@
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:edutrack_vision/core/models/parent_model.dart';
 import 'package:edutrack_vision/core/services/parent_service.dart';
+import 'package:edutrack_vision/features/parent/controllers/parent_session.dart';
+import 'package:edutrack_vision/features/parent/screens/notification_screen.dart';
 
 /// Tiết như web admin ghi (session_date "YYYY-MM-DD", giờ "HH:MM"), và bản của học sinh "an" cho tiết đó như job báo
 /// cáo/app giáo viên ghi (students/an/reports/{tiết}). Map ghế cả lớp không nằm trong document tiết.
@@ -127,5 +130,67 @@ void main() {
     );
     expect(sessions.map((s) => s.id), ['held']);
     expect(await service.getNotificationsForStudent(studentId: 'an', classIds: ['c1']), isEmpty);
+  });
+
+  group('ghi chú của giáo viên', () {
+    late FakeFirebaseFirestore db;
+
+    setUp(() async {
+      db = FakeFirebaseFirestore();
+      await lesson(db, 'held', '2026-11-17', {'is_present': true, 'note': 'Quên vở'}, start: '07:00', end: '07:45');
+      await db.collection('sessions').doc('held').update({'note': 'Tuần sau kiểm tra 15 phút'});
+      // Tiết chưa học: con chưa có bản, chỉ có ghi chú chung
+      await db.collection('sessions').doc('next').set({
+        'class_id': 'c1', 'subject': 'Văn', 'session_date': '2099-01-05', 'start_time': '07:00', 'end_time': '07:45',
+        'period': 2, 'status': 'scheduled', 'note': 'Mang sách bài tập',
+      });
+    });
+
+    test('riêng cho con và chung cả tiết đều thành thông báo; không có của bạn cùng lớp', () async {
+      await lesson(db, 'empty', '2026-11-16', {'is_present': true, 'note': '""'}, start: '07:00', end: '07:45');
+      await db.collection('students').doc('binh').collection('reports').doc('held').set({'note': 'Của bạn Bình'});
+
+      final list = await ParentService(db: db).getNotificationsForStudent(studentId: 'an', classIds: ['c1']);
+      expect(list.map((n) => (n.sessionId, n.type, n.note)).toSet(), {
+        ('next', NotificationType.lessonNote, 'Mang sách bài tập'),
+        ('held', NotificationType.reminder, 'Quên vở'),
+        ('held', NotificationType.lessonNote, 'Tuần sau kiểm tra 15 phút'),
+      });
+      expect(list.first.sessionId, 'next'); // mới nhất trước
+    });
+
+    testWidgets('màn Thông báo ghi rõ lời nhắn chung cả lớp và tiết sắp diễn ra', (tester) async {
+      // Web bắt đầu và kết thúc trước giờ trên thời khóa biểu: tiết đã học, không phải sắp tới
+      await lesson(db, 'early', '2099-01-04', {'is_present': false}, start: '07:00', end: '07:45');
+      tester.view.physicalSize = const Size(600, 1600); // font của test rộng hơn font thật
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      ParentSession.instance = ParentSession(service: ParentService(db: db))
+        ..selectedChild = LinkedChild(
+          id: 'an',
+          name: 'Trần Gia An',
+          birthday: '',
+          gender: '',
+          classes: [ChildClass(id: 'c1', name: '11B2', schoolYear: '2026-2027')],
+        );
+      addTearDown(() => ParentSession.instance = ParentSession());
+      await tester.pumpWidget(const MaterialApp(home: NotificationScreen()));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Nhắc nhở từ giáo viên'), findsOneWidget);
+      expect(find.text('Ghi chú của tiết học'), findsNWidgets(2));
+      expect(find.text('Giáo viên nhắn chung cho cả lớp.'), findsNWidgets(2));
+      expect(find.text('Sắp diễn ra'), findsOneWidget); // next
+      expect(find.text('Vừa xong'), findsOneWidget); // early
+
+      await tester.tap(find.text('Nhắc nhở'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mang sách bài tập'), findsOneWidget);
+      expect(find.text('Cảnh báo vắng mặt không phép'), findsNothing);
+      await tester.tap(find.widgetWithText(GestureDetector, 'Thông báo')); // tab chỉ có vắng mặt
+      await tester.pumpAndSettle();
+      expect(find.text('Cảnh báo vắng mặt không phép'), findsOneWidget);
+      expect(find.text('Mang sách bài tập'), findsNothing);
+    });
   });
 }

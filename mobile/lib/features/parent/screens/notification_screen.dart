@@ -17,7 +17,7 @@ class NotificationScreen extends StatefulWidget {
 }
 
 class _NotificationScreenState extends State<NotificationScreen> {
-  final ParentService _parentService = ParentService();
+  final ParentService _parentService = ParentSession.instance.service;
   final ParentSession _session = ParentSession.instance;
 
   String _activeTab = 'Tất cả';
@@ -292,7 +292,20 @@ class _NotificationScreenState extends State<NotificationScreen> {
     final isAbsence = n.type == NotificationType.absence;
     final accent = isAbsence ? AppColors.red : AppColors.orange;
     final accentBg = isAbsence ? AppColors.redLight : AppColors.orangeLight;
-    final title = isAbsence ? 'Cảnh báo vắng mặt không phép' : 'Nhắc nhở từ giáo viên';
+    final (title, caption) = switch (n.type) {
+      NotificationType.absence => (
+          'Cảnh báo vắng mặt không phép',
+          'Bé vắng mặt trong buổi học này.',
+        ),
+      NotificationType.reminder => (
+          'Nhắc nhở từ giáo viên',
+          'Giáo viên để lại lời nhắn cho buổi học.',
+        ),
+      NotificationType.lessonNote => (
+          'Ghi chú của tiết học',
+          'Giáo viên nhắn chung cho cả lớp.',
+        ),
+    };
     final icon = isAbsence ? Icons.event_busy_rounded : Icons.edit_note_rounded;
 
     final lines = <Widget>[
@@ -340,12 +353,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
                       style: AppTextStyles.heading3.copyWith(color: accent),
                     ),
                     const SizedBox(height: 2),
-                    Text(
-                      isAbsence
-                          ? 'Bé vắng mặt trong buổi học này.'
-                          : 'Giáo viên để lại lời nhắn cho buổi học.',
-                      style: AppTextStyles.caption,
-                    ),
+                    Text(caption, style: AppTextStyles.caption),
                   ],
                 ),
               ),
@@ -397,7 +405,10 @@ class _NotificationScreenState extends State<NotificationScreen> {
                 color: AppColors.textSecondary,
               ),
               const SizedBox(width: 4),
-              Text(_formatTimeAgo(n.timestamp), style: AppTextStyles.small),
+              Text(
+                n.upcoming ? 'Sắp diễn ra' : _formatTimeAgo(n.timestamp),
+                style: AppTextStyles.small,
+              ),
             ],
           ),
         ],

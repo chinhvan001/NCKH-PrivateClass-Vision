@@ -243,7 +243,10 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
 
   void _handleSave() async {
     if (!await _confirmAway()) return;
-    final success = await _controller.saveChanges();
+    _showSaved(await _controller.saveChanges());
+  }
+
+  void _showSaved(bool success) {
     if (!mounted) return;
     if (success) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -561,10 +564,92 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
                 ),
               ],
             ),
+            const SizedBox(height: 16),
+            const Divider(height: 1, color: AppColors.hair),
+            _buildLessonNote(),
           ],
         ),
       ),
     );
+  }
+
+  Widget _buildLessonNote() {
+    final session = _controller.session;
+    final note = session?.note ?? '';
+    return InkWell(
+      // Chưa tải xong tiết thì chưa cho sửa, kẻo ghi đè ghi chú đang có
+      onTap: session == null ? null : () => _editLessonNote(note),
+      child: Padding(
+        padding: const EdgeInsets.only(top: 14),
+        child: Row(
+          children: [
+            const Icon(Icons.edit_note_rounded, color: AppColors.brand),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Ghi chú chung cho phụ huynh cả lớp',
+                    style: TextStyle(fontSize: 12, color: AppColors.muted),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    note.isEmpty ? 'Chạm để thêm' : note,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: note.isEmpty ? AppColors.brand : AppColors.navy,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right, color: Colors.black26),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _editLessonNote(String note) async {
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: const Text('Ghi chú chung của tiết'),
+        content: TextFormField(
+          initialValue: note,
+          autofocus: true,
+          minLines: 3,
+          maxLines: 6,
+          onChanged: (val) => note = val,
+          decoration: InputDecoration(
+            hintText: 'Dặn dò, bài tập, lịch kiểm tra...',
+            helperText: 'Phụ huynh cả lớp đều đọc được. Chuyện riêng của một em '
+                'thì ghi ở ghi chú của em đó.',
+            helperMaxLines: 3,
+            filled: true,
+            fillColor: AppColors.appBg,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide.none,
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Hủy'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Lưu'),
+          ),
+        ],
+      ),
+    );
+    if (save == true) _showSaved(await _controller.saveLessonNote(note));
   }
 
   Widget _buildStatItem(String label, String value, Color color) {

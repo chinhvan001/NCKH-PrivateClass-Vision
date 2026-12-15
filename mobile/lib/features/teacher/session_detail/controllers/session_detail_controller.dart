@@ -391,6 +391,21 @@ class SessionDetailController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Ghi chú chung của tiết, phụ huynh cả lớp thấy. Lưu riêng, không qua
+  /// [saveChanges]: lưu điểm danh thì tiết chưa học bị tính là đã học.
+  Future<bool> saveLessonNote(String note) async {
+    try {
+      await _firestore
+          .collection(FirestoreConstants.sessions)
+          .doc(sessionId)
+          .update({'note': note.trim()});
+      return true;
+    } catch (e) {
+      debugPrint('Lỗi lưu ghi chú của tiết: $e');
+      return false;
+    }
+  }
+
   Future<bool> saveChanges() async {
     if (_isSaving) return false;
     _isSaving = true;
