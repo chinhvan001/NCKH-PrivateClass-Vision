@@ -1,0 +1,48 @@
+name: iOS Build
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/ios-build.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    # Unsigned .ipa, for machines without a Mac: sign and install it from Windows with Sideloadly (free Apple ID: 7 days).
+    # The repository is public, so anyone can download the artifact: never compile the Gemini key (gemini.json) in here.
+    # The app then runs without the parent AI assistant.
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Flutter
+        # Same version as the team's machines.
+        run: |
+          git clone --depth 1 --branch 3.47.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter pub get --enforce-lockfile
+      - name: Build without signing
+        run: flutter build ios --release --no-codesign
+      - name: Package the .ipa
+        run: |
+          app=build/ios/iphoneos/Runner.app
+          # Without this key the Google sign-in button crashes the app.
+          plutil -extract GIDClientID raw "$app/Info.plist"
+          lipo -archs "$app/Runner"
+          mkdir Payload
+          cp -R "$app" Payload/
+          zip -qry EduTrackVision-unsigned.ipa Payload
+          ls -lh EduTrackVision-unsigned.ipa
+      - uses: actions/upload-artifact@v7
+        with:
+          path: mobile/EduTrackVision-unsigned.ipa
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
