@@ -40,7 +40,7 @@ The app calls the Gemini API directly with a key compiled into the build. Put th
 {"GEMINI_API_KEY": "<key from https://aistudio.google.com/apikey>"}
 ```
 
-Then add `--dart-define-from-file=gemini.json` to `flutter run` or `flutter build apk`. `GEMINI_MODEL` in the same file overrides the model (default `gemini-flash-lite-latest`, which answers in about 2 s; `gemini-flash-latest` took 50 to 70 s on the free tier in December 2026, longer than the app's 60 s timeout). Without a key, the button still shows, and the chat says that the assistant is off.
+Then add `--dart-define-from-file=gemini.json` to `flutter run` or `flutter build apk`. `GEMINI_MODEL` in the same file overrides the model (default `gemini-flash-lite-latest`, which answers in about 2 s; `gemini-flash-latest` took 50 to 70 s on the free tier in December 2026, longer than the app's 60 s timeout). Without a key, the button still shows, and the chat says that the feature is still in development.
 
 Anyone who unpacks the APK can read the key. Take it from an AI Studio project without billing, so the free quota is the most anyone can use. On the free tier, Google may use prompts to improve its products. That is why only the summary above is sent.
 

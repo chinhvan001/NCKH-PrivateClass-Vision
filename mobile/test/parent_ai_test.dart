@@ -139,7 +139,12 @@ void main() {
     );
     await expectLater(
       noKey.ask(profile: '', turns: const [AiTurn.user('?')]),
-      throwsA(isA<AiException>()),
+      throwsA(isA<AiException>().having(
+        (e) => e.message,
+        'message',
+        'Tính năng đang trong trạng thái phát triển, '
+            'vui lòng kiểm tra lại khi có thông báo cập nhật chính thức.',
+      )),
     );
   });
 

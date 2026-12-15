@@ -173,7 +173,10 @@ class ParentAiService {
   /// [turns] xen kẽ phụ huynh/AI, bắt đầu và kết thúc bằng câu của phụ huynh.
   Future<String> ask({required String profile, required List<AiTurn> turns}) async {
     if (_apiKey.isEmpty) {
-      throw const AiException('Bản cài này chưa bật trợ lý AI (thiếu khóa Gemini API).');
+      throw const AiException(
+        'Tính năng đang trong trạng thái phát triển, '
+        'vui lòng kiểm tra lại khi có thông báo cập nhật chính thức.',
+      );
     }
     final http.Response res;
     try {
